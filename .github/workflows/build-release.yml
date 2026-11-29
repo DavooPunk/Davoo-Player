@@ -23,8 +23,13 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Configurar caché de Gradle
+      - name: Configurar Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Configurar Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
 
       - name: Decodificar Keystore
         env:
@@ -38,13 +43,11 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          if [ -f "./gradlew" ]; then
-            chmod +x gradlew
-            ./gradlew assembleRelease
-          else
-            sudo apt-get update && sudo apt-get install -y gradle
-            gradle assembleRelease --no-daemon
+          if [ ! -f "./gradlew" ]; then
+            gradle wrapper --gradle-version 8.9 --no-daemon
           fi
+          chmod +x gradlew
+          ./gradlew assembleRelease
 
       - name: Subir APK Release
         uses: actions/upload-artifact@v4
