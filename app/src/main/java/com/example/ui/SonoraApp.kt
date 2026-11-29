@@ -274,7 +274,6 @@ fun SonoraApp(
     val downloadedLrcExportCount by viewModel.downloadedLrcExportCount.collectAsStateWithLifecycle()
     val replayGainScanState by viewModel.replayGainScanState.collectAsStateWithLifecycle()
     val appearancePreferences by viewModel.appearancePreferences.collectAsStateWithLifecycle()
-    val smoothKaraokeStandardLrc by viewModel.smoothKaraokeStandardLrc.collectAsStateWithLifecycle()
     val isBackupBusy by viewModel.isBackupBusy.collectAsStateWithLifecycle()
     val systemDark = isSystemInDarkTheme()
     var requestedSettingsTranslatorFocus by remember { mutableStateOf(false) }
@@ -1147,9 +1146,7 @@ fun SonoraApp(
                                 onSaveDeepSeekApiKey = viewModel::saveDeepSeekApiKey,
                                 onTestDeepSeekConnection = viewModel::testDeepSeekConnection,
                                 focusTranslatorSection = requestedSettingsTranslatorFocus,
-                                onConsumedTranslatorFocus = { requestedSettingsTranslatorFocus = false },
-                                smoothKaraokeStandardLrc = smoothKaraokeStandardLrc,
-                                onToggleSmoothKaraokeStandardLrc = viewModel::setSmoothKaraokeStandardLrc
+                                onConsumedTranslatorFocus = { requestedSettingsTranslatorFocus = false }
                             )
                         }
 
@@ -1726,8 +1723,11 @@ fun SonoraApp(
                             loadedLyrics = saved
                         }
                     },
-                    smoothKaraokeStandardLrc = smoothKaraokeStandardLrc,
-                    onToggleSmoothKaraokeStandardLrc = viewModel::setSmoothKaraokeStandardLrc
+                    onForceReloadLyrics = {
+                        isLoadingLyrics = true
+                        loadedLyrics = viewModel.forceReloadLyrics(target)
+                        isLoadingLyrics = false
+                    }
                 )
             }
         }
@@ -1911,8 +1911,11 @@ fun SonoraApp(
                             loadedLyrics = saved
                         }
                     },
-                    smoothKaraokeStandardLrc = smoothKaraokeStandardLrc,
-                    onToggleSmoothKaraokeStandardLrc = viewModel::setSmoothKaraokeStandardLrc
+                    onForceReloadLyrics = {
+                        isLoadingLyrics = true
+                        loadedLyrics = viewModel.forceReloadLyrics(target)
+                        isLoadingLyrics = false
+                    }
                 )
             }
         }

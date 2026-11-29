@@ -50,7 +50,7 @@ class MusicRepository(
     private val trackTagOverrideDao: TrackTagOverrideDao,
     private val excludedFolderDao: ExcludedFolderDao,
     private val trackLyricsDao: TrackLyricsDao,
-    private val onlineLyricsFetcher: OnlineLyricsFetcher = LrcLibLyricsFetcher(),
+    private val onlineLyricsFetcher: OnlineLyricsFetcher = ChainedOnlineLyricsFetcher(),
     private val trackLyricsTranslationDao: TrackLyricsTranslationDao? = null
 ) {
     private val prefsStore = PlaybackPreferencesStore(context)
@@ -729,13 +729,59 @@ class MusicRepository(
         AudioTagParsers.extractLyricsForTrack(context, track)?.isSynced == true
     }
 
+    data class ForceReloadLyricsOutcome(
+        val lyrics: LyricsData?,
+        val providerLabel: String? = null,
+        val isWordSynced: Boolean = false,
+        val networkError: Throwable? = null
+    )
+
+    suspend fun forceReloadLyrics(track: AudioTrack): ForceReloadLyricsOutcome = withContext(Dispatchers.IO) {
+        runCatching {
+            trackLyricsDao.deleteForTrack(track.id)
+            trackLyricsTranslationDao?.deleteForTrack(track.id)
+        }
+
+        val searchResult = searchOnlineLyrics(track)
+        val candidates = searchResult.getOrNull().orEmpty()
+        val durationSec = (track.durationMs / 1000L).toInt().takeIf { it > 0 }
+        val chosen = LibraryEnrichmentCoordinator.pickBestLyricsCandidate(
+            candidates = candidates,
+            trackDurationSec = durationSec,
+            syncedOnly = false
+        )
+
+        if (chosen != null) {
+            val saved = saveDownloadedLyrics(track.id, chosen)
+            if (saved != null) {
+                return@withContext ForceReloadLyricsOutcome(
+                    lyrics = saved,
+                    providerLabel = chosen.sourceProvider,
+                    isWordSynced = chosen.isWordSynced
+                )
+            }
+        }
+
+        val localFallback = AudioTagParsers.extractLyricsForTrack(context, track)
+        ForceReloadLyricsOutcome(
+            lyrics = localFallback,
+            providerLabel = null,
+            isWordSynced = false,
+            networkError = searchResult.exceptionOrNull()
+        )
+    }
+
     suspend fun saveDownloadedLyrics(
         trackId: String,
         candidate: OnlineLyricsCandidate
     ): LyricsData? = withContext(Dispatchers.IO) {
+        val resolvedSource = AudioTagParsers.resolveOnlineSourceLabel(
+            sourceProvider = candidate.sourceProvider,
+            isWordSynced = candidate.isWordSynced
+        )
         val parsed = AudioTagParsers.parseLrcText(
             candidate.rawLyrics,
-            AudioTagParsers.ONLINE_LRC_SOURCE_LABEL
+            resolvedSource
         ) ?: return@withContext null
 
         runCatching {
@@ -743,7 +789,7 @@ class MusicRepository(
                 TrackLyricsEntity(
                     trackId = trackId,
                     rawLrcText = candidate.rawLyrics,
-                    sourceLabel = AudioTagParsers.ONLINE_LRC_SOURCE_LABEL
+                    sourceLabel = resolvedSource
                 )
             )
             trackLyricsTranslationDao?.deleteForTrack(trackId)

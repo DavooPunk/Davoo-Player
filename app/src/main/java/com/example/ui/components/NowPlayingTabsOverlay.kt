@@ -129,8 +129,7 @@ fun NowPlayingTabsOverlay(
     onOpenArtist: ((String) -> Unit)? = null,
     onLoadRawLyrics: (suspend () -> String)? = null,
     onSaveEditedLyrics: (suspend (String) -> Unit)? = null,
-    smoothKaraokeStandardLrc: Boolean = false,
-    onToggleSmoothKaraokeStandardLrc: ((Boolean) -> Unit)? = null
+    onForceReloadLyrics: (suspend () -> Unit)? = null
 ) {
     BackHandler(onBack = onCollapse)
 
@@ -355,8 +354,7 @@ fun NowPlayingTabsOverlay(
                             onTogglePlayPause = onTogglePlayPause,
                             onLoadRawLyrics = onLoadRawLyrics,
                             onSaveEditedLyrics = onSaveEditedLyrics,
-                            smoothKaraokeStandardLrc = smoothKaraokeStandardLrc,
-                            onToggleSmoothKaraokeStandardLrc = onToggleSmoothKaraokeStandardLrc
+                            onForceReloadLyrics = onForceReloadLyrics
                         )
                     }
 

@@ -1404,6 +1404,22 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
         return saved
     }
 
+    suspend fun forceReloadLyrics(track: AudioTrack): LyricsData? {
+        lyricsTranslationCoordinator.invalidateTrack(track.id)
+        val outcome = repository.forceReloadLyrics(track)
+        snackbarFlow.value = when {
+            outcome.lyrics != null && outcome.providerLabel != null && outcome.isWordSynced ->
+                "Letra Karaoke descargada desde ${outcome.providerLabel} para «${track.title}»"
+            outcome.lyrics != null && outcome.providerLabel != null ->
+                "Letra descargada desde ${outcome.providerLabel} para «${track.title}»"
+            outcome.networkError != null ->
+                "No se pudo conectar para recargar la letra"
+            else ->
+                "No se encontró letra en línea para «${track.title}»"
+        }
+        return outcome.lyrics
+    }
+
     suspend fun adjustLyricsOffset(
         track: AudioTrack,
         currentLyrics: LyricsData,

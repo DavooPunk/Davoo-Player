@@ -391,16 +391,16 @@ class Features210Test {
     }
 
     @Test
-    fun instrumentalInterludeThresholdsEnforce4sIntro5sBlankGapAndVocalEstimation() {
-        // 1. Intro < 4000 ms (3990 ms) -> NO intro note; breath pause (3500 ms < 5000 ms) -> ignored
-        //    Exact 5000 ms blank pause -> kept; trailing blank line -> ignored
+    fun instrumentalInterludeThresholdsEnforce9sSilenceAfterVocalEnd() {
+        // 1. Intro <= 9000 ms (8990 ms) -> NO intro note; breath/short blank pause <= 9000 ms -> ignored
+        //    Blank pause with > 9000 ms silence after estimated singing end -> kept; trailing blank line -> ignored
         val rawShortIntroAndBreath = """
-            [00:03.99]Opening line
-            [00:07.00]
-            [00:10.50]After short breath
-            [00:14.00]
-            [00:19.00]After real five second break
-            [00:24.00]
+            [00:08.99]Opening line
+            [00:12.00]
+            [00:16.50]After short breath
+            [00:20.00]
+            [00:29.50]After real ten second break
+            [00:35.00]
         """.trimIndent()
         val parsed1 = AudioTagParsers.parseLrcText(rawShortIntroAndBreath, "Test LRC")
         assertNotNull(parsed1)
@@ -411,51 +411,55 @@ class Features210Test {
         assertFalse(lines1[1].isInstrumental)
         assertEquals("After short breath", lines1[1].text)
         assertTrue(lines1[2].isInstrumental)
-        assertEquals(14_000L, lines1[2].timestampMs)
+        assertEquals(20_000L, lines1[2].timestampMs)
         assertFalse(lines1[3].isInstrumental)
-        assertEquals("After real five second break", lines1[3].text)
+        assertEquals("After real ten second break", lines1[3].text)
 
-        // 2. Exact 4000 ms intro -> shows intro note at 0 ms
-        val rawExactIntro = """
-            [00:04.00]Verse at four seconds
-            [00:08.00]Next verse
+        // 2. Intro strictly > 9000 ms (e.g. 9500 ms) -> shows intro note at 0 ms; exact 9000 ms -> no intro note
+        val rawExactNineSecondIntro = """
+            [00:09.00]Verse at exact nine seconds
+            [00:14.00]Next verse
         """.trimIndent()
-        val parsedIntro = AudioTagParsers.parseLrcText(rawExactIntro, "Test LRC")!!
+        val parsedExactIntro = AudioTagParsers.parseLrcText(rawExactNineSecondIntro, "Test LRC")!!
+        assertFalse(parsedExactIntro.lines[0].isInstrumental)
+
+        val rawLongIntro = """
+            [00:09.50]Verse after ten second intro
+            [00:14.00]Next verse
+        """.trimIndent()
+        val parsedIntro = AudioTagParsers.parseLrcText(rawLongIntro, "Test LRC")!!
         assertTrue(parsedIntro.lines[0].isInstrumental)
         assertEquals(0L, parsedIntro.lines[0].timestampMs)
 
-        // 3. Consecutive vocal lines > 8s apart without empty line:
-        //    Long verse (90 chars -> 5850 ms) with 9000 ms gap leaves 3150 ms < 5000 ms -> NO note
-        //    Long verse (90 chars -> 5850 ms) with 12000 ms gap leaves 6150 ms >= 5000 ms -> note at +5850 ms
-        //    Short verse ("Hello" -> min 2500 ms) with 8500 ms gap leaves 6000 ms >= 5000 ms -> note at +2500 ms
+        // 3. Consecutive vocal lines without empty line:
+        //    Long verse (90 chars -> 5850 ms) with 12000 ms gap leaves 6150 ms <= 9000 ms -> NO note
+        //    Long verse (90 chars -> 5850 ms) with 15500 ms gap leaves 9650 ms > 9000 ms -> note at +5850 ms
+        //    Short verse ("Hello" -> min 2500 ms) with 12000 ms gap leaves 9500 ms > 9000 ms -> note at +2500 ms
         val longVerse = "A".repeat(90)
         assertEquals(5_850L, AudioTagParsers.estimateVocalDurationMs(longVerse))
         assertEquals(2_500L, AudioTagParsers.estimateVocalDurationMs("Hello"))
 
         val rawVocalEstimate = """
             [00:01.00]$longVerse
-            [00:10.00]$longVerse
-            [00:22.00]Hello
-            [00:30.50]Final verse
+            [00:13.00]$longVerse
+            [00:28.50]Hello
+            [00:40.50]Final verse
         """.trimIndent()
         val parsedEstimate = AudioTagParsers.parseLrcText(rawVocalEstimate, "Test LRC")!!.lines
-        // No intro (1000ms < 4000ms), no interlude after first longVerse (only 3150ms free),
-        // interlude after second longVerse at 10_000 + 5_850 = 15_850ms (6150ms free),
-        // interlude after "Hello" at 22_000 + 2_500 = 24_500ms (6000ms free).
         val instrTimestamps = parsedEstimate.filter { it.isInstrumental }.map { it.timestampMs }
-        assertEquals(listOf(15_850L, 24_500L), instrTimestamps)
+        assertEquals(listOf(18_850L, 31_000L), instrTimestamps)
 
-        // 4. UI verification: during ignored breath pause (8500ms between 7000ms and 10500ms),
-        //    no MusicNote row is displayed for that breath pause and Opening line stays visible.
+        // 4. UI verification: during ignored breath pause (13000ms between 12000ms and 16500ms),
+        //    no MusicNote row is displayed for that breath pause and only the >9s note at index 2 renders.
         val track = AudioTrack(
             id = "breath_pause_track",
             contentUri = "",
             title = "Clean Focus",
             artist = "Davoo",
-            album = "v2.1.0",
+            album = "v2.2.0",
             albumId = 210L,
             albumArtUri = null,
-            durationMs = 40_000L,
+            durationMs = 50_000L,
             format = AudioFormat.FLAC,
             mimeType = "audio/flac",
             sizeBytes = 5_000_000L,
@@ -468,7 +472,7 @@ class Features210Test {
                     track = track,
                     lyrics = parsed1,
                     isLoading = false,
-                    positionMs = 8_500L,
+                    positionMs = 13_000L,
                     isPlaying = true,
                     onSeekTo = {},
                     onPickLrcFile = {},
@@ -477,7 +481,6 @@ class Features210Test {
             }
         }
         composeTestRule.waitForIdle()
-        // Only the real 5s instrumental break at index 2 exists in the whole sheet
         composeTestRule.onAllNodesWithTag("lyrics_instrumental_note_0").assertCountEquals(0)
         composeTestRule.onAllNodesWithTag("lyrics_instrumental_note_1").assertCountEquals(0)
         composeTestRule.onNodeWithTag("lyrics_instrumental_note_2").assertIsDisplayed()

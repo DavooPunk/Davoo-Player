@@ -19,3 +19,22 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# Preserve @Keep models and JSON DTO fields against R8 obfuscation/shrinking in Release builds
+-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
+
+-keep @androidx.annotation.Keep class * { *; }
+-keepclassmembers @androidx.annotation.Keep class * {
+    <fields>;
+    <methods>;
+}
+
+# Preserve kotlinx.serialization DTOs and generated serializers for online lyrics providers
+-keepclassmembers class com.example.data.repository.** {
+    *** Companion;
+    kotlinx.serialization.KSerializer serializer(...);
+}
+-keep,includedescriptorclasses class com.example.data.repository.**$$serializer { *; }
+-keep class com.example.data.repository.*Dto { *; }
+-keep class com.example.data.repository.OnlineLyricsCandidate { *; }
+

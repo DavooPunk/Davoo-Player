@@ -19,6 +19,22 @@ object AudioTagParsers {
     const val ONLINE_LRC_SOURCE_LABEL = "Descargada (LRCLIB)"
     const val MANUAL_TRANSLATION_SOURCE_LABEL = "Traducción guardada (manual)"
 
+    fun resolveOnlineSourceLabel(sourceProvider: String, isWordSynced: Boolean): String {
+        if (sourceProvider.equals("LRCLIB", ignoreCase = true) && !isWordSynced) {
+            return ONLINE_LRC_SOURCE_LABEL
+        }
+        return if (isWordSynced) {
+            "Descargada ($sourceProvider Karaoke)"
+        } else {
+            "Descargada ($sourceProvider)"
+        }
+    }
+
+    fun isOnlineSourceLabel(sourceLabel: String?): Boolean {
+        if (sourceLabel.isNullOrBlank()) return false
+        return sourceLabel == ONLINE_LRC_SOURCE_LABEL || sourceLabel.startsWith("Descargada (")
+    }
+
     private val lrcTimeRegex = Regex("\\[(\\d{1,3}):(\\d{2})(?:[.:](\\d{1,3}))?]")
     private val enhancedWordTimeRegex = Regex("<(\\d{1,3}):(\\d{2})(?:[.:](\\d{1,3}))?>")
     private val replayGainRegex = Regex("([-+]?\\d+(?:\\.\\d+)?)\\s*dB", RegexOption.IGNORE_CASE)
@@ -30,6 +46,12 @@ object AudioTagParsers {
         else -> fracStr.take(3).toLongOrNull() ?: 0L
     }
 
+    private data class RawWordSegment(
+        val startMs: Long,
+        val text: String,
+        val explicitEndMs: Long? = null
+    )
+
     private fun parseWordTokensFromContent(
         rawContent: String,
         lineStartMs: Long
@@ -39,12 +61,12 @@ object AudioTagParsers {
             return rawContent to emptyList()
         }
 
-        val rawTokens = mutableListOf<Pair<Long, String>>()
+        val rawTokens = mutableListOf<RawWordSegment>()
         val firstStart = wordMatches.first().range.first
         if (firstStart > 0) {
             val leadText = rawContent.substring(0, firstStart)
             if (leadText.isNotBlank()) {
-                rawTokens += lineStartMs to leadText
+                rawTokens += RawWordSegment(startMs = lineStartMs, text = leadText)
             }
         }
 
@@ -56,10 +78,14 @@ object AudioTagParsers {
             val wordTs = mins * 60_000L + secs * 1_000L + millis
             val textStart = match.range.last + 1
             val textEnd = wordMatches.getOrNull(i + 1)?.range?.first ?: rawContent.length
-            if (textEnd > textStart) {
-                val segment = rawContent.substring(textStart, textEnd)
-                if (segment.isNotEmpty()) {
-                    rawTokens += wordTs to segment
+            val segment = if (textEnd > textStart) rawContent.substring(textStart, textEnd) else ""
+            if (segment.isNotEmpty()) {
+                rawTokens += RawWordSegment(startMs = wordTs, text = segment)
+            } else if (rawTokens.isNotEmpty()) {
+                val lastIdx = rawTokens.lastIndex
+                val prev = rawTokens[lastIdx]
+                if (wordTs > prev.startMs && prev.explicitEndMs == null) {
+                    rawTokens[lastIdx] = prev.copy(explicitEndMs = wordTs)
                 }
             }
         }
@@ -69,12 +95,14 @@ object AudioTagParsers {
             return fallbackPlain to emptyList()
         }
 
-        val sortedRaw = rawTokens.sortedBy { it.first }
-        val wordTokens = sortedRaw.mapIndexed { idx, (startMs, segment) ->
-            val cleanSegment = if (idx == 0) segment.trimStart() else segment
+        val sortedRaw = rawTokens.sortedBy { it.startMs }
+        val wordTokens = sortedRaw.mapIndexed { idx, token ->
+            val cleanSegment = if (idx == 0) token.text.trimStart() else token.text
+            val nextStart = sortedRaw.getOrNull(idx + 1)?.startMs
+            val resolvedEnd = token.explicitEndMs ?: nextStart
             LyricWordToken(
-                startMs = startMs,
-                endMs = sortedRaw.getOrNull(idx + 1)?.first,
+                startMs = token.startMs,
+                endMs = resolvedEnd?.takeIf { it > token.startMs },
                 text = cleanSegment
             )
         }
@@ -192,13 +220,13 @@ object AudioTagParsers {
     }
 
     /**
-     * Automatically manages Spotify-style instrumental indicators (`♪`) with strict timing thresholds:
-     * - Initial intro before the first vocal line: shown only when the first vocal line starts >= 4,000 ms.
-     * - Explicit empty/separator lines in `.lrc`: kept only if at least 5,000 ms remain before the next vocal line
-     *   (breath pauses < 5,000 ms and trailing empty lines are ignored so vocal focus stays normal).
-     * - Consecutive vocal lines with no empty line in between and > 8,000 ms gap: estimates the first line's
-     *   vocal duration (~65 ms/char, min 2,500 ms) and inserts an instrumental marker only if remaining free
-     *   time before the next vocal line is >= 5,000 ms.
+     * Automatically inserts Spotify-style instrumental indicators (`♪`) ONLY when the silent gap
+     * between the real singing end of the current line and the start of the next line exceeds
+     * 9,000 ms (9 seconds):
+     * - Intro before the first vocal line: shown only when `(firstVocalTs - introTs) > 9,000 ms`.
+     * - Enhanced LRC vocal lines: singing end is the last word's `endMs` (start + duration) or `startMs`.
+     * - Standard LRC vocal lines: singing end is `lineStartMs + max(2,500 ms, text.length * 65 ms)`.
+     * - Never emits `♪` while the vocalist is still singing the current verse.
      */
     private fun insertInstrumentalInterludes(lines: List<LyricLine>): List<LyricLine> {
         if (lines.isEmpty()) return lines
@@ -211,22 +239,24 @@ object AudioTagParsers {
         val result = ArrayList<LyricLine>(lines.size + 4)
         val firstVocalTs = lines[firstVocalIndex].timestampMs
 
-        if (firstVocalTs != null && firstVocalTs >= INTRO_INSTRUMENTAL_THRESHOLD_MS) {
+        if (firstVocalTs != null) {
             val preVocalExplicit = lines
                 .subList(0, firstVocalIndex)
                 .firstOrNull {
                     val ts = it.timestampMs
-                    ts != null && (firstVocalTs - ts) >= MIN_INSTRUMENTAL_DURATION_MS
+                    ts != null && (firstVocalTs - ts) > INSTRUMENTAL_GAP_THRESHOLD_MS
                 }
             val introTs = if (preVocalExplicit?.timestampMs != null && preVocalExplicit.timestampMs <= 1_500L) {
                 preVocalExplicit.timestampMs
             } else {
                 0L
             }
-            result.add(LyricLine(timestampMs = introTs, text = "", isInstrumental = true))
+            if ((firstVocalTs - introTs) > INSTRUMENTAL_GAP_THRESHOLD_MS) {
+                result.add(LyricLine(timestampMs = introTs, text = "", isInstrumental = true))
+            }
         }
 
-        var lastVocalTs: Long? = null
+        var lastVocalLine: LyricLine? = null
         for (i in firstVocalIndex until lines.size) {
             val current = lines[i]
             val isExplicitEmptyOrInstr = current.isInstrumental || current.text.isBlank()
@@ -240,46 +270,46 @@ object AudioTagParsers {
                         break
                     }
                 }
+                val prevVocal = lastVocalLine
+                val prevEndTs = if (prevVocal != null) estimateLineVocalEndMs(prevVocal) else currTs
                 if (currTs != null &&
                     nextVocalTs != null &&
-                    currTs > (lastVocalTs ?: -1L) &&
-                    (nextVocalTs - currTs) >= MIN_INSTRUMENTAL_DURATION_MS &&
+                    prevEndTs != null &&
+                    (nextVocalTs - prevEndTs) > INSTRUMENTAL_GAP_THRESHOLD_MS &&
                     result.lastOrNull()?.isInstrumental != true
                 ) {
-                    result.add(
-                        LyricLine(
-                            timestampMs = currTs,
-                            text = "",
-                            isInstrumental = true
+                    val safeNoteTs = maxOf(currTs, prevEndTs)
+                    if ((nextVocalTs - safeNoteTs) > INSTRUMENTAL_GAP_THRESHOLD_MS) {
+                        result.add(
+                            LyricLine(
+                                timestampMs = safeNoteTs,
+                                text = "",
+                                isInstrumental = true
+                            )
                         )
-                    )
+                    }
                 }
                 continue
             }
 
             result.add(current)
-            val currTs = current.timestampMs
-            if (currTs != null) {
-                lastVocalTs = currTs
+            if (current.timestampMs != null) {
+                lastVocalLine = current
             }
 
             val immediateNext = lines.getOrNull(i + 1)
             val hasDirectVocalNext = immediateNext != null &&
                 !immediateNext.isInstrumental &&
                 immediateNext.text.isNotBlank()
+            val currTs = current.timestampMs
             val nextTs = immediateNext?.timestampMs
-            if (hasDirectVocalNext &&
-                currTs != null &&
-                nextTs != null &&
-                (nextTs - currTs) > INTERLUDE_GAP_THRESHOLD_MS
-            ) {
-                val estimatedVocalMs = estimateVocalDurationMs(current.text)
-                val interludeStartTs = currTs + estimatedVocalMs
-                val remainingFreeMs = nextTs - interludeStartTs
-                if (remainingFreeMs >= MIN_INSTRUMENTAL_DURATION_MS) {
+            if (hasDirectVocalNext && currTs != null && nextTs != null) {
+                val vocalEndTs = estimateLineVocalEndMs(current) ?: currTs
+                val remainingFreeMs = nextTs - vocalEndTs
+                if (remainingFreeMs > INSTRUMENTAL_GAP_THRESHOLD_MS) {
                     result.add(
                         LyricLine(
-                            timestampMs = interludeStartTs,
+                            timestampMs = vocalEndTs,
                             text = "",
                             isInstrumental = true
                         )
@@ -291,14 +321,22 @@ object AudioTagParsers {
         return result
     }
 
+    internal fun estimateLineVocalEndMs(line: LyricLine): Long? {
+        val lineStart = line.timestampMs ?: return null
+        if (line.words.isNotEmpty()) {
+            val lastWord = line.words.last()
+            val wordEnd = lastWord.endMs ?: lastWord.startMs
+            return maxOf(lineStart, wordEnd)
+        }
+        return lineStart + estimateVocalDurationMs(line.text)
+    }
+
     internal fun estimateVocalDurationMs(text: String): Long {
         val charCount = text.trim().length
         return maxOf(MIN_ESTIMATED_VOCAL_MS, charCount * MS_PER_VOCAL_CHAR)
     }
 
-    private const val INTRO_INSTRUMENTAL_THRESHOLD_MS = 4_000L
-    private const val MIN_INSTRUMENTAL_DURATION_MS = 5_000L
-    private const val INTERLUDE_GAP_THRESHOLD_MS = 8_000L
+    private const val INSTRUMENTAL_GAP_THRESHOLD_MS = 9_000L
     private const val MIN_ESTIMATED_VOCAL_MS = 2_500L
     private const val MS_PER_VOCAL_CHAR = 65L
 
@@ -476,10 +514,18 @@ object AudioTagParsers {
                 val adjustedMs = (ts - offsetMs).coerceAtLeast(0L)
                 val tag = formatLrcTimestamp(adjustedMs)
                 val body = if (line.words.isNotEmpty()) {
-                    line.words.joinToString(separator = "") { word ->
+                    val wordsBody = line.words.joinToString(separator = "") { word ->
                         val wAdjusted = (word.startMs - offsetMs).coerceAtLeast(0L)
                         "${formatEnhancedWordTimestamp(wAdjusted)}${word.text}"
-                    }.trim()
+                    }.trimEnd()
+                    val lastWord = line.words.last()
+                    val lastEnd = lastWord.endMs?.takeIf { it > lastWord.startMs }
+                    if (lastEnd != null) {
+                        val endAdjusted = (lastEnd - offsetMs).coerceAtLeast(0L)
+                        "$wordsBody${formatEnhancedWordTimestamp(endAdjusted)}"
+                    } else {
+                        wordsBody
+                    }
                 } else {
                     cleanText
                 }

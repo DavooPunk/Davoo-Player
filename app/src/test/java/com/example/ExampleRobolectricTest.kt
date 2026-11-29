@@ -5091,44 +5091,44 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `audioTagParsers inserts instrumental markers for empty dot lines intro over 5s and gaps over 8s`() {
+    fun `audioTagParsers inserts instrumental markers for empty dot lines intro and gaps over 9s`() {
         val raw = """
-            [00:08.00]First verse
-            [00:12.00]...
-            [00:15.00]
-            [00:18.00]Second verse
-            [00:30.00]Bridge after long pause
-            [00:35.00]Closing line
+            [00:11.00]First verse
+            [00:14.00]...
+            [00:20.00]
+            [00:24.00]Second verse
+            [00:37.00]Bridge after long pause
+            [00:42.00]Closing line
         """.trimIndent()
 
         val parsed = com.example.data.repository.AudioTagParsers.parseLrcText(raw, "Test LRC")
         assertNotNull(parsed)
         val lines = parsed!!.lines
 
-        // Index 0: synthetic intro at 0ms because first line >= 4,000ms
+        // Index 0: synthetic intro at 0ms because first line > 9,000ms (11,000ms)
         assertTrue(lines[0].isInstrumental)
         assertEquals(0L, lines[0].timestampMs)
 
-        // Index 1: First verse at 8,000ms
+        // Index 1: First verse at 11,000ms (singing finishes ~13,500ms)
         assertFalse(lines[1].isInstrumental)
         assertEquals("First verse", lines[1].text)
-        assertEquals(8_000L, lines[1].timestampMs)
+        assertEquals(11_000L, lines[1].timestampMs)
 
-        // Index 2: Explicit "..." at 12,000ms has 6,000ms >= 5,000ms before 18,000ms -> kept as instrumental
-        // while [00:15.00] (only 3,000ms < 5,000ms before 18,000ms) is ignored as a short breath pause
+        // Index 2: Explicit "..." at 14,000ms has 10,000ms > 9,000ms before 24,000ms -> kept as instrumental
+        // while [00:20.00] (only 4,000ms <= 9,000ms before 24,000ms) is ignored as a short breath pause
         assertTrue(lines[2].isInstrumental)
-        assertEquals(12_000L, lines[2].timestampMs)
+        assertEquals(14_000L, lines[2].timestampMs)
 
-        // Index 3: Second verse at 18,000ms
+        // Index 3: Second verse at 24,000ms (singing finishes ~26,500ms)
         assertFalse(lines[3].isInstrumental)
         assertEquals("Second verse", lines[3].text)
-        assertEquals(18_000L, lines[3].timestampMs)
+        assertEquals(24_000L, lines[3].timestampMs)
 
-        // Index 4: Synthetic interlude at 18,000 + 2,500 = 20,500ms due to 12s gap (>8s) and 9.5s remaining (>=5s)
+        // Index 4: Synthetic interlude at 24,000 + 2,500 = 26,500ms due to 10,500ms silent gap (>9s)
         assertTrue(lines[4].isInstrumental)
-        assertEquals(20_500L, lines[4].timestampMs)
+        assertEquals(26_500L, lines[4].timestampMs)
 
-        // Index 5 & 6: Bridge (30,000ms) -> Closing line (35,000ms, gap 5s <= 8s, no interlude)
+        // Index 5 & 6: Bridge (37,000ms) -> Closing line (42,000ms, gap <= 9s, no interlude)
         assertFalse(lines[5].isInstrumental)
         assertEquals("Bridge after long pause", lines[5].text)
         assertFalse(lines[6].isInstrumental)
@@ -5142,9 +5142,9 @@ class ExampleRobolectricTest {
             trackAlbum = "Orbit",
             lyrics = parsed
         )
-        assertTrue(exported.contains("[00:08.00]First verse"))
+        assertTrue(exported.contains("[00:11.00]First verse"))
         assertFalse(exported.contains("[00:00.00]"))
-        assertFalse(exported.contains("[00:20.50]"))
+        assertFalse(exported.contains("[00:26.50]"))
     }
 
     @Test

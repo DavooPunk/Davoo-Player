@@ -58,10 +58,23 @@ import com.example.ui.theme.ArtworkColorExtractor
 import com.example.ui.theme.SonoraTheme
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
+import com.example.data.repository.ChainedOnlineLyricsFetcher
+import com.example.data.repository.LrcLibLyricsFetcher
+import com.example.data.repository.NetEaseLyricsProvider
+import com.example.data.repository.OnlineLyricsCandidate
+import com.example.data.repository.QqMusicLyricsProvider
+import com.example.data.local.TrackLyricsEntity
+import okhttp3.Interceptor
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -489,31 +502,20 @@ class Features220Test {
     }
 
     @Test
-    fun `standard lrc smooth karaoke defaults to off and toggles from quick menu and settings with persistence`() = runTest {
-        val prefs = PlaybackPreferencesStore(context)
-        assertFalse("Smooth karaoke should be disabled by default", prefs.loadSmoothKaraokeStandardLrcEnabled())
-        prefs.saveSmoothKaraokeStandardLrcEnabled(true)
-        assertTrue(prefs.loadSmoothKaraokeStandardLrcEnabled())
-
-        val backupManager = SonoraBackupManager(context, db, prefs)
-        val json = backupManager.buildBackupJson()
-        prefs.saveSmoothKaraokeStandardLrcEnabled(false)
-        val restored = backupManager.importFromJsonString(json)
-        assertTrue(restored.smoothKaraokeStandardLrcEnabled)
-
+    fun `standard lrc renders smooth whole-line mode without fake word sweep and triggers force reload menu action`() = runTest {
         val standardRaw = """
-            [00:10.00]Smooth standard karaoke line
+            [00:10.00]Smooth whole line highlight
             [00:15.00]Following line
         """.trimIndent()
         val parsed = AudioTagParsers.parseLrcText(standardRaw, "Archivo .lrc local")!!
         assertTrue(parsed.lines[1].words.isEmpty())
 
         val track = AudioTrack(
-            id = "std_karaoke_1",
+            id = "std_whole_line_1",
             contentUri = "content://media/external/audio/media/970",
             title = "Standard Sync Song",
             artist = "Davoo",
-            album = "Apple Style",
+            album = "Clean Sync",
             albumId = 2L,
             albumArtUri = null,
             durationMs = 60_000L,
@@ -524,10 +526,9 @@ class Features220Test {
             folderName = "Music"
         )
         val posFlow = MutableStateFlow(PlaybackPositionState(positionMs = 11_200L, durationMs = 60_000L))
-        val smoothToggleState = MutableStateFlow(false)
+        var forceReloadInvoked = false
 
         composeTestRule.setContent {
-            val smoothEnabled by smoothToggleState.collectAsState()
             SonoraTheme {
                 LyricsBottomSheet(
                     track = track,
@@ -539,71 +540,297 @@ class Features220Test {
                     onDismiss = {},
                     isPlaying = true,
                     livePositionFlow = posFlow,
-                    smoothKaraokeStandardLrc = smoothEnabled,
-                    onToggleSmoothKaraokeStandardLrc = { smoothToggleState.value = it }
+                    onForceReloadLyrics = { forceReloadInvoked = true }
                 )
             }
         }
         Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
         composeTestRule.waitForIdle()
 
-        // Disabled by default -> classic whole-line mode
+        // Standard LRC never renders fake word-by-word karaoke sweep
         composeTestRule.onAllNodesWithTag("karaoke_active_line_1", useUnmergedTree = true).assertCountEquals(0)
-        composeTestRule.onNodeWithText("Smooth standard karaoke line").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Smooth whole line highlight").assertIsDisplayed()
 
-        // Toggle on from quick menu -> simulated word sweep mode
+        // Open manage menu -> no obsolete smooth karaoke toggle, Force Reload triggers cleanly
         composeTestRule.onNodeWithTag("lyrics_manage_menu_button").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("menu_smooth_karaoke_toggle").assertIsDisplayed().performClick()
+        composeTestRule.onAllNodesWithTag("menu_smooth_karaoke_toggle").assertCountEquals(0)
+        composeTestRule.onNodeWithTag("menu_force_reload_lyrics_button").assertIsDisplayed().performClick()
         composeTestRule.waitForIdle()
 
-        assertTrue(smoothToggleState.value)
-        composeTestRule.onNodeWithTag("karaoke_active_line_1", useUnmergedTree = true).assertIsDisplayed()
-        composeTestRule.onNodeWithText("Smooth standard karaoke line").assertIsDisplayed()
+        assertTrue(forceReloadInvoked)
     }
 
     @Test
-    fun `settingsScreen displays Letras section with smooth karaoke switch off by default`() {
-        val smoothState = MutableStateFlow(false)
-        composeTestRule.setContent {
-            val smoothEnabled by smoothState.collectAsState()
-            SonoraTheme {
-                SettingsScreen(
-                    totalTracksCount = 42,
-                    isScanning = false,
-                    excludedFoldersCount = 0,
-                    sdCardFoldersCount = 0,
-                    audioSettings = AudioSettings(),
-                    isSleepTimerActive = false,
-                    preferredTranslationEngine = TranslationEngine.GOOGLE,
-                    onBack = {},
-                    onRefreshLibrary = {},
-                    onImportFiles = {},
-                    onOpenFoldersManager = {},
-                    onAddSdCardFolder = {},
-                    onOpenEqualizer = {},
-                    onOpenSleepTimer = {},
-                    onUpdateAudioSettings = {},
-                    onSelectTranslationEngine = {},
-                    onOpenAboutAndLegal = {},
-                    bottomContentPadding = PaddingValues(0.dp),
-                    smoothKaraokeStandardLrc = smoothEnabled,
-                    onToggleSmoothKaraokeStandardLrc = { smoothState.value = it }
-                )
-            }
-        }
-        composeTestRule.waitForIdle()
+    fun `elrc word end timestamps prevent premature instrumental icon while singing and trigger only over 9s silence`() {
+        // Line 1: starts at 00:05.00, words sing from 05.00 until 13.50 (<13.50> end tag),
+        // next line at 00:20.00 -> real silent gap is 6.5s (< 9s) -> MUST NOT show ♪ while singing or in 6.5s break.
+        // Line 2: starts at 00:20.00, ends singing at 00:22.00 (<22.00> end tag),
+        // next line at 00:32.00 -> real silent gap is 10.0s (> 9s) -> MUST show ♪ at 22_000 ms (after singing ends).
+        val rawElrc = """
+            [00:05.00]<00:05.00>Singing <00:08.50>long <00:11.00>sustained <00:12.00>note<00:13.50>
+            [00:20.00]<00:20.00>Short <00:21.00>phrase<00:22.00>
+            [00:32.00]<00:32.00>After <00:32.60>ten <00:33.10>seconds<00:34.00>
+        """.trimIndent()
 
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("settings_smooth_karaoke_switch"))
-        composeTestRule.onNodeWithTag("settings_smooth_karaoke_switch")
-            .assertIsDisplayed()
-            .assertIsOff()
-            .performClick()
-        composeTestRule.waitForIdle()
+        val parsed = AudioTagParsers.parseLrcText(rawElrc, "Descargada (NetEase Karaoke)")!!
+        val lines = parsed.lines
+        // 3 vocal lines + 1 instrumental line after line 2 = 4 lines total
+        assertEquals(4, lines.size)
+        assertFalse(lines[0].isInstrumental)
+        assertEquals(13_500L, lines[0].words.last().endMs)
+        assertFalse(lines[1].isInstrumental)
+        assertEquals(22_000L, lines[1].words.last().endMs)
+        assertTrue(lines[2].isInstrumental)
+        assertEquals(22_000L, lines[2].timestampMs)
+        assertFalse(lines[3].isInstrumental)
+        assertEquals(34_000L, lines[3].words.last().endMs)
+    }
 
-        assertTrue(smoothState.value)
-        composeTestRule.onNodeWithTag("settings_smooth_karaoke_switch").assertIsOn()
+    @Test
+    fun `chained online lyrics fetcher prioritizes NetEase YRC then QQ Music QRC then LRCLIB fallback`() = runTest {
+        val capturedHeaders = mutableListOf<Pair<String, String?>>()
+
+        val netEaseClient = OkHttpClient.Builder()
+            .addInterceptor(Interceptor { chain ->
+                val req = chain.request()
+                val url = req.url.toString()
+                capturedHeaders += "NetEase-Referer" to req.header("Referer")
+                capturedHeaders += "NetEase-UA" to req.header("User-Agent")
+                val jsonBody = when {
+                    url.contains("/api/search/get/web") -> """
+                        {
+                          "code": 200,
+                          "result": {
+                            "songs": [
+                              {
+                                "id": 777,
+                                "name": "Starlight",
+                                "duration": 210000,
+                                "artists": [{"name": "Muse"}],
+                                "album": {"name": "Black Holes"}
+                              }
+                            ]
+                          }
+                        }
+                    """.trimIndent()
+                    url.contains("/api/song/lyric") -> """
+                        {
+                          "code": 200,
+                          "yrc": {
+                            "lyric": "[10000,3000](10000,450,0)Hold (10450,600,0)you (11050,950,0)close"
+                          }
+                        }
+                    """.trimIndent()
+                    else -> "{}"
+                }
+                Response.Builder()
+                    .request(req)
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .body(jsonBody.toResponseBody("application/json".toMediaType()))
+                    .build()
+            })
+            .build()
+
+        val qqJsonpBody = """
+            MusicJsonCallback({
+              "code": 0,
+              "lyric": "[15000,2500]Shine(15000,500) on(15500,600) now(16100,900)"
+            });
+        """.trimIndent()
+        val qqClient = OkHttpClient.Builder()
+            .addInterceptor(Interceptor { chain ->
+                val req = chain.request()
+                val url = req.url.toString()
+                capturedHeaders += "QQ-Referer" to req.header("Referer")
+                val body = when {
+                    url.contains("client_search_cp") -> """
+                        {
+                          "code": 0,
+                          "data": {
+                            "song": {
+                              "list": [
+                                {
+                                  "songmid": "001QQMID",
+                                  "songid": 888,
+                                  "songname": "Shine",
+                                  "albumname": "QQ Album",
+                                  "interval": 210,
+                                  "singer": [{"name": "Band"}]
+                                }
+                              ]
+                            }
+                          }
+                        }
+                    """.trimIndent()
+                    url.contains("fcg_query_lyric_new.fcg") -> qqJsonpBody
+                    else -> "{}"
+                }
+                Response.Builder()
+                    .request(req)
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .body(body.toResponseBody("application/json".toMediaType()))
+                    .build()
+            })
+            .build()
+
+        val emptyNetEaseClient = OkHttpClient.Builder()
+            .addInterceptor(Interceptor { chain ->
+                Response.Builder()
+                    .request(chain.request())
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .body("""{"code":200,"result":{"songs":[]}}""".toResponseBody("application/json".toMediaType()))
+                    .build()
+            })
+            .build()
+
+        val lrcLibClient = OkHttpClient.Builder()
+            .addInterceptor(Interceptor { chain ->
+                val req = chain.request()
+                val url = req.url.toString()
+                val body = if (url.contains("/api/get")) {
+                    """{"id":999,"trackName":"Fallback Song","artistName":"Artist","albumName":"Album","duration":210,"syncedLyrics":"[00:12.00]Standard line fallback"}"""
+                } else {
+                    "[]"
+                }
+                Response.Builder()
+                    .request(req)
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .body(body.toResponseBody("application/json".toMediaType()))
+                    .build()
+            })
+            .build()
+
+        // 1. Provider 1 (NetEase YRC) wins immediately with ELRC
+        val fetcher1 = ChainedOnlineLyricsFetcher(
+            netEaseProvider = NetEaseLyricsProvider(client = netEaseClient, baseUrl = "https://netease.test"),
+            qqMusicProvider = QqMusicLyricsProvider(client = qqClient, baseUrl = "https://qq.test"),
+            lrcLibFetcher = LrcLibLyricsFetcher(client = lrcLibClient, baseUrl = "https://lrclib.test")
+        )
+        val res1 = fetcher1.searchLyrics("Starlight", "Muse", "Black Holes", 210)
+        assertTrue(res1.isSuccess)
+        val netEaseWinner = res1.getOrThrow().first()
+        assertEquals(OnlineLyricsCandidate.PROVIDER_NETEASE, netEaseWinner.sourceProvider)
+        assertTrue(netEaseWinner.isWordSynced)
+        assertTrue(netEaseWinner.rawLyrics.contains("[00:10.00] <00:10.00>Hold "))
+        assertTrue(netEaseWinner.rawLyrics.contains("<00:12.00>"))
+        assertTrue(capturedHeaders.any { it.first == "NetEase-Referer" && it.second == "https://music.163.com/" })
+        assertTrue(capturedHeaders.any { it.first == "NetEase-UA" && !it.second.isNullOrBlank() })
+
+        // 2. Provider 2 (QQ Music QRC + JSONP strip) wins when NetEase returns nothing
+        val fetcher2 = ChainedOnlineLyricsFetcher(
+            netEaseProvider = NetEaseLyricsProvider(client = emptyNetEaseClient, baseUrl = "https://netease.test"),
+            qqMusicProvider = QqMusicLyricsProvider(client = qqClient, baseUrl = "https://qq.test"),
+            lrcLibFetcher = LrcLibLyricsFetcher(client = lrcLibClient, baseUrl = "https://lrclib.test")
+        )
+        val res2 = fetcher2.searchLyrics("Shine", "Band", "QQ Album", 210)
+        assertTrue(res2.isSuccess)
+        val qqWinner = res2.getOrThrow().first()
+        assertEquals(OnlineLyricsCandidate.PROVIDER_QQ_MUSIC, qqWinner.sourceProvider)
+        assertTrue(qqWinner.isWordSynced)
+        assertTrue(qqWinner.rawLyrics.contains("[00:15.00] <00:15.00>Shine<00:15.50> on<00:16.10> now<00:17.00>"))
+        assertTrue(capturedHeaders.any { it.first == "QQ-Referer" && it.second == "https://y.qq.com/" })
+
+        // 3. Provider 3 (LRCLIB fallback) wins when both NetEase and QQ Music return empty
+        val emptyQqClient = OkHttpClient.Builder()
+            .addInterceptor(Interceptor { chain ->
+                Response.Builder()
+                    .request(chain.request())
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .body("""{"code":0,"data":{"song":{"list":[]}}}""".toResponseBody("application/json".toMediaType()))
+                    .build()
+            })
+            .build()
+        val fetcher3 = ChainedOnlineLyricsFetcher(
+            netEaseProvider = NetEaseLyricsProvider(client = emptyNetEaseClient, baseUrl = "https://netease.test"),
+            qqMusicProvider = QqMusicLyricsProvider(client = emptyQqClient, baseUrl = "https://qq.test"),
+            lrcLibFetcher = LrcLibLyricsFetcher(client = lrcLibClient, baseUrl = "https://lrclib.test")
+        )
+        val res3 = fetcher3.searchLyrics("Fallback Song", "Artist", "Album", 210)
+        assertTrue(res3.isSuccess)
+        val lrcLibWinner = res3.getOrThrow().first()
+        assertEquals(OnlineLyricsCandidate.PROVIDER_LRCLIB, lrcLibWinner.sourceProvider)
+        assertFalse(lrcLibWinner.isWordSynced)
+        assertTrue(lrcLibWinner.isSynced)
+    }
+
+    @Test
+    fun `musicRepository forceReloadLyrics clears cached lyrics and stores newly fetched ELRC`() = runTest {
+        val track = AudioTrack(
+            id = "reload_elrc_1",
+            contentUri = "content://media/external/audio/media/9911",
+            title = "Reload Track",
+            artist = "NetEase Artist",
+            album = "Test Album",
+            albumId = 91L,
+            albumArtUri = null,
+            durationMs = 180_000L,
+            format = AudioFormat.FLAC,
+            mimeType = "audio/flac",
+            sizeBytes = 10_000_000L,
+            dateAddedSec = 500L,
+            folderName = "Music"
+        )
+        db.trackLyricsDao().upsert(
+            TrackLyricsEntity(
+                trackId = track.id,
+                rawLrcText = "[00:05.00]Stale cached standard lyric",
+                sourceLabel = AudioTagParsers.ONLINE_LRC_SOURCE_LABEL
+            )
+        )
+
+        val netEaseMockClient = OkHttpClient.Builder()
+            .addInterceptor(Interceptor { chain ->
+                val url = chain.request().url.toString()
+                val body = if (url.contains("/api/search/get/web")) {
+                    """{"code":200,"result":{"songs":[{"id":321,"name":"Reload Track","duration":180000,"artists":[{"name":"NetEase Artist"}],"album":{"name":"Test Album"}}]}}"""
+                } else {
+                    """{"code":200,"yrc":{"lyric":"[5000,2000](5000,500,0)Fresh (5500,700,0)ELRC"}}"""
+                }
+                Response.Builder()
+                    .request(chain.request())
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .body(body.toResponseBody("application/json".toMediaType()))
+                    .build()
+            })
+            .build()
+
+        val repo = MusicRepository(
+            context = context,
+            scanner = DeviceMusicScanner(context),
+            playlistDao = db.playlistDao(),
+            importedTrackDao = db.importedTrackDao(),
+            trackStatsDao = db.trackStatsDao(),
+            trackTagOverrideDao = db.trackTagOverrideDao(),
+            excludedFolderDao = db.excludedFolderDao(),
+            trackLyricsDao = db.trackLyricsDao(),
+            trackLyricsTranslationDao = db.trackLyricsTranslationDao(),
+            onlineLyricsFetcher = ChainedOnlineLyricsFetcher(
+                netEaseProvider = NetEaseLyricsProvider(client = netEaseMockClient, baseUrl = "https://netease.test")
+            )
+        )
+
+        val outcome = repo.forceReloadLyrics(track)
+        assertNotNull(outcome.lyrics)
+        assertTrue(outcome.isWordSynced)
+        assertEquals(OnlineLyricsCandidate.PROVIDER_NETEASE, outcome.providerLabel)
+        assertTrue(outcome.lyrics!!.lines.any { it.words.isNotEmpty() })
+        assertEquals("Descargada (NetEase Karaoke)", outcome.lyrics!!.sourceLabel)
+        val cached = db.trackLyricsDao().getLyricsForTrack(track.id)
+        assertNotNull(cached)
+        assertTrue(cached!!.rawLrcText.contains("<00:05.00>Fresh "))
     }
 
     @Test

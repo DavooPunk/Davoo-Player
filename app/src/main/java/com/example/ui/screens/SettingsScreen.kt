@@ -145,9 +145,7 @@ fun SettingsScreen(
     onSaveDeepSeekApiKey: (String) -> Unit = {},
     onTestDeepSeekConnection: (String) -> Unit = {},
     focusTranslatorSection: Boolean = false,
-    onConsumedTranslatorFocus: () -> Unit = {},
-    smoothKaraokeStandardLrc: Boolean = false,
-    onToggleSmoothKaraokeStandardLrc: (Boolean) -> Unit = {}
+    onConsumedTranslatorFocus: () -> Unit = {}
 ) {
     val primaryColor = MaterialTheme.colorScheme.primary
     val secondaryColor = MaterialTheme.colorScheme.secondary
@@ -865,21 +863,6 @@ fun SettingsScreen(
                             }
                         }
                     }
-                }
-            }
-
-            // 4b. Letras (Efecto karaoke fluido)
-            item(key = "section_lyrics") {
-                SettingsSectionCard(title = "Letras") {
-                    SettingsToggleRow(
-                        icon = Icons.Rounded.Lyrics,
-                        iconTint = if (smoothKaraokeStandardLrc) secondaryColor else MaterialTheme.colorScheme.onSurfaceVariant,
-                        title = "Efecto karaoke fluido en letras estándar",
-                        subtitle = "Simula un barrido palabra por palabra estilo Apple Music en archivos .lrc sin marcas por palabra",
-                        checked = smoothKaraokeStandardLrc,
-                        onCheckedChange = onToggleSmoothKaraokeStandardLrc,
-                        testTag = "settings_smooth_karaoke_switch"
-                    )
                 }
             }
 

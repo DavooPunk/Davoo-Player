@@ -7,6 +7,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -64,6 +65,7 @@ import androidx.compose.material.icons.rounded.OfflinePin
 import androidx.compose.material.icons.rounded.OpenInBrowser
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Save
@@ -149,7 +151,6 @@ import com.example.model.AudioFormat
 import com.example.model.AudioTrack
 import com.example.model.DeezerTagSuggestion
 import com.example.model.FolderGroup
-import com.example.model.KaraokeWordInterpolator
 import com.example.model.LyricLine
 import com.example.model.LyricWordToken
 import com.example.model.LyricsData
@@ -311,8 +312,7 @@ fun LyricsBottomSheet(
     openTranslateMenuOnStart: Boolean = false,
     onLoadRawLyrics: (suspend () -> String)? = null,
     onSaveEditedLyrics: (suspend (String) -> Unit)? = null,
-    smoothKaraokeStandardLrc: Boolean = false,
-    onToggleSmoothKaraokeStandardLrc: ((Boolean) -> Unit)? = null
+    onForceReloadLyrics: (suspend () -> Unit)? = null
 ) {
     BackHandler(onBack = onDismiss)
 
@@ -464,8 +464,7 @@ fun LyricsBottomSheet(
                 onTogglePlayPause = onTogglePlayPause,
                 onLoadRawLyrics = onLoadRawLyrics,
                 onSaveEditedLyrics = onSaveEditedLyrics,
-                smoothKaraokeStandardLrc = smoothKaraokeStandardLrc,
-                onToggleSmoothKaraokeStandardLrc = onToggleSmoothKaraokeStandardLrc
+                onForceReloadLyrics = onForceReloadLyrics
             )
 
             // Spotify-style Playback Progress Bar right below the two corner icons (isolated recomposition scope)
@@ -523,8 +522,7 @@ fun LyricsContentPanel(
     onTogglePlayPause: (() -> Unit)? = null,
     onLoadRawLyrics: (suspend () -> String)? = null,
     onSaveEditedLyrics: (suspend (String) -> Unit)? = null,
-    smoothKaraokeStandardLrc: Boolean = false,
-    onToggleSmoothKaraokeStandardLrc: ((Boolean) -> Unit)? = null
+    onForceReloadLyrics: (suspend () -> Unit)? = null
 ) {
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
@@ -570,7 +568,7 @@ fun LyricsContentPanel(
     val isTranslating = translationState is LyricsTranslationUiState.Loading
     val translationError = translationState as? LyricsTranslationUiState.Error
     val isPersistedLyrics = lyrics?.sourceLabel == AudioTagParsers.SAVED_LRC_SOURCE_LABEL ||
-        lyrics?.sourceLabel == AudioTagParsers.ONLINE_LRC_SOURCE_LABEL
+        AudioTagParsers.isOnlineSourceLabel(lyrics?.sourceLabel)
 
     LaunchedEffect(activeTranslationSuccess?.language) {
         if (activeTranslationSuccess != null) {
@@ -594,11 +592,11 @@ fun LyricsContentPanel(
                 res.onSuccess { list ->
                     onlineResults = list
                     if (list.isEmpty()) {
-                        onlineSearchError = "No se encontraron coincidencias en LRCLIB. Prueba editar el texto o buscar en Lyricsify."
+                        onlineSearchError = "No se encontraron coincidencias en NetEase, QQ Music ni LRCLIB. Prueba editar el texto o buscar en Lyricsify."
                     }
                 }.onFailure {
                     onlineResults = emptyList()
-                    onlineSearchError = "No se pudo conectar con LRCLIB. Revisa tu conexión o busca en Lyricsify."
+                    onlineSearchError = "No se pudo conectar con los proveedores de letras. Revisa tu conexión o busca en Lyricsify."
                 }
             }
         }
@@ -767,19 +765,45 @@ fun LyricsContentPanel(
                             )
                         }
                     }
-                    if (onSaveEditedLyrics != null) {
-                        OutlinedButton(
-                            onClick = { showLyricsEditor = true },
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = primaryFg),
-                            border = BorderStroke(1.dp, accentColor.copy(alpha = 0.40f)),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("empty_edit_sync_lyrics_button")
+                    if (onSaveEditedLyrics != null || onForceReloadLyrics != null) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(Icons.Rounded.Edit, contentDescription = null, tint = brightAccentText, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Editar / Sincronizar letra", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (onSaveEditedLyrics != null) {
+                                OutlinedButton(
+                                    onClick = { showLyricsEditor = true },
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = primaryFg),
+                                    border = BorderStroke(1.dp, accentColor.copy(alpha = 0.40f)),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("empty_edit_sync_lyrics_button")
+                                ) {
+                                    Icon(Icons.Rounded.Edit, contentDescription = null, tint = brightAccentText, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Editar / Sincronizar", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                            if (onForceReloadLyrics != null) {
+                                OutlinedButton(
+                                    onClick = {
+                                        showOnlineSearch = false
+                                        coroutineScope.launch { onForceReloadLyrics() }
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = primaryFg),
+                                    border = BorderStroke(1.dp, accentColor.copy(alpha = 0.40f)),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("empty_force_reload_lyrics_button")
+                                ) {
+                                    Icon(Icons.Rounded.Refresh, contentDescription = null, tint = brightAccentText, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Forzar recarga", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
                         }
                     }
                 }
@@ -1153,8 +1177,13 @@ fun LyricsContentPanel(
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis
                                                 )
+                                                val syncLabel = when {
+                                                    candidate.isWordSynced -> "${candidate.sourceProvider} · Karaoke palabra por palabra (ELRC)"
+                                                    candidate.isSynced -> "${candidate.sourceProvider} · Sincronizada (.lrc)"
+                                                    else -> "${candidate.sourceProvider} · Solo texto"
+                                                }
                                                 Text(
-                                                    text = if (candidate.isSynced) "Sincronizada (.lrc)" else "Solo texto",
+                                                    text = syncLabel,
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = if (candidate.isSynced) brightAccentText else secondaryFg,
                                                     fontWeight = FontWeight.SemiBold
@@ -1234,7 +1263,7 @@ fun LyricsContentPanel(
                                 )
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Text(
-                                    text = "Davoo Player puede descargar letras .lrc directamente desde LRCLIB, abrir Lyricsify en tu navegador o cargar un archivo .lrc local.",
+                                    text = "Davoo Player busca letras Karaoke palabra por palabra (ELRC) en NetEase y QQ Music, con respaldo en LRCLIB, Lyricsify o archivo .lrc local.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = secondaryFg,
                                     textAlign = TextAlign.Center
@@ -1250,8 +1279,6 @@ fun LyricsContentPanel(
                             translatedLines = translatedLines,
                             displayMode = displayMode,
                             activeLineIndexState = activeLineIndexState,
-                            smoothKaraokeStandardLrc = smoothKaraokeStandardLrc,
-                            playbackDurationMs = playbackDurationMs,
                             positionMs = positionMs,
                             livePositionFlow = livePositionFlow,
                             isPlaying = isPlaying,
@@ -1671,9 +1698,23 @@ fun LyricsContentPanel(
                             border = BorderStroke(1.dp, accentColor.copy(alpha = 0.30f)),
                             modifier = Modifier.testTag("lyrics_manage_floating_menu")
                         ) {
+                            if (onForceReloadLyrics != null) {
+                                DropdownMenuItem(
+                                    text = { Text("Forzar recarga de letra", color = primaryFg, fontWeight = FontWeight.SemiBold) },
+                                    leadingIcon = {
+                                        Icon(Icons.Rounded.Refresh, contentDescription = null, tint = brightAccentText)
+                                    },
+                                    onClick = {
+                                        showManageMenu = false
+                                        showOnlineSearch = false
+                                        coroutineScope.launch { onForceReloadLyrics() }
+                                    },
+                                    modifier = Modifier.testTag("menu_force_reload_lyrics_button")
+                                )
+                            }
                             if (onSearchOnlineLyrics != null) {
                                 DropdownMenuItem(
-                                    text = { Text("Descargar nueva letra (LRCLIB)", color = primaryFg) },
+                                    text = { Text("Buscar nueva letra (ELRC / LRCLIB)", color = primaryFg) },
                                     leadingIcon = {
                                         Icon(Icons.Rounded.CloudDownload, contentDescription = null, tint = brightAccentText)
                                     },
@@ -1719,33 +1760,6 @@ fun LyricsContentPanel(
                                         onOpenLyricsify(onlineQuery.ifBlank { track.title })
                                     },
                                     modifier = Modifier.testTag("menu_open_lyricsify_button")
-                                )
-                            }
-                            if (onToggleSmoothKaraokeStandardLrc != null && lyrics?.isSynced == true) {
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            text = "Efecto karaoke fluido en letras estándar",
-                                            color = primaryFg
-                                        )
-                                    },
-                                    leadingIcon = {
-                                        Icon(
-                                            imageVector = Icons.Rounded.MusicNote,
-                                            contentDescription = null,
-                                            tint = if (smoothKaraokeStandardLrc) brightAccentText else secondaryFg
-                                        )
-                                    },
-                                    trailingIcon = {
-                                        Switch(
-                                            checked = smoothKaraokeStandardLrc,
-                                            onCheckedChange = null
-                                        )
-                                    },
-                                    onClick = {
-                                        onToggleSmoothKaraokeStandardLrc(!smoothKaraokeStandardLrc)
-                                    },
-                                    modifier = Modifier.testTag("menu_smooth_karaoke_toggle")
                                 )
                             }
                             if (lyrics?.isSynced == true && onAdjustOffset != null) {
@@ -2115,10 +2129,12 @@ private fun KaraokeLyricLineText(
                 buildAnnotatedString {
                     words.forEachIndexed { idx, token ->
                         val nextWordStart = words.getOrNull(idx + 1)?.startMs
+                        val fallbackLastEnd = token.startMs + maxOf(450L, token.text.trim().length * 90L)
+                        val cappedNextLine = nextLineTimestampMs?.takeIf { it > token.startMs }
                         val wordEnd = (token.endMs
                             ?: nextWordStart
-                            ?: nextLineTimestampMs
-                            ?: (token.startMs + 800L)).coerceAtLeast(token.startMs + 1L)
+                            ?: minOf(cappedNextLine ?: Long.MAX_VALUE, fallbackLastEnd))
+                            .coerceAtLeast(token.startMs + 1L)
 
                         val spanStyle = when {
                             effectiveMs >= wordEnd -> SpanStyle(
@@ -3423,8 +3439,6 @@ private fun SyncedLyricsList(
     translatedLines: List<LyricLine>?,
     displayMode: LyricsDisplayMode,
     activeLineIndexState: State<Int>,
-    smoothKaraokeStandardLrc: Boolean,
-    playbackDurationMs: Long,
     positionMs: Long,
     livePositionFlow: StateFlow<PlaybackPositionState>?,
     isPlaying: Boolean,
@@ -3517,36 +3531,14 @@ private fun SyncedLyricsList(
                             cleanTranslatedLine
                         else -> line.text
                     }
-                    val hasExplicitWords = line.words.isNotEmpty()
-                    val useStandardSimulatedKaraoke = !hasExplicitWords &&
-                        smoothKaraokeStandardLrc &&
-                        lyrics.isSynced &&
-                        line.timestampMs != null
-                    val useKaraoke = isActive &&
+                    // Word-by-word karaoke ONLY when explicit Enhanced LRC <mm:ss.xx> tags exist
+                    val useEnhancedKaraoke = isActive &&
                         displayMode != LyricsDisplayMode.TRANSLATED &&
-                        (hasExplicitWords || useStandardSimulatedKaraoke)
-                    if (useKaraoke) {
+                        line.words.isNotEmpty()
+                    if (useEnhancedKaraoke) {
                         val nextLineTs = nextTimestampByIndex.getOrNull(index)?.takeIf { it >= 0L }
-                        val resolvedWords = remember(
-                            line.words,
-                            line.timestampMs,
-                            line.text,
-                            nextLineTs,
-                            playbackDurationMs
-                        ) {
-                            if (line.words.isNotEmpty()) {
-                                line.words
-                            } else {
-                                KaraokeWordInterpolator.interpolateWords(
-                                    lineStartMs = line.timestampMs ?: 0L,
-                                    text = line.text,
-                                    nextLineTimestampMs = nextLineTs,
-                                    trackDurationMs = playbackDurationMs
-                                )
-                            }
-                        }
                         KaraokeLyricLineText(
-                            words = resolvedWords,
+                            words = line.words,
                             fallbackText = primaryText,
                             nextLineTimestampMs = nextLineTs,
                             offsetMs = lyrics.offsetMs,
@@ -3558,19 +3550,14 @@ private fun SyncedLyricsList(
                             modifier = Modifier.testTag("karaoke_active_line_$index")
                         )
                     } else {
-                        Text(
+                        StandardLyricLineText(
                             text = primaryText,
+                            isActive = isActive,
+                            isSynced = lyrics.isSynced,
                             style = lineTextStyle,
                             fontWeight = lineFontWeight,
-                            color = if (isActive) primaryFg else inactivePrimaryColor,
-                            modifier = if (lyrics.isSynced) {
-                                Modifier.graphicsLayer {
-                                    val scale = if (isActive) 1.0f else 0.94f
-                                    scaleX = scale
-                                    scaleY = scale
-                                    transformOrigin = TransformOrigin(0f, 0.5f)
-                                }
-                            } else Modifier
+                            activeColor = primaryFg,
+                            inactiveColor = inactivePrimaryColor
                         )
                     }
                     if (!cleanTranslatedLine.isNullOrBlank() &&
@@ -3589,6 +3576,44 @@ private fun SyncedLyricsList(
             }
         }
     }
+}
+
+@Composable
+private fun StandardLyricLineText(
+    text: String,
+    isActive: Boolean,
+    isSynced: Boolean,
+    style: androidx.compose.ui.text.TextStyle,
+    fontWeight: FontWeight,
+    activeColor: Color,
+    inactiveColor: Color
+) {
+    val targetColor = if (isActive) activeColor else inactiveColor
+    val animatedColor by animateColorAsState(
+        targetValue = targetColor,
+        animationSpec = tween(durationMillis = 240),
+        label = "standard_lrc_line_color"
+    )
+    val animatedScale by animateFloatAsState(
+        targetValue = if (!isSynced || isActive) 1.0f else 0.94f,
+        animationSpec = tween(durationMillis = 240),
+        label = "standard_lrc_line_scale"
+    )
+    Text(
+        text = text,
+        style = style,
+        fontWeight = fontWeight,
+        color = animatedColor,
+        modifier = if (isSynced) {
+            Modifier.graphicsLayer {
+                scaleX = animatedScale
+                scaleY = animatedScale
+                transformOrigin = TransformOrigin(0f, 0.5f)
+            }
+        } else {
+            Modifier
+        }
+    )
 }
 
 private fun computeActiveLyricLineIndex(
