@@ -1,0 +1,2823 @@
+package com.example.ui
+
+import android.Manifest
+import android.app.Activity
+import android.app.RecoverableSecurityException
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.MediaStore
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.util.Consumer
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.QueueMusic
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.outlined.Album
+import androidx.compose.material.icons.outlined.LibraryMusic
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.Clear
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DeleteForever
+import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import androidx.navigation.NavDestination.Companion.hasRoute
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.toRoute
+import com.example.R
+import com.example.ai.LyricsTranslationUiState
+import com.example.data.repository.LrcLibLyricsFetcher
+import com.example.data.repository.PhysicalTagEditOutcome
+import com.example.data.repository.TrackTagEditRequest
+import com.example.model.AudioFormat
+import com.example.model.AudioTrack
+import com.example.model.AudioTrackMetadata
+import com.example.model.ArtistGroup
+import com.example.model.LyricsData
+import com.example.model.PlaylistSummary
+import com.example.model.SmartPlaylistType
+import com.example.share.ShareExportUiState
+import com.example.ui.components.AppearanceCustomizationSheet
+import com.example.ui.components.AudioAlbumArtThumbnail
+import com.example.ui.components.BatchAddToPlaylistBottomSheet
+import com.example.ui.components.BatchAutoTagSheet
+import com.example.ui.components.BatchLyricsSheet
+import com.example.ui.components.CreateOrEditPlaylistDialog
+import com.example.ui.components.CreditsBottomSheet
+import com.example.ui.components.EqualizerAndDspSheet
+import com.example.ui.components.FoldersExclusionSheet
+import com.example.ui.components.LyricsBottomSheet
+import com.example.ui.components.LyricsShareSheet
+import com.example.ui.components.Media3FloatingBottomBar
+import com.example.ui.components.MiniPlayerBar
+import com.example.ui.components.NowPlayingTab
+import com.example.ui.components.NowPlayingTabsOverlay
+import com.example.ui.components.PlaylistMosaicCover
+import com.example.ui.components.QueueBottomSheet
+import com.example.ui.components.ReplayGainScanSheet
+import com.example.ui.components.SleepTimerSheet
+import com.example.ui.components.TagEditorBottomSheet
+import com.example.ui.components.TrackMetadataBottomSheet
+import com.example.ui.components.TrackRow
+import com.example.ui.components.formatDuration
+import com.example.ui.screens.AlbumDetailScreen
+import com.example.ui.screens.AlbumsScreen
+import com.example.ui.screens.ArtistDetailScreen
+import com.example.ui.screens.LastFmProfileScreen
+import com.example.ui.screens.LibraryScreen
+import com.example.ui.screens.NowPlayingScreen
+import com.example.ui.screens.PlaylistDetailScreen
+import com.example.ui.screens.PlaylistsScreen
+import com.example.ui.screens.SettingsScreen
+import com.example.ui.screens.SmartPlaylistDetailScreen
+import com.example.ui.theme.ArtworkColorExtractor
+import com.example.ui.viewmodel.SonoraUiState
+import com.example.ui.viewmodel.SonoraViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+
+sealed interface Route {
+    @Serializable
+    data object Library : Route
+
+    @Serializable
+    data object Albums : Route
+
+    @Serializable
+    data object Playlists : Route
+
+    @Serializable
+    data object LastFm : Route
+
+    @Serializable
+    data class AlbumDetail(val albumName: String) : Route
+
+    @Serializable
+    data class ArtistDetail(val artistName: String) : Route
+
+    @Serializable
+    data class PlaylistDetail(val playlistId: Long) : Route
+
+    @Serializable
+    data class SmartPlaylistDetail(val typeName: String) : Route
+
+    @Serializable
+    data object NowPlaying : Route
+
+    @Serializable
+    data object Settings : Route
+}
+
+private data class TopDestination(
+    val route: Route,
+    val labelRes: Int,
+    val selectedIcon: ImageVector,
+    val unselectedIcon: ImageVector,
+    val testTag: String
+)
+
+private val topDestinations = listOf(
+    TopDestination(
+        route = Route.Library,
+        labelRes = R.string.nav_library,
+        selectedIcon = Icons.Rounded.LibraryMusic,
+        unselectedIcon = Icons.Outlined.LibraryMusic,
+        testTag = "nav_library"
+    ),
+    TopDestination(
+        route = Route.Albums,
+        labelRes = R.string.nav_collection,
+        selectedIcon = Icons.Rounded.Album,
+        unselectedIcon = Icons.Outlined.Album,
+        testTag = "nav_albums"
+    ),
+    TopDestination(
+        route = Route.Playlists,
+        labelRes = R.string.nav_playlists,
+        selectedIcon = Icons.AutoMirrored.Rounded.QueueMusic,
+        unselectedIcon = Icons.AutoMirrored.Outlined.QueueMusic,
+        testTag = "nav_playlists"
+    ),
+    TopDestination(
+        route = Route.LastFm,
+        labelRes = R.string.nav_lastfm,
+        selectedIcon = Icons.Rounded.Person,
+        unselectedIcon = Icons.Outlined.Person,
+        testTag = "nav_lastfm"
+    )
+)
+
+@Composable
+fun SonoraApp(
+    viewModel: SonoraViewModel = viewModel()
+) {
+    val context = LocalContext.current
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val playbackState by viewModel.playbackState.collectAsStateWithLifecycle()
+    val activePlayer by viewModel.mediaPlayer.collectAsStateWithLifecycle()
+    val audioSettings by viewModel.audioSettings.collectAsStateWithLifecycle()
+    val eqBands by viewModel.eqBands.collectAsStateWithLifecycle()
+    val customEqProfiles by viewModel.customEqProfiles.collectAsStateWithLifecycle()
+    val lyricsTranslationState by viewModel.lyricsTranslationState.collectAsStateWithLifecycle()
+    val preferredTranslationEngine by viewModel.preferredTranslationEngine.collectAsStateWithLifecycle()
+    val deepSeekApiKey by viewModel.deepSeekApiKey.collectAsStateWithLifecycle()
+    val deepSeekTestState by viewModel.deepSeekConnectionTestState.collectAsStateWithLifecycle()
+    val updateUiState by viewModel.updateUiState.collectAsStateWithLifecycle()
+    val lastFmUiState by viewModel.lastFmUiState.collectAsStateWithLifecycle()
+    val scrobbleNotice by viewModel.scrobbleNotice.collectAsStateWithLifecycle()
+    val shareExportState by viewModel.shareExportState.collectAsStateWithLifecycle()
+    val isSavingShareClip by viewModel.isSavingShareClip.collectAsStateWithLifecycle()
+    val savedShareClipNotice by viewModel.savedShareClipNotice.collectAsStateWithLifecycle()
+    val batchAutoTagState by viewModel.batchAutoTagState.collectAsStateWithLifecycle()
+    val pendingBatchWriteSender by viewModel.pendingBatchWriteSender.collectAsStateWithLifecycle()
+    val batchLyricsState by viewModel.batchLyricsState.collectAsStateWithLifecycle()
+    val downloadedLrcExportCount by viewModel.downloadedLrcExportCount.collectAsStateWithLifecycle()
+    val replayGainScanState by viewModel.replayGainScanState.collectAsStateWithLifecycle()
+    val appearancePreferences by viewModel.appearancePreferences.collectAsStateWithLifecycle()
+    val smoothKaraokeStandardLrc by viewModel.smoothKaraokeStandardLrc.collectAsStateWithLifecycle()
+    val isBackupBusy by viewModel.isBackupBusy.collectAsStateWithLifecycle()
+    val systemDark = isSystemInDarkTheme()
+    var requestedSettingsTranslatorFocus by remember { mutableStateOf(false) }
+
+    val navController = rememberNavController()
+    val safePopBackStack: () -> Unit = {
+        if (navController.previousBackStackEntry != null) {
+            navController.popBackStack()
+        }
+    }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val coroutineScope = rememberCoroutineScope()
+
+    // Modal states
+    var showCreatePlaylistDialog by remember { mutableStateOf(false) }
+    var pendingTracksForNewPlaylist by remember { mutableStateOf<List<AudioTrack>>(emptyList()) }
+    var tracksToAddToPlaylist by remember { mutableStateOf<List<AudioTrack>>(emptyList()) }
+    var pendingMediaStoreDeleteTracks by remember { mutableStateOf<List<AudioTrack>>(emptyList()) }
+    var pendingMediaStoreDeleteRequiresRetryAfterPerm by remember { mutableStateOf(false) }
+    var pendingTagWriteRequest by remember { mutableStateOf<TrackTagEditRequest?>(null) }
+    var singleTrackPendingDeleteConfirm by remember { mutableStateOf<AudioTrack?>(null) }
+    var showQueueSheet by remember { mutableStateOf(false) }
+    var showEqualizerSheet by remember { mutableStateOf(false) }
+    var showSleepTimerSheet by remember { mutableStateOf(false) }
+    var showFoldersSheet by remember { mutableStateOf(false) }
+    var showCreditsSheet by remember { mutableStateOf(false) }
+    var showAppearanceSheet by remember { mutableStateOf(false) }
+
+    var metadataTargetTrack by remember { mutableStateOf<AudioTrack?>(null) }
+    var loadedTrackMetadata by remember { mutableStateOf<AudioTrackMetadata?>(null) }
+    var isLoadingMetadata by remember { mutableStateOf(false) }
+
+    var lyricsTargetTrack by remember { mutableStateOf<AudioTrack?>(null) }
+    var activeNowPlayingTab by remember { mutableStateOf<NowPlayingTab?>(null) }
+    var lastNowPlayingTab by remember { mutableStateOf(NowPlayingTab.LYRICS) }
+    LaunchedEffect(activeNowPlayingTab) {
+        if (activeNowPlayingTab != null) {
+            lastNowPlayingTab = activeNowPlayingTab!!
+        }
+    }
+    var openLyricsTranslateOnStart by remember { mutableStateOf(false) }
+    var lastLyricsTrack by remember { mutableStateOf<AudioTrack?>(null) }
+    LaunchedEffect(lyricsTargetTrack) {
+        if (lyricsTargetTrack != null) {
+            lastLyricsTrack = lyricsTargetTrack
+        }
+    }
+    var loadedLyrics by remember { mutableStateOf<LyricsData?>(null) }
+    var isLoadingLyrics by remember { mutableStateOf(false) }
+    var nowPlayingLiveLyrics by remember { mutableStateOf<LyricsData?>(null) }
+    LaunchedEffect(playbackState.currentTrack?.id, loadedLyrics, activeNowPlayingTab) {
+        val cur = playbackState.currentTrack
+        nowPlayingLiveLyrics = when {
+            cur == null -> null
+            (lyricsTargetTrack?.id == cur.id || activeNowPlayingTab == NowPlayingTab.LYRICS) && loadedLyrics != null -> loadedLyrics
+            else -> viewModel.loadLyricsPreview(cur)
+        }
+    }
+
+    var shareSnippetTargetTrack by remember { mutableStateOf<AudioTrack?>(null) }
+    var lastShareSnippetTrack by remember { mutableStateOf<AudioTrack?>(null) }
+    LaunchedEffect(shareSnippetTargetTrack) {
+        if (shareSnippetTargetTrack != null) {
+            lastShareSnippetTrack = shareSnippetTargetTrack
+        }
+    }
+    var shareSnippetLyrics by remember { mutableStateOf<LyricsData?>(null) }
+    var shareSnippetTranslatedLyrics by remember { mutableStateOf<LyricsData?>(null) }
+    var shareSnippetIncludeTranslation by remember { mutableStateOf(false) }
+    var shareSnippetInitialPosMs by remember { mutableLongStateOf(0L) }
+    var resumeMainAfterShare by remember { mutableStateOf(false) }
+
+    val openShareSnippet: (
+        track: AudioTrack,
+        explicitLyrics: LyricsData?,
+        explicitTranslated: LyricsData?,
+        includeTranslation: Boolean,
+        initialPosMs: Long
+    ) -> Unit = { track, explicitLyrics, explicitTranslated, includeTranslation, initialPosMs ->
+        val wasPlaying = viewModel.pauseMainForSharePreview()
+        resumeMainAfterShare = wasPlaying
+        shareSnippetInitialPosMs = initialPosMs.coerceAtLeast(0L)
+        shareSnippetIncludeTranslation = includeTranslation
+        viewModel.resetShareExportState()
+        if (explicitLyrics != null) {
+            shareSnippetLyrics = explicitLyrics
+            shareSnippetTranslatedLyrics = explicitTranslated
+            shareSnippetTargetTrack = track
+        } else {
+            coroutineScope.launch {
+                val fetchedLyrics = viewModel.loadLyrics(track)
+                val resolvedTrans = (viewModel.lyricsTranslationState.value as? LyricsTranslationUiState.Success)
+                    ?.takeIf { it.trackId == track.id }
+                    ?.translatedLyrics
+                shareSnippetLyrics = fetchedLyrics
+                shareSnippetTranslatedLyrics = resolvedTrans
+                shareSnippetTargetTrack = track
+            }
+        }
+    }
+
+    var tagEditorTargetTrack by remember { mutableStateOf<AudioTrack?>(null) }
+    var pickedCustomCoverUri by remember { mutableStateOf<String?>(null) }
+
+    var pendingExportPlaylist by remember { mutableStateOf<PlaylistSummary?>(null) }
+    var pendingExportLrcContent by remember { mutableStateOf<String?>(null) }
+    var requestedNotificationPerm by remember { mutableStateOf(false) }
+
+    // Dynamic accent color for floating bottom bar
+    val themePrimary = MaterialTheme.colorScheme.primary
+    val themeSecondary = MaterialTheme.colorScheme.secondary
+    var dynamicBottomBarAccent by remember(playbackState.currentTrack?.id) { mutableStateOf<Color?>(null) }
+    LaunchedEffect(
+        playbackState.currentTrack?.id,
+        playbackState.currentTrack?.albumArtUri,
+        appearancePreferences.dynamicArtworkColors,
+        themePrimary,
+        themeSecondary
+    ) {
+        val current = playbackState.currentTrack
+        dynamicBottomBarAccent = if (current != null && appearancePreferences.dynamicArtworkColors) {
+            val base = if (current.format == AudioFormat.FLAC || current.format == AudioFormat.WAV) {
+                themeSecondary
+            } else themePrimary
+            ArtworkColorExtractor.extractAccentColor(
+                context = context,
+                audioUri = current.contentUri,
+                albumArtUri = current.albumArtUri,
+                fallbackColor = base
+            )
+        } else null
+    }
+
+    // Permission & SAF file launchers
+    val audioPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { results ->
+        val audioPerm = viewModel.requiredAudioPermission()
+        viewModel.onPermissionResult(results[audioPerm] == true)
+    }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { _ -> }
+
+    val importFilesLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris ->
+        if (uris.isNotEmpty()) {
+            viewModel.importAudioFiles(uris)
+        }
+    }
+
+    val openSdFolderLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree()
+    ) { treeUri ->
+        if (treeUri != null) {
+            viewModel.addSdCardFolder(treeUri)
+        }
+    }
+
+    val pickCoverImageLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            }
+            pickedCustomCoverUri = uri.toString()
+        }
+    }
+
+    val pickLrcFileLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        val target = lyricsTargetTrack
+            ?: playbackState.currentTrack.takeIf { activeNowPlayingTab == NowPlayingTab.LYRICS }
+        if (uri != null && target != null) {
+            coroutineScope.launch {
+                isLoadingLyrics = true
+                val saved = viewModel.loadAndSaveLyricsFromUri(target, uri)
+                if (saved != null) {
+                    loadedLyrics = saved
+                }
+                isLoadingLyrics = false
+            }
+        }
+    }
+
+    val importM3uLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            viewModel.importPlaylistM3u(uri)
+        }
+    }
+
+    val exportM3uLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("audio/x-mpegurl")
+    ) { uri ->
+        val targetPlaylist = pendingExportPlaylist
+        pendingExportPlaylist = null
+        if (uri != null && targetPlaylist != null) {
+            viewModel.exportPlaylistM3u(targetPlaylist, uri)
+        }
+    }
+
+    val exportLrcLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/octet-stream")
+    ) { uri ->
+        val content = pendingExportLrcContent
+        pendingExportLrcContent = null
+        if (uri != null && content != null) {
+            viewModel.exportLyricsToUri(uri, content)
+        }
+    }
+
+    val exportBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            viewModel.exportBackupToUri(uri)
+        }
+    }
+
+    val importBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            viewModel.importBackupFromUri(uri)
+        }
+    }
+
+    val importAutoEqTxtLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            viewModel.importAutoEqProfileFromUri(uri)
+        }
+    }
+
+    val deleteTracksLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        val targets = pendingMediaStoreDeleteTracks
+        val needsRetry = pendingMediaStoreDeleteRequiresRetryAfterPerm
+        pendingMediaStoreDeleteTracks = emptyList()
+        pendingMediaStoreDeleteRequiresRetryAfterPerm = false
+        if (result.resultCode == Activity.RESULT_OK) {
+            if (needsRetry && targets.isNotEmpty()) {
+                coroutineScope.launch {
+                    val targetIds = targets.mapTo(HashSet()) { it.id }
+                    if (playbackState.currentTrack?.id in targetIds) {
+                        viewModel.removeTracksFromPlaybackQueue(targetIds)
+                    }
+                    val deletedNow = withContext(Dispatchers.IO) {
+                        targets.filter { track ->
+                            val uri = runCatching { Uri.parse(track.contentUri) }.getOrNull() ?: return@filter false
+                            runCatching { context.contentResolver.delete(uri, null, null) > 0 }.getOrDefault(false)
+                        }
+                    }
+                    if (deletedNow.isNotEmpty()) {
+                        viewModel.onPhysicalTracksDeleted(
+                            deletedNow,
+                            if (deletedNow.size == 1) "Canción eliminada del dispositivo"
+                            else "${deletedNow.size} canciones eliminadas del dispositivo"
+                        )
+                    } else {
+                        viewModel.notifyMessage("No se pudieron eliminar las canciones seleccionadas")
+                    }
+                }
+            } else if (targets.isNotEmpty()) {
+                viewModel.onPhysicalTracksDeleted(
+                    targets,
+                    if (targets.size == 1) "Canción eliminada del dispositivo"
+                    else "${targets.size} canciones eliminadas del dispositivo"
+                )
+            }
+        } else {
+            viewModel.notifyMessage("Eliminación cancelada")
+        }
+    }
+
+    val writeTagsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        val pendingReq = pendingTagWriteRequest
+        pendingTagWriteRequest = null
+        if (result.resultCode == Activity.RESULT_OK && pendingReq != null) {
+            coroutineScope.launch {
+                val outcome = viewModel.commitPhysicalTagEdit(pendingReq)
+                if (outcome is PhysicalTagEditOutcome.NeedsWritePermission) {
+                    viewModel.notifyMessage("No se obtuvo permiso para modificar este archivo en disco")
+                }
+            }
+        } else if (pendingReq != null) {
+            viewModel.notifyMessage("Edición de etiquetas cancelada")
+        }
+    }
+
+    val handleBatchDeleteTracks: (List<AudioTrack>) -> Unit = { tracks ->
+        val safTracks = tracks.filter { it.isSafImported }
+        val sdTreeTracks = tracks.filter { it.isDocumentTreeTrack }
+        val mediaStoreTracks = tracks.filterNot { it.isSafImported || it.isDocumentTreeTrack }
+
+        if (safTracks.isNotEmpty() || sdTreeTracks.isNotEmpty()) {
+            coroutineScope.launch {
+                val releaseIds = (safTracks + sdTreeTracks).mapTo(HashSet()) { it.id }
+                if (playbackState.currentTrack?.id in releaseIds) {
+                    viewModel.removeTracksFromPlaybackQueue(releaseIds)
+                }
+
+                val physicallyDeletedSaf = mutableListOf<AudioTrack>()
+                val removeOnlySaf = mutableListOf<AudioTrack>()
+                val deletedSd = mutableListOf<AudioTrack>()
+
+                withContext(Dispatchers.IO) {
+                    for (safTrack in safTracks) {
+                        val uri = runCatching { Uri.parse(safTrack.contentUri) }.getOrNull()
+                        val deleted = if (uri != null) {
+                            runCatching {
+                                android.provider.DocumentsContract.deleteDocument(context.contentResolver, uri)
+                            }.getOrElse {
+                                runCatching { context.contentResolver.delete(uri, null, null) > 0 }.getOrDefault(false)
+                            }
+                        } else false
+                        if (deleted) physicallyDeletedSaf += safTrack else removeOnlySaf += safTrack
+                    }
+                    for (sdTrack in sdTreeTracks) {
+                        val uri = runCatching { Uri.parse(sdTrack.contentUri) }.getOrNull()
+                        val deleted = if (uri != null) {
+                            runCatching {
+                                android.provider.DocumentsContract.deleteDocument(context.contentResolver, uri)
+                            }.getOrDefault(false)
+                        } else false
+                        if (deleted) deletedSd += sdTrack
+                    }
+                }
+
+                val totalDeleted = physicallyDeletedSaf + deletedSd
+                if (totalDeleted.isNotEmpty()) {
+                    val msg = if (mediaStoreTracks.isEmpty() && removeOnlySaf.isEmpty()) {
+                        if (deletedSd.isNotEmpty() && physicallyDeletedSaf.isEmpty()) {
+                            if (deletedSd.size == 1) "Canción eliminada de la tarjeta SD"
+                            else "${deletedSd.size} canciones eliminadas de la tarjeta SD"
+                        } else {
+                            if (totalDeleted.size == 1) "Canción eliminada del dispositivo"
+                            else "${totalDeleted.size} canciones eliminadas del dispositivo"
+                        }
+                    } else null
+                    viewModel.onPhysicalTracksDeleted(totalDeleted, msg)
+                }
+
+                if (removeOnlySaf.isNotEmpty()) {
+                    viewModel.removeImportedTracks(removeOnlySaf, showFeedback = false)
+                    if (totalDeleted.isEmpty() && mediaStoreTracks.isEmpty()) {
+                        viewModel.notifyMessage("Quitada de la biblioteca (el proveedor no permite borrado físico)")
+                    }
+                } else if (sdTreeTracks.isNotEmpty() && deletedSd.isEmpty() && physicallyDeletedSaf.isEmpty() && mediaStoreTracks.isEmpty()) {
+                    viewModel.notifyMessage("Android no permitió eliminar archivos de esta tarjeta SD (solo lectura)")
+                }
+            }
+        }
+
+        if (mediaStoreTracks.isNotEmpty()) {
+            val validPairs = mediaStoreTracks.mapNotNull { track ->
+                runCatching { Uri.parse(track.contentUri) }.getOrNull()?.let { uri -> track to uri }
+            }
+            if (validPairs.isNotEmpty()) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    val launched = runCatching {
+                        val pendingIntent = MediaStore.createDeleteRequest(
+                            context.contentResolver,
+                            validPairs.map { it.second }
+                        )
+                        pendingMediaStoreDeleteTracks = validPairs.map { it.first }
+                        pendingMediaStoreDeleteRequiresRetryAfterPerm = false
+                        deleteTracksLauncher.launch(IntentSenderRequest.Builder(pendingIntent.intentSender).build())
+                    }.isSuccess
+                    if (!launched) {
+                        pendingMediaStoreDeleteTracks = emptyList()
+                        pendingMediaStoreDeleteRequiresRetryAfterPerm = false
+                        viewModel.notifyMessage("No se pudo abrir el diálogo de eliminación del sistema")
+                    }
+                } else {
+                    coroutineScope.launch {
+                        val msIds = validPairs.mapTo(HashSet()) { it.first.id }
+                        if (playbackState.currentTrack?.id in msIds) {
+                            viewModel.removeTracksFromPlaybackQueue(msIds)
+                        }
+                        val deletedNow = mutableListOf<AudioTrack>()
+                        val remainingForPerm = mutableListOf<AudioTrack>()
+                        var recoverableSender: android.content.IntentSender? = null
+                        withContext(Dispatchers.IO) {
+                            for ((track, uri) in validPairs) {
+                                try {
+                                    if (context.contentResolver.delete(uri, null, null) > 0) {
+                                        deletedNow += track
+                                    }
+                                } catch (e: SecurityException) {
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+                                        e is RecoverableSecurityException
+                                    ) {
+                                        remainingForPerm += track
+                                        if (recoverableSender == null) {
+                                            recoverableSender = e.userAction.actionIntent.intentSender
+                                        }
+                                    }
+                                } catch (_: Throwable) {
+                                    // Skip invalid or unmounted volume URIs safely
+                                }
+                            }
+                        }
+                        if (deletedNow.isNotEmpty()) {
+                            viewModel.onPhysicalTracksDeleted(
+                                deletedNow,
+                                message = if (recoverableSender == null) {
+                                    if (deletedNow.size == 1) "Canción eliminada del dispositivo"
+                                    else "${deletedNow.size} canciones eliminadas del dispositivo"
+                                } else null
+                            )
+                        }
+                        val sender = recoverableSender
+                        if (sender != null && remainingForPerm.isNotEmpty()) {
+                            pendingMediaStoreDeleteTracks = remainingForPerm
+                            pendingMediaStoreDeleteRequiresRetryAfterPerm = true
+                            deleteTracksLauncher.launch(IntentSenderRequest.Builder(sender).build())
+                        } else if (deletedNow.isEmpty() && safTracks.isEmpty() && sdTreeTracks.isEmpty()) {
+                            viewModel.notifyMessage("No se pudieron eliminar las canciones seleccionadas")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    val launchPermissionRequest = {
+        val perms = buildList {
+            add(viewModel.requiredAudioPermission())
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                add(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }.toTypedArray()
+        audioPermissionLauncher.launch(perms)
+    }
+
+    val ensureNotificationPermissionForPlayback = {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            !requestedNotificationPerm &&
+            !viewModel.hasNotificationPermission()
+        ) {
+            requestedNotificationPerm = true
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    val launchSafImport = {
+        importFilesLauncher.launch(
+            arrayOf("audio/mpeg", "audio/flac", "audio/x-flac", "audio/wav", "audio/mp4", "audio/ogg", "audio/*")
+        )
+    }
+
+    val effectiveMetadataTrack = metadataTargetTrack
+        ?: playbackState.currentTrack.takeIf { activeNowPlayingTab == NowPlayingTab.INFO }
+    LaunchedEffect(effectiveMetadataTrack?.id) {
+        val target = effectiveMetadataTrack
+        if (target == null) {
+            loadedTrackMetadata = null
+            isLoadingMetadata = false
+        } else {
+            isLoadingMetadata = true
+            loadedTrackMetadata = viewModel.loadTrackMetadata(target)
+            isLoadingMetadata = false
+        }
+    }
+
+    val effectiveLyricsTrack = lyricsTargetTrack
+        ?: playbackState.currentTrack.takeIf { activeNowPlayingTab == NowPlayingTab.LYRICS }
+    LaunchedEffect(effectiveLyricsTrack?.id) {
+        val target = effectiveLyricsTrack
+        viewModel.resetLyricsTranslation()
+        if (target == null) {
+            loadedLyrics = null
+            isLoadingLyrics = false
+        } else {
+            isLoadingLyrics = true
+            loadedLyrics = viewModel.loadLyrics(target)
+            isLoadingLyrics = false
+        }
+    }
+
+    // Snackbar messages from ViewModel or Playback
+    val activeMessage = uiState.snackbarMessage ?: playbackState.playbackError
+    LaunchedEffect(activeMessage) {
+        if (activeMessage != null) {
+            snackbarHostState.showSnackbar(activeMessage)
+            viewModel.consumeSnackbar()
+        }
+    }
+
+    // Last.fm OAuth browser launch + callback deep-link handling (davooplayer://lastfm-callback)
+    val componentActivity = context as? ComponentActivity
+    LaunchedEffect(componentActivity) {
+        viewModel.handleLastFmCallbackUri(componentActivity?.intent?.data)
+    }
+    DisposableEffect(componentActivity) {
+        val listener = Consumer<Intent> { intent ->
+            viewModel.handleLastFmCallbackUri(intent.data)
+        }
+        componentActivity?.addOnNewIntentListener(listener)
+        onDispose {
+            componentActivity?.removeOnNewIntentListener(listener)
+        }
+    }
+    LaunchedEffect(lastFmUiState.pendingAuthUrl) {
+        val url = lastFmUiState.pendingAuthUrl ?: return@LaunchedEffect
+        viewModel.consumePendingLastFmAuthUrl()
+        val opened = runCatching {
+            context.startActivity(
+                Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+            )
+        }.isSuccess
+        if (!opened) {
+            snackbarHostState.showSnackbar("No se encontró un navegador para autenticar con Last.fm")
+        }
+    }
+
+    val batchWriteTagsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        viewModel.resumeBatchAutoTagAfterPermission(result.resultCode == Activity.RESULT_OK)
+    }
+
+    val exportBatchLrcFolderLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree()
+    ) { treeUri ->
+        if (treeUri != null) {
+            viewModel.exportDownloadedLrcToTreeUri(treeUri)
+        }
+    }
+
+    LaunchedEffect(pendingBatchWriteSender) {
+        val sender = pendingBatchWriteSender ?: return@LaunchedEffect
+        val launched = runCatching {
+            batchWriteTagsLauncher.launch(IntentSenderRequest.Builder(sender).build())
+        }.isSuccess
+        if (!launched) {
+            viewModel.resumeBatchAutoTagAfterPermission(false)
+        }
+    }
+
+    // Discreet native notice when live scrobble is submitted
+    LaunchedEffect(scrobbleNotice) {
+        val notice = scrobbleNotice
+        if (!notice.isNullOrBlank()) {
+            Toast.makeText(context, notice, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    val navBackStackEntry by navController.currentBackStackEntryAsState()
+    val currentDestination = navBackStackEntry?.destination
+    val isNowPlaying = currentDestination?.hasRoute<Route.NowPlaying>() == true
+    val isSettings = currentDestination?.hasRoute<Route.Settings>() == true
+    val isMainTab = currentDestination?.hasRoute<Route.Library>() == true ||
+        currentDestination?.hasRoute<Route.Albums>() == true ||
+        currentDestination?.hasRoute<Route.Playlists>() == true ||
+        currentDestination?.hasRoute<Route.LastFm>() == true
+
+    LaunchedEffect(isNowPlaying, playbackState.currentTrack?.id) {
+        if (!isNowPlaying || playbackState.currentTrack == null) {
+            activeNowPlayingTab = null
+        }
+    }
+
+    BackHandler(enabled = uiState.isGlobalSearchOpen && isMainTab) {
+        viewModel.closeGlobalSearch()
+    }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val isWideScreen = maxWidth >= 600.dp
+
+        Row(modifier = Modifier.fillMaxSize()) {
+            if (isWideScreen && !isNowPlaying) {
+                NavigationRail(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    modifier = Modifier.fillMaxHeight()
+                ) {
+                    Spacer(modifier = Modifier.weight(1f))
+                    topDestinations.forEach { dest ->
+                        val selected = when (dest.route) {
+                            Route.Library -> currentDestination?.hasRoute<Route.Library>() == true
+                            Route.Albums -> currentDestination?.hasRoute<Route.Albums>() == true ||
+                                currentDestination?.hasRoute<Route.AlbumDetail>() == true ||
+                                currentDestination?.hasRoute<Route.ArtistDetail>() == true
+                            Route.Playlists -> currentDestination?.hasRoute<Route.Playlists>() == true ||
+                                currentDestination?.hasRoute<Route.PlaylistDetail>() == true ||
+                                currentDestination?.hasRoute<Route.SmartPlaylistDetail>() == true
+                            Route.LastFm -> currentDestination?.hasRoute<Route.LastFm>() == true
+                            else -> false
+                        }
+                        NavigationRailItem(
+                            selected = selected,
+                            onClick = {
+                                viewModel.closeGlobalSearch()
+                                navController.navigate(dest.route) {
+                                    popUpTo(navController.graph.findStartDestination().id) {
+                                        saveState = true
+                                    }
+                                    launchSingleTop = true
+                                    restoreState = true
+                                }
+                            },
+                            icon = {
+                                Icon(
+                                    imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                                    contentDescription = stringResource(dest.labelRes)
+                                )
+                            },
+                            label = { Text(stringResource(dest.labelRes)) },
+                            modifier = Modifier.testTag(dest.testTag)
+                        )
+                    }
+                    Spacer(modifier = Modifier.weight(1f))
+                }
+            }
+
+            Scaffold(
+                modifier = Modifier.weight(1f),
+                containerColor = MaterialTheme.colorScheme.background,
+                contentWindowInsets = if (isNowPlaying) WindowInsets(0, 0, 0, 0) else WindowInsets.statusBars,
+                snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+                bottomBar = {
+                    if (!isNowPlaying) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .let { if (isWideScreen) it.navigationBarsPadding() else it },
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            AnimatedVisibility(
+                                visible = playbackState.currentTrack != null,
+                                enter = slideInVertically { it } + fadeIn(),
+                                exit = slideOutVertically { it } + fadeOut()
+                            ) {
+                                val player = activePlayer
+                                val openNowPlaying = {
+                                    navController.navigate(Route.NowPlaying) {
+                                        launchSingleTop = true
+                                    }
+                                }
+                                if (player != null) {
+                                    Media3FloatingBottomBar(
+                                        player = player,
+                                        accentOverride = dynamicBottomBarAccent,
+                                        onOpenNowPlaying = openNowPlaying,
+                                        onSkipNext = viewModel::skipNext,
+                                        onSkipPrevious = viewModel::skipPrevious,
+                                        modifier = Modifier
+                                            .widthIn(max = 680.dp)
+                                            .padding(horizontal = 14.dp, vertical = 10.dp)
+                                    )
+                                } else if (playbackState.currentTrack != null) {
+                                    MiniPlayerBar(
+                                        playbackState = playbackState,
+                                        onOpenNowPlaying = openNowPlaying,
+                                        onTogglePlayPause = viewModel::togglePlayPause,
+                                        onSkipNext = viewModel::skipNext,
+                                        onSkipPrevious = viewModel::skipPrevious,
+                                        modifier = Modifier
+                                            .widthIn(max = 680.dp)
+                                            .padding(horizontal = 14.dp, vertical = 10.dp)
+                                    )
+                                }
+                            }
+
+                            if (!isWideScreen && !isSettings) {
+                                NavigationBar(
+                                    containerColor = MaterialTheme.colorScheme.surface,
+                                    tonalElevation = 0.dp
+                                ) {
+                                    topDestinations.forEach { dest ->
+                                        val selected = when (dest.route) {
+                                            Route.Library -> currentDestination?.hasRoute<Route.Library>() == true
+                                            Route.Albums -> currentDestination?.hasRoute<Route.Albums>() == true ||
+                                                currentDestination?.hasRoute<Route.AlbumDetail>() == true ||
+                                                currentDestination?.hasRoute<Route.ArtistDetail>() == true
+                                            Route.Playlists -> currentDestination?.hasRoute<Route.Playlists>() == true ||
+                                                currentDestination?.hasRoute<Route.PlaylistDetail>() == true ||
+                                                currentDestination?.hasRoute<Route.SmartPlaylistDetail>() == true
+                                            Route.LastFm -> currentDestination?.hasRoute<Route.LastFm>() == true
+                                            else -> false
+                                        }
+                                        NavigationBarItem(
+                                            selected = selected,
+                                            onClick = {
+                                                viewModel.closeGlobalSearch()
+                                                navController.navigate(dest.route) {
+                                                    popUpTo(navController.graph.findStartDestination().id) {
+                                                        saveState = true
+                                                    }
+                                                    launchSingleTop = true
+                                                    restoreState = true
+                                                }
+                                            },
+                                            icon = {
+                                                Icon(
+                                                    imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                                                    contentDescription = stringResource(dest.labelRes)
+                                                )
+                                            },
+                                            label = { Text(stringResource(dest.labelRes)) },
+                                            colors = NavigationBarItemDefaults.colors(
+                                                selectedIconColor = MaterialTheme.colorScheme.primary,
+                                                selectedTextColor = MaterialTheme.colorScheme.primary,
+                                                indicatorColor = MaterialTheme.colorScheme.primaryContainer
+                                            ),
+                                            modifier = Modifier.testTag(dest.testTag)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            ) { innerPadding ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(top = innerPadding.calculateTopPadding()),
+                    contentAlignment = Alignment.TopCenter
+                ) {
+                    val bottomContentPadding = PaddingValues(
+                        bottom = innerPadding.calculateBottomPadding()
+                    )
+
+                    NavHost(
+                        navController = navController,
+                        startDestination = Route.Library,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .let {
+                                if (!isNowPlaying) it.widthIn(max = 960.dp) else it
+                            }
+                    ) {
+                        composable<Route.Library> {
+                            LibraryScreen(
+                                uiState = uiState,
+                                playbackState = playbackState,
+                                onRequestPermission = launchPermissionRequest,
+                                onImportFiles = launchSafImport,
+                                onOpenSettings = {
+                                    viewModel.closeGlobalSearch()
+                                    navController.navigate(Route.Settings) {
+                                        launchSingleTop = true
+                                    }
+                                },
+                                onOpenGlobalSearch = viewModel::openGlobalSearch,
+                                onSearchChange = viewModel::updateSearchQuery,
+                                onSelectSortOrder = viewModel::selectSortOrder,
+                                onPlayTrack = { tracks, index ->
+                                    ensureNotificationPermissionForPlayback()
+                                    viewModel.playTracks(tracks, index, shuffle = false)
+                                },
+                                onShuffleAll = { tracks ->
+                                    ensureNotificationPermissionForPlayback()
+                                    val randomStart = tracks.indices.randomOrNull() ?: 0
+                                    viewModel.playTracks(tracks, randomStart, shuffle = true)
+                                },
+                                onPlayNext = viewModel::playNext,
+                                onAddToQueue = viewModel::enqueueTrack,
+                                onAddToPlaylist = { track -> tracksToAddToPlaylist = listOf(track) },
+                                onToggleFavorite = viewModel::toggleFavorite,
+                                onShowLyrics = { track -> lyricsTargetTrack = track },
+                                onEditTags = { track ->
+                                    pickedCustomCoverUri = null
+                                    tagEditorTargetTrack = track
+                                },
+                                bottomContentPadding = bottomContentPadding,
+                                onShowMetadata = { track -> metadataTargetTrack = track },
+                                onAddTracksToPlaylist = { tracks -> tracksToAddToPlaylist = tracks },
+                                onEnqueueTracks = viewModel::enqueueTracks,
+                                onDeleteTracks = handleBatchDeleteTracks,
+                                onBatchAutoTagTracks = { tracks ->
+                                    viewModel.openBatchAutoTag(tracks, onlyMissingByDefault = false)
+                                },
+                                onBatchDownloadLyrics = viewModel::openBatchLyrics
+                            )
+                        }
+
+                        composable<Route.Settings> {
+                            val isSleepTimerActive by remember(viewModel) {
+                                combine(
+                                    viewModel.sleepTimerRemainingMs,
+                                    viewModel.stopAfterCurrentTrack
+                                ) { rem, stopAfter -> rem != null || stopAfter }.distinctUntilChanged()
+                            }.collectAsStateWithLifecycle(initialValue = false)
+                            SettingsScreen(
+                                totalTracksCount = uiState.allTracks.size,
+                                isScanning = uiState.isScanning,
+                                excludedFoldersCount = uiState.excludedFolders.size,
+                                sdCardFoldersCount = uiState.sdCardFolders.size,
+                                audioSettings = audioSettings,
+                                isSleepTimerActive = isSleepTimerActive,
+                                preferredTranslationEngine = preferredTranslationEngine,
+                                onBack = safePopBackStack,
+                                onRefreshLibrary = viewModel::refreshLibrary,
+                                onImportFiles = launchSafImport,
+                                onOpenFoldersManager = { showFoldersSheet = true },
+                                onAddSdCardFolder = { openSdFolderLauncher.launch(null) },
+                                onOpenEqualizer = { showEqualizerSheet = true },
+                                onOpenSleepTimer = { showSleepTimerSheet = true },
+                                onUpdateAudioSettings = { viewModel.updateAudioSettings(it, immediate = true) },
+                                onSelectTranslationEngine = viewModel::setPreferredTranslationEngine,
+                                onOpenAboutAndLegal = { showCreditsSheet = true },
+                                bottomContentPadding = bottomContentPadding,
+                                appearancePreferences = appearancePreferences,
+                                onSelectThemeMode = { mode -> viewModel.setThemeMode(mode, systemDark) },
+                                onOpenAppearanceCustomization = { showAppearanceSheet = true },
+                                onToggleDynamicArtworkColors = viewModel::toggleDynamicArtworkColors,
+                                isBackupBusy = isBackupBusy,
+                                onExportBackup = { exportBackupLauncher.launch(viewModel.suggestBackupFileName()) },
+                                onImportBackup = {
+                                    importBackupLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                                },
+                                autoCheckUpdatesEnabled = updateUiState.autoCheckEnabled,
+                                isCheckingUpdates = updateUiState.isChecking,
+                                updateStatusSubtitle = updateUiState.lastStatusMessage,
+                                githubRepoConfigured = updateUiState.githubRepoUrl.isNotBlank(),
+                                onCheckUpdatesNow = { viewModel.checkForUpdates(manual = true) },
+                                onToggleAutoCheckUpdates = { enabled ->
+                                    if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !viewModel.hasNotificationPermission()) {
+                                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    }
+                                    viewModel.setAutoUpdateCheckEnabled(enabled)
+                                },
+                                onConfigureGithubRepo = viewModel::requestConfigureGithubRepo,
+                                lastFmUsername = lastFmUiState.session?.username,
+                                lastFmHasCredentials = lastFmUiState.hasCredentials,
+                                onOpenLastFmProfileOrConnect = {
+                                    if (lastFmUiState.session != null) {
+                                        navController.navigate(Route.LastFm) {
+                                            popUpTo(navController.graph.findStartDestination().id) {
+                                                saveState = true
+                                            }
+                                            launchSingleTop = true
+                                            restoreState = true
+                                        }
+                                    } else {
+                                        viewModel.startLastFmOAuthLogin()
+                                    }
+                                },
+                                onConfigureLastFmCredentials = {
+                                    viewModel.openLastFmCredentialsDialog(connectAfterSave = false)
+                                },
+                                onOpenBatchAutoTag = {
+                                    viewModel.openBatchAutoTag(uiState.allTracks, onlyMissingByDefault = true)
+                                },
+                                onOpenBatchLyrics = {
+                                    viewModel.openBatchLyrics(uiState.allTracks)
+                                },
+                                replayGainCachedCount = replayGainScanState.cachedTracksCount,
+                                onOpenReplayGainScanner = viewModel::openReplayGainScanner,
+                                deepSeekApiKey = deepSeekApiKey,
+                                deepSeekTestState = deepSeekTestState,
+                                onSaveDeepSeekApiKey = viewModel::saveDeepSeekApiKey,
+                                onTestDeepSeekConnection = viewModel::testDeepSeekConnection,
+                                focusTranslatorSection = requestedSettingsTranslatorFocus,
+                                onConsumedTranslatorFocus = { requestedSettingsTranslatorFocus = false },
+                                smoothKaraokeStandardLrc = smoothKaraokeStandardLrc,
+                                onToggleSmoothKaraokeStandardLrc = viewModel::setSmoothKaraokeStandardLrc
+                            )
+                        }
+
+                        composable<Route.Albums> {
+                            AlbumsScreen(
+                                albums = uiState.albums,
+                                artists = uiState.artists,
+                                genres = uiState.genres,
+                                folders = uiState.folders,
+                                playbackState = playbackState,
+                                onAlbumClick = { album ->
+                                    navController.navigate(Route.AlbumDetail(album.albumName))
+                                },
+                                onPlayTracks = { tracks, index ->
+                                    ensureNotificationPermissionForPlayback()
+                                    viewModel.playTracks(tracks, index, shuffle = false)
+                                },
+                                onShuffleTracks = { tracks ->
+                                    ensureNotificationPermissionForPlayback()
+                                    val randomStart = tracks.indices.randomOrNull() ?: 0
+                                    viewModel.playTracks(tracks, randomStart, shuffle = true)
+                                },
+                                onPlayNext = viewModel::playNext,
+                                onAddToQueue = viewModel::enqueueTrack,
+                                onAddToPlaylist = { track -> tracksToAddToPlaylist = listOf(track) },
+                                onToggleFavorite = viewModel::toggleFavorite,
+                                onShowLyrics = { track -> lyricsTargetTrack = track },
+                                onEditTags = { track ->
+                                    pickedCustomCoverUri = null
+                                    tagEditorTargetTrack = track
+                                },
+                                onShowMetadata = { track -> metadataTargetTrack = track },
+                                onDeleteTrack = { track -> singleTrackPendingDeleteConfirm = track },
+                                onToggleFolderExclude = viewModel::toggleFolderExclusion,
+                                onOpenGlobalSearch = viewModel::openGlobalSearch,
+                                bottomContentPadding = bottomContentPadding
+                            )
+                        }
+
+                        composable<Route.AlbumDetail> { entry ->
+                            val detail = entry.toRoute<Route.AlbumDetail>()
+                            val album = uiState.albums.find { it.albumName == detail.albumName }
+                            AlbumDetailScreen(
+                                album = album,
+                                playbackState = playbackState,
+                                onBack = safePopBackStack,
+                                onPlayTrack = { tracks, index ->
+                                    ensureNotificationPermissionForPlayback()
+                                    viewModel.playTracks(tracks, index, shuffle = false)
+                                },
+                                onShuffleAlbum = { tracks ->
+                                    ensureNotificationPermissionForPlayback()
+                                    val randomStart = tracks.indices.randomOrNull() ?: 0
+                                    viewModel.playTracks(tracks, randomStart, shuffle = true)
+                                },
+                                onPlayNext = viewModel::playNext,
+                                onAddToQueue = viewModel::enqueueTrack,
+                                onAddToPlaylist = { track -> tracksToAddToPlaylist = listOf(track) },
+                                bottomContentPadding = bottomContentPadding,
+                                onToggleFavorite = viewModel::toggleFavorite,
+                                onShowLyrics = { track -> lyricsTargetTrack = track },
+                                onEditTags = { track ->
+                                    pickedCustomCoverUri = null
+                                    tagEditorTargetTrack = track
+                                },
+                                onShowMetadata = { track -> metadataTargetTrack = track },
+                                onDeleteTrack = { track -> singleTrackPendingDeleteConfirm = track }
+                            )
+                        }
+
+                        composable<Route.ArtistDetail> { entry ->
+                            val detail = entry.toRoute<Route.ArtistDetail>()
+                            val normalizedName = detail.artistName.trim()
+                            val matchedArtist = remember(uiState.artists, uiState.allTracks, normalizedName) {
+                                uiState.artists.find { it.artistName == detail.artistName }
+                                    ?: uiState.artists.find { it.artistName.trim().equals(normalizedName, ignoreCase = true) }
+                                    ?: run {
+                                        val fallbackTracks = uiState.allTracks.filter { track ->
+                                            track.artist.trim().equals(normalizedName, ignoreCase = true) ||
+                                                track.albumArtist.trim().equals(normalizedName, ignoreCase = true)
+                                        }
+                                        if (fallbackTracks.isNotEmpty()) {
+                                            ArtistGroup(
+                                                artistName = detail.artistName,
+                                                albumCount = fallbackTracks.map { it.album.trim() }.filter { it.isNotEmpty() }.distinct().size,
+                                                tracks = fallbackTracks,
+                                                albumArtUri = fallbackTracks.firstNotNullOfOrNull { it.albumArtUri },
+                                                totalDurationMs = fallbackTracks.sumOf { it.durationMs.coerceAtLeast(0L) }
+                                            )
+                                        } else {
+                                            null
+                                        }
+                                    }
+                            }
+                            val artistAlbums = remember(uiState.albums, matchedArtist, normalizedName) {
+                                val trackAlbumNames = matchedArtist?.tracks
+                                    ?.map { it.album.trim().lowercase() }
+                                    ?.filter { it.isNotEmpty() }
+                                    ?.toSet()
+                                    ?: emptySet()
+                                uiState.albums.filter { album ->
+                                    album.artist.trim().equals(normalizedName, ignoreCase = true) ||
+                                        album.albumName.trim().lowercase() in trackAlbumNames
+                                }
+                            }
+                            ArtistDetailScreen(
+                                artist = matchedArtist,
+                                fallbackArtistName = detail.artistName,
+                                artistAlbums = artistAlbums,
+                                playbackState = playbackState,
+                                onBack = safePopBackStack,
+                                onAlbumClick = { album ->
+                                    navController.navigate(Route.AlbumDetail(album.albumName))
+                                },
+                                onPlayTrack = { tracks, index ->
+                                    ensureNotificationPermissionForPlayback()
+                                    viewModel.playTracks(tracks, index, shuffle = false)
+                                },
+                                onShuffleArtist = { tracks ->
+                                    ensureNotificationPermissionForPlayback()
+                                    val randomStart = tracks.indices.randomOrNull() ?: 0
+                                    viewModel.playTracks(tracks, randomStart, shuffle = true)
+                                },
+                                onPlayNext = viewModel::playNext,
+                                onAddToQueue = viewModel::enqueueTrack,
+                                onAddToPlaylist = { track -> tracksToAddToPlaylist = listOf(track) },
+                                bottomContentPadding = bottomContentPadding,
+                                onToggleFavorite = viewModel::toggleFavorite,
+                                onShowLyrics = { track -> lyricsTargetTrack = track },
+                                onEditTags = { track ->
+                                    pickedCustomCoverUri = null
+                                    tagEditorTargetTrack = track
+                                },
+                                onShowMetadata = { track -> metadataTargetTrack = track },
+                                onDeleteTrack = { track -> singleTrackPendingDeleteConfirm = track }
+                            )
+                        }
+
+                        composable<Route.Playlists> {
+                            PlaylistsScreen(
+                                playlists = uiState.playlists,
+                                favoriteCount = uiState.favoriteTracks.size,
+                                recentCount = uiState.recentTracks.size,
+                                mostPlayedCount = uiState.mostPlayedTracks.size,
+                                historyCount = uiState.historyTracks.size,
+                                onCreatePlaylist = {
+                                    pendingTracksForNewPlaylist = emptyList()
+                                    showCreatePlaylistDialog = true
+                                },
+                                onImportM3u = {
+                                    importM3uLauncher.launch(
+                                        arrayOf("audio/x-mpegurl", "audio/mpegurl", "application/vnd.apple.mpegurl", "*/*")
+                                    )
+                                },
+                                onOpenGlobalSearch = viewModel::openGlobalSearch,
+                                onSmartPlaylistClick = { smartType ->
+                                    navController.navigate(Route.SmartPlaylistDetail(smartType.name))
+                                },
+                                onPlaylistClick = { playlist ->
+                                    navController.navigate(Route.PlaylistDetail(playlist.id))
+                                },
+                                bottomContentPadding = bottomContentPadding
+                            )
+                        }
+
+                        composable<Route.SmartPlaylistDetail> { entry ->
+                            val detail = entry.toRoute<Route.SmartPlaylistDetail>()
+                            val type = SmartPlaylistType.entries.firstOrNull { it.name == detail.typeName }
+                                ?: SmartPlaylistType.FAVORITES
+                            val tracks = when (type) {
+                                SmartPlaylistType.FAVORITES -> uiState.favoriteTracks
+                                SmartPlaylistType.RECENTLY_ADDED -> uiState.recentTracks
+                                SmartPlaylistType.MOST_PLAYED -> uiState.mostPlayedTracks
+                                SmartPlaylistType.HISTORY -> uiState.historyTracks
+                            }
+                            SmartPlaylistDetailScreen(
+                                type = type,
+                                tracks = tracks,
+                                playbackState = playbackState,
+                                onBack = safePopBackStack,
+                                onPlayTracks = { list, index ->
+                                    ensureNotificationPermissionForPlayback()
+                                    viewModel.playTracks(list, index, shuffle = false)
+                                },
+                                onShuffleTracks = { list ->
+                                    ensureNotificationPermissionForPlayback()
+                                    val randomStart = list.indices.randomOrNull() ?: 0
+                                    viewModel.playTracks(list, randomStart, shuffle = true)
+                                },
+                                onPlayNext = viewModel::playNext,
+                                onAddToQueue = viewModel::enqueueTrack,
+                                onAddToOtherPlaylist = { track -> tracksToAddToPlaylist = listOf(track) },
+                                onToggleFavorite = viewModel::toggleFavorite,
+                                onShowLyrics = { track -> lyricsTargetTrack = track },
+                                onEditTags = { track ->
+                                    pickedCustomCoverUri = null
+                                    tagEditorTargetTrack = track
+                                },
+                                onShowMetadata = { track -> metadataTargetTrack = track },
+                                bottomContentPadding = bottomContentPadding,
+                                onDeleteTrack = { track -> singleTrackPendingDeleteConfirm = track }
+                            )
+                        }
+
+                        composable<Route.PlaylistDetail> { entry ->
+                            val detail = entry.toRoute<Route.PlaylistDetail>()
+                            val playlist = uiState.playlists.find { it.id == detail.playlistId }
+                            PlaylistDetailScreen(
+                                playlist = playlist,
+                                allTracks = uiState.allTracks,
+                                playbackState = playbackState,
+                                onBack = safePopBackStack,
+                                onPlayTracks = { tracks, index ->
+                                    ensureNotificationPermissionForPlayback()
+                                    viewModel.playTracks(tracks, index, shuffle = false)
+                                },
+                                onShuffleTracks = { tracks ->
+                                    ensureNotificationPermissionForPlayback()
+                                    val randomStart = tracks.indices.randomOrNull() ?: 0
+                                    viewModel.playTracks(tracks, randomStart, shuffle = true)
+                                },
+                                onPlayNext = viewModel::playNext,
+                                onAddToQueue = viewModel::enqueueTrack,
+                                onAddToOtherPlaylist = { track -> tracksToAddToPlaylist = listOf(track) },
+                                onAddSelectedTracks = viewModel::addTracksToPlaylist,
+                                onRemoveTrack = viewModel::removeTrackFromPlaylist,
+                                onMoveTrack = viewModel::moveTrackInPlaylist,
+                                onUpdatePlaylist = viewModel::updatePlaylist,
+                                onDeletePlaylist = viewModel::deletePlaylist,
+                                onExportM3u = { target ->
+                                    pendingExportPlaylist = target
+                                    val safeFileName = target.name.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+                                    exportM3uLauncher.launch("$safeFileName.m3u")
+                                },
+                                onToggleFavorite = viewModel::toggleFavorite,
+                                onShowLyrics = { track -> lyricsTargetTrack = track },
+                                onEditTags = { track ->
+                                    pickedCustomCoverUri = null
+                                    tagEditorTargetTrack = track
+                                },
+                                bottomContentPadding = bottomContentPadding,
+                                onShowMetadata = { track -> metadataTargetTrack = track },
+                                onRemoveTracks = viewModel::removeTracksFromPlaylist,
+                                onAddTracksToOtherPlaylist = { tracks -> tracksToAddToPlaylist = tracks },
+                                onDeleteTrack = { track -> singleTrackPendingDeleteConfirm = track }
+                            )
+                        }
+
+                        composable<Route.LastFm> {
+                            LaunchedEffect(lastFmUiState.session?.username) {
+                                viewModel.ensureLastFmProfileLoaded()
+                            }
+                            LastFmProfileScreen(
+                                uiState = lastFmUiState,
+                                currentTrackId = playbackState.currentTrack?.id,
+                                isPlaying = playbackState.isPlaying,
+                                bottomContentPadding = bottomContentPadding,
+                                onConnectClick = viewModel::startLastFmOAuthLogin,
+                                onOpenCredentialsDialog = {
+                                    viewModel.openLastFmCredentialsDialog(connectAfterSave = false)
+                                },
+                                onLogoutClick = viewModel::logoutLastFm,
+                                onRefreshClick = { viewModel.refreshLastFmProfile(forceAll = false) },
+                                onOpenSettings = {
+                                    viewModel.closeGlobalSearch()
+                                    navController.navigate(Route.Settings) {
+                                        launchSingleTop = true
+                                    }
+                                },
+                                onSelectTab = viewModel::selectLastFmTab,
+                                onSelectPeriod = viewModel::selectLastFmPeriod,
+                                onEnsureDeezerEnrichment = viewModel::ensureDeezerEnrichment,
+                                onPlayPreview = { item ->
+                                    ensureNotificationPermissionForPlayback()
+                                    viewModel.playLastFmPreview(item)
+                                },
+                                onToggleLove = viewModel::toggleLastFmItemLove
+                            )
+                        }
+
+                        composable<Route.NowPlaying> {
+                            NowPlayingScreen(
+                                playbackState = playbackState,
+                                audioSettings = audioSettings,
+                                onCollapse = safePopBackStack,
+                                onTogglePlayPause = viewModel::togglePlayPause,
+                                onSeekTo = viewModel::seekTo,
+                                onSeekBackward = { viewModel.seekBackward() },
+                                onSeekForward = { viewModel.seekForward() },
+                                onSkipPrevious = viewModel::skipPrevious,
+                                onSkipNext = viewModel::skipNext,
+                                onToggleShuffle = viewModel::toggleShuffle,
+                                onCycleRepeat = viewModel::cycleRepeatMode,
+                                onOpenQueue = { showQueueSheet = true },
+                                onAddToPlaylist = { track -> tracksToAddToPlaylist = listOf(track) },
+                                onToggleFavorite = viewModel::toggleFavorite,
+                                onOpenEqualizer = { showEqualizerSheet = true },
+                                onOpenSleepTimer = { showSleepTimerSheet = true },
+                                onShowLyrics = { track ->
+                                    openLyricsTranslateOnStart = false
+                                    lyricsTargetTrack = track
+                                },
+                                onEditTags = { track ->
+                                    pickedCustomCoverUri = null
+                                    tagEditorTargetTrack = track
+                                },
+                                onShowMetadata = { track -> metadataTargetTrack = track },
+                                scrobbleStatusNotice = scrobbleNotice,
+                                onOpenAlbum = { albumName ->
+                                    safePopBackStack()
+                                    navController.navigate(Route.AlbumDetail(albumName))
+                                },
+                                onOpenArtist = { artistName ->
+                                    safePopBackStack()
+                                    navController.navigate(Route.ArtistDetail(artistName))
+                                },
+                                livePositionFlow = viewModel.playbackPosition,
+                                sleepTimerRemainingFlow = viewModel.sleepTimerRemainingMs,
+                                stopAfterCurrentFlow = viewModel.stopAfterCurrentTrack,
+                                currentTrackLyrics = nowPlayingLiveLyrics,
+                                onQuickTranslateLyrics = { track ->
+                                    openLyricsTranslateOnStart = true
+                                    lyricsTargetTrack = track
+                                },
+                                onShareLyricsSnippet = { track ->
+                                    openShareSnippet(
+                                        track,
+                                        nowPlayingLiveLyrics,
+                                        null,
+                                        false,
+                                        viewModel.playbackPosition.value.positionMs
+                                    )
+                                },
+                                onOpenYtMusicTab = { tab ->
+                                    openLyricsTranslateOnStart = false
+                                    activeNowPlayingTab = tab
+                                },
+                                isCoveredByOverlay = activeNowPlayingTab != null ||
+                                    lyricsTargetTrack != null ||
+                                    showQueueSheet ||
+                                    showEqualizerSheet ||
+                                    showAppearanceSheet ||
+                                    tagEditorTargetTrack != null ||
+                                    metadataTargetTrack != null ||
+                                    shareSnippetTargetTrack != null
+                            )
+                        }
+                    }
+
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = uiState.isGlobalSearchOpen && isMainTab,
+                        enter = fadeIn() + slideInVertically { -it / 6 },
+                        exit = fadeOut() + slideOutVertically { -it / 6 },
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .let { if (!isNowPlaying) it.widthIn(max = 960.dp) else it }
+                    ) {
+                        GlobalSearchOverlay(
+                            uiState = uiState,
+                            currentTrackId = playbackState.currentTrack?.id,
+                            isPlaying = playbackState.isPlaying,
+                            bottomContentPadding = bottomContentPadding,
+                            onQueryChange = viewModel::onSearchQueryChange,
+                            onClose = viewModel::closeGlobalSearch,
+                            onPlayTrack = { tracks, index ->
+                                ensureNotificationPermissionForPlayback()
+                                viewModel.playTracks(tracks, index, shuffle = false)
+                            },
+                            onPlayNext = viewModel::playNext,
+                            onAddToQueue = viewModel::enqueueTrack,
+                            onAddToPlaylist = { track -> tracksToAddToPlaylist = listOf(track) },
+                            onToggleFavorite = viewModel::toggleFavorite,
+                            onShowLyrics = { track -> lyricsTargetTrack = track },
+                            onEditTags = { track ->
+                                pickedCustomCoverUri = null
+                                tagEditorTargetTrack = track
+                            },
+                            onShowMetadata = { track -> metadataTargetTrack = track },
+                            onOpenAlbum = { albumName ->
+                                viewModel.closeGlobalSearch()
+                                navController.navigate(Route.AlbumDetail(albumName))
+                            },
+                            onOpenArtist = { artistName ->
+                                viewModel.closeGlobalSearch()
+                                navController.navigate(Route.ArtistDetail(artistName))
+                            },
+                            onOpenPlaylist = { playlistId ->
+                                viewModel.closeGlobalSearch()
+                                navController.navigate(Route.PlaylistDetail(playlistId))
+                            },
+                            onDeleteTrack = { track -> singleTrackPendingDeleteConfirm = track }
+                        )
+                    }
+                }
+            }
+        }
+
+        // YT Music-style 3-tab full-screen overlay (Cola, Letras, Info) anchored to Now Playing
+        AnimatedVisibility(
+            visible = activeNowPlayingTab != null && playbackState.currentTrack != null && isNowPlaying,
+            enter = slideInVertically(animationSpec = tween(260)) { it } + fadeIn(animationSpec = tween(180)),
+            exit = slideOutVertically(animationSpec = tween(240)) { it } + fadeOut(animationSpec = tween(160)),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            val target = playbackState.currentTrack
+            if (target != null) {
+                val translatedForTarget = (lyricsTranslationState as? LyricsTranslationUiState.Success)
+                    ?.takeIf { it.trackId == target.id }
+                    ?.translatedLyrics
+                NowPlayingTabsOverlay(
+                    track = target,
+                    activeTab = activeNowPlayingTab ?: lastNowPlayingTab,
+                    onSelectTab = { activeNowPlayingTab = it },
+                    onCollapse = { activeNowPlayingTab = null },
+                    playbackState = playbackState,
+                    onTogglePlayPause = viewModel::togglePlayPause,
+                    onSelectQueueIndex = viewModel::skipToQueueIndex,
+                    onRemoveQueueIndex = viewModel::removeFromQueue,
+                    onMoveQueueItem = viewModel::moveQueueItem,
+                    lyrics = loadedLyrics,
+                    isLoadingLyrics = isLoadingLyrics,
+                    onSeekTo = viewModel::seekTo,
+                    onPickLrcFile = {
+                        pickLrcFileLauncher.launch(arrayOf("text/plain", "application/octet-stream", "*/*"))
+                    },
+                    metadata = loadedTrackMetadata,
+                    isLoadingMetadata = isLoadingMetadata,
+                    dynamicArtworkColorsEnabled = audioSettings.dynamicArtworkColors,
+                    dynamicAccentColor = dynamicBottomBarAccent,
+                    onClearSavedLyrics = {
+                        coroutineScope.launch {
+                            isLoadingLyrics = true
+                            loadedLyrics = viewModel.clearSavedLyrics(target)
+                            isLoadingLyrics = false
+                        }
+                    },
+                    onSearchOnlineLyrics = { customQuery ->
+                        viewModel.searchOnlineLyrics(target, customQuery)
+                    },
+                    onSaveOnlineLyrics = { candidate ->
+                        isLoadingLyrics = true
+                        val saved = viewModel.saveDownloadedLyrics(target, candidate)
+                        if (saved != null) {
+                            loadedLyrics = saved
+                        }
+                        isLoadingLyrics = false
+                    },
+                    onOpenLyricsify = { query ->
+                        val url = LrcLibLyricsFetcher.buildLyricsifySearchUrl(query)
+                        val opened = runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                        }.isSuccess
+                        if (!opened) {
+                            coroutineScope.launch {
+                                snackbarHostState.showSnackbar("No se encontró un navegador para abrir Lyricsify")
+                            }
+                        }
+                    },
+                    translationState = lyricsTranslationState,
+                    selectedEngine = preferredTranslationEngine,
+                    onSelectEngine = viewModel::setPreferredTranslationEngine,
+                    onTranslateLyrics = { lyricsData, targetLanguage, engine ->
+                        viewModel.translateLyrics(target, lyricsData, targetLanguage, engine)
+                    },
+                    onSaveManualTranslation = { lyricsData, pastedText, targetLanguage ->
+                        viewModel.saveManualLyricsTranslation(target, lyricsData, pastedText, targetLanguage)
+                    },
+                    onClearSavedTranslation = {
+                        viewModel.clearSavedLyricsTranslation(target)
+                    },
+                    onOpenHumanTranslationSite = { url, siteName ->
+                        val opened = runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                        }.isSuccess
+                        if (!opened) {
+                            coroutineScope.launch {
+                                snackbarHostState.showSnackbar("No se encontró un navegador para abrir $siteName")
+                            }
+                        }
+                    },
+                    onAdjustOffset = { deltaMs ->
+                        val current = loadedLyrics ?: return@NowPlayingTabsOverlay
+                        coroutineScope.launch {
+                            loadedLyrics = viewModel.adjustLyricsOffset(target, current, deltaMs)
+                        }
+                    },
+                    onResetOffset = {
+                        val current = loadedLyrics ?: return@NowPlayingTabsOverlay
+                        coroutineScope.launch {
+                            loadedLyrics = viewModel.resetLyricsOffset(target, current)
+                        }
+                    },
+                    onExportSaveLrc = { includeTrans ->
+                        val current = loadedLyrics ?: return@NowPlayingTabsOverlay
+                        pendingExportLrcContent = viewModel.buildExportableLrcContent(
+                            track = target,
+                            lyrics = current,
+                            translatedLyrics = translatedForTarget,
+                            includeTranslation = includeTrans
+                        )
+                        exportLrcLauncher.launch(viewModel.suggestLrcFileName(target))
+                    },
+                    onExportShareLrc = { includeTrans ->
+                        val current = loadedLyrics ?: return@NowPlayingTabsOverlay
+                        val content = viewModel.buildExportableLrcContent(
+                            track = target,
+                            lyrics = current,
+                            translatedLyrics = translatedForTarget,
+                            includeTranslation = includeTrans
+                        )
+                        coroutineScope.launch {
+                            val shareUri = viewModel.createShareableLrcUri(target, content)
+                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                if (shareUri != null) {
+                                    type = "application/octet-stream"
+                                    putExtra(Intent.EXTRA_STREAM, shareUri)
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                } else {
+                                    type = "text/plain"
+                                }
+                                putExtra(Intent.EXTRA_SUBJECT, "${target.artist} - ${target.title}.lrc")
+                                putExtra(Intent.EXTRA_TEXT, content)
+                            }
+                            val opened = runCatching {
+                                context.startActivity(
+                                    Intent.createChooser(shareIntent, "Compartir archivo .lrc")
+                                )
+                            }.isSuccess
+                            if (!opened) {
+                                snackbarHostState.showSnackbar("No se encontró una aplicación para compartir .lrc")
+                            }
+                        }
+                    },
+                    livePositionFlow = viewModel.playbackPosition,
+                    onShareSnippet = { includeTrans ->
+                        openShareSnippet(
+                            target,
+                            loadedLyrics,
+                            translatedForTarget,
+                            includeTrans,
+                            viewModel.playbackPosition.value.positionMs
+                        )
+                    },
+                    hasDeepSeekApiKey = deepSeekApiKey.isNotBlank(),
+                    onOpenTranslatorSettings = {
+                        openLyricsTranslateOnStart = false
+                        activeNowPlayingTab = null
+                        viewModel.resetLyricsTranslation()
+                        safePopBackStack()
+                        requestedSettingsTranslatorFocus = true
+                        navController.navigate(Route.Settings) {
+                            launchSingleTop = true
+                        }
+                    },
+                    openTranslateMenuOnStart = openLyricsTranslateOnStart,
+                    onEditTags = { editTarget ->
+                        pickedCustomCoverUri = null
+                        tagEditorTargetTrack = editTarget
+                    },
+                    onOpenAlbum = { albumName ->
+                        activeNowPlayingTab = null
+                        safePopBackStack()
+                        navController.navigate(Route.AlbumDetail(albumName))
+                    },
+                    onOpenArtist = { artistName ->
+                        activeNowPlayingTab = null
+                        safePopBackStack()
+                        navController.navigate(Route.ArtistDetail(artistName))
+                    },
+                    onLoadRawLyrics = { viewModel.loadRawLyricsForEditor(target) },
+                    onSaveEditedLyrics = { raw ->
+                        val saved = viewModel.saveEditedLyrics(target, raw)
+                        if (saved != null) {
+                            loadedLyrics = saved
+                        }
+                    },
+                    smoothKaraokeStandardLrc = smoothKaraokeStandardLrc,
+                    onToggleSmoothKaraokeStandardLrc = viewModel::setSmoothKaraokeStandardLrc
+                )
+            }
+        }
+
+        // Full-screen Immersive Synced & Embedded Lyrics overlay (Spotify style)
+        AnimatedVisibility(
+            visible = lyricsTargetTrack != null,
+            enter = slideInVertically(animationSpec = tween(280)) { it } + fadeIn(animationSpec = tween(200)),
+            exit = slideOutVertically(animationSpec = tween(260)) { it } + fadeOut(animationSpec = tween(180)),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            val target = lyricsTargetTrack ?: lastLyricsTrack
+            if (target != null) {
+                val isCurrentTrack = playbackState.currentTrack?.id == target.id
+                val translatedForTarget = (lyricsTranslationState as? LyricsTranslationUiState.Success)
+                    ?.takeIf { it.trackId == target.id }
+                    ?.translatedLyrics
+                LyricsBottomSheet(
+                    track = target,
+                    lyrics = loadedLyrics,
+                    isLoading = isLoadingLyrics,
+                    positionMs = if (isCurrentTrack) playbackState.positionMs else 0L,
+                    onSeekTo = { targetMs ->
+                        if (isCurrentTrack) {
+                            viewModel.seekTo(targetMs)
+                        }
+                    },
+                    onPickLrcFile = {
+                        pickLrcFileLauncher.launch(arrayOf("text/plain", "application/octet-stream", "*/*"))
+                    },
+                    onDismiss = {
+                        openLyricsTranslateOnStart = false
+                        lyricsTargetTrack = null
+                        viewModel.resetLyricsTranslation()
+                    },
+                    onClearSavedLyrics = {
+                        coroutineScope.launch {
+                            isLoadingLyrics = true
+                            loadedLyrics = viewModel.clearSavedLyrics(target)
+                            isLoadingLyrics = false
+                        }
+                    },
+                    onSearchOnlineLyrics = { customQuery ->
+                        viewModel.searchOnlineLyrics(target, customQuery)
+                    },
+                    onSaveOnlineLyrics = { candidate ->
+                        isLoadingLyrics = true
+                        val saved = viewModel.saveDownloadedLyrics(target, candidate)
+                        if (saved != null) {
+                            loadedLyrics = saved
+                        }
+                        isLoadingLyrics = false
+                    },
+                    onOpenLyricsify = { query ->
+                        val url = LrcLibLyricsFetcher.buildLyricsifySearchUrl(query)
+                        val opened = runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                        }.isSuccess
+                        if (!opened) {
+                            coroutineScope.launch {
+                                snackbarHostState.showSnackbar("No se encontró un navegador para abrir Lyricsify")
+                            }
+                        }
+                    },
+                    translationState = lyricsTranslationState,
+                    selectedEngine = preferredTranslationEngine,
+                    onSelectEngine = viewModel::setPreferredTranslationEngine,
+                    onTranslateLyrics = { lyricsData, targetLanguage, engine ->
+                        viewModel.translateLyrics(target, lyricsData, targetLanguage, engine)
+                    },
+                    onSaveManualTranslation = { lyricsData, pastedText, targetLanguage ->
+                        viewModel.saveManualLyricsTranslation(target, lyricsData, pastedText, targetLanguage)
+                    },
+                    onClearSavedTranslation = {
+                        viewModel.clearSavedLyricsTranslation(target)
+                    },
+                    onOpenHumanTranslationSite = { url, siteName ->
+                        val opened = runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                        }.isSuccess
+                        if (!opened) {
+                            coroutineScope.launch {
+                                snackbarHostState.showSnackbar("No se encontró un navegador para abrir $siteName")
+                            }
+                        }
+                    },
+                    durationMs = if (isCurrentTrack && playbackState.durationMs > 0L) {
+                        playbackState.durationMs
+                    } else {
+                        target.durationMs
+                    },
+                    isPlaying = isCurrentTrack && playbackState.isPlaying,
+                    onTogglePlayPause = if (isCurrentTrack) {
+                        viewModel::togglePlayPause
+                    } else null,
+                    dynamicArtworkColorsEnabled = audioSettings.dynamicArtworkColors,
+                    dynamicAccentColor = if (isCurrentTrack) dynamicBottomBarAccent else null,
+                    onAdjustOffset = { deltaMs ->
+                        val current = loadedLyrics ?: return@LyricsBottomSheet
+                        coroutineScope.launch {
+                            loadedLyrics = viewModel.adjustLyricsOffset(target, current, deltaMs)
+                        }
+                    },
+                    onResetOffset = {
+                        val current = loadedLyrics ?: return@LyricsBottomSheet
+                        coroutineScope.launch {
+                            loadedLyrics = viewModel.resetLyricsOffset(target, current)
+                        }
+                    },
+                    onExportSaveLrc = { includeTrans ->
+                        val current = loadedLyrics ?: return@LyricsBottomSheet
+                        pendingExportLrcContent = viewModel.buildExportableLrcContent(
+                            track = target,
+                            lyrics = current,
+                            translatedLyrics = translatedForTarget,
+                            includeTranslation = includeTrans
+                        )
+                        exportLrcLauncher.launch(viewModel.suggestLrcFileName(target))
+                    },
+                    onExportShareLrc = { includeTrans ->
+                        val current = loadedLyrics ?: return@LyricsBottomSheet
+                        val content = viewModel.buildExportableLrcContent(
+                            track = target,
+                            lyrics = current,
+                            translatedLyrics = translatedForTarget,
+                            includeTranslation = includeTrans
+                        )
+                        coroutineScope.launch {
+                            val shareUri = viewModel.createShareableLrcUri(target, content)
+                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                if (shareUri != null) {
+                                    type = "application/octet-stream"
+                                    putExtra(Intent.EXTRA_STREAM, shareUri)
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                } else {
+                                    type = "text/plain"
+                                }
+                                putExtra(Intent.EXTRA_SUBJECT, "${target.artist} - ${target.title}.lrc")
+                                putExtra(Intent.EXTRA_TEXT, content)
+                            }
+                            val opened = runCatching {
+                                context.startActivity(
+                                    Intent.createChooser(shareIntent, "Compartir archivo .lrc")
+                                )
+                            }.isSuccess
+                            if (!opened) {
+                                snackbarHostState.showSnackbar("No se encontró una aplicación para compartir .lrc")
+                            }
+                        }
+                    },
+                    livePositionFlow = if (isCurrentTrack) viewModel.playbackPosition else null,
+                    onShareSnippet = { includeTrans ->
+                        val initialPos = if (isCurrentTrack) {
+                            viewModel.playbackPosition.value.positionMs
+                        } else {
+                            0L
+                        }
+                        openShareSnippet(
+                            target,
+                            loadedLyrics,
+                            translatedForTarget,
+                            includeTrans,
+                            initialPos
+                        )
+                    },
+                    hasDeepSeekApiKey = deepSeekApiKey.isNotBlank(),
+                    onOpenTranslatorSettings = {
+                        openLyricsTranslateOnStart = false
+                        lyricsTargetTrack = null
+                        viewModel.resetLyricsTranslation()
+                        requestedSettingsTranslatorFocus = true
+                        navController.navigate(Route.Settings) {
+                            launchSingleTop = true
+                        }
+                    },
+                    openTranslateMenuOnStart = openLyricsTranslateOnStart,
+                    onLoadRawLyrics = { viewModel.loadRawLyricsForEditor(target) },
+                    onSaveEditedLyrics = { raw ->
+                        val saved = viewModel.saveEditedLyrics(target, raw)
+                        if (saved != null) {
+                            loadedLyrics = saved
+                        }
+                    },
+                    smoothKaraokeStandardLrc = smoothKaraokeStandardLrc,
+                    onToggleSmoothKaraokeStandardLrc = viewModel::setSmoothKaraokeStandardLrc
+                )
+            }
+        }
+
+        // Fixed full-screen Queue overlay
+        if (showQueueSheet) {
+            QueueBottomSheet(
+                playbackState = playbackState,
+                onDismiss = { showQueueSheet = false },
+                onSelectIndex = viewModel::skipToQueueIndex,
+                onRemoveIndex = viewModel::removeFromQueue,
+                onMoveItem = viewModel::moveQueueItem
+            )
+        }
+
+        // Fixed full-screen Track & Album Metadata overlay
+        metadataTargetTrack?.let { target ->
+            TrackMetadataBottomSheet(
+                track = target,
+                metadata = loadedTrackMetadata,
+                isLoading = isLoadingMetadata,
+                onDismiss = { metadataTargetTrack = null }
+            )
+        }
+
+        // Fixed full-screen Equalizer & DSP Audio Settings overlay
+        if (showEqualizerSheet) {
+            EqualizerAndDspSheet(
+                settings = audioSettings,
+                bands = eqBands,
+                onUpdateSettings = { viewModel.updateAudioSettings(it, immediate = true) },
+                onUpdateSettingsThrottled = { updated, immediate ->
+                    viewModel.updateAudioSettings(updated, immediate = immediate)
+                },
+                customProfiles = customEqProfiles,
+                onSaveCustomProfile = viewModel::saveCustomEqProfile,
+                onDeleteCustomProfile = viewModel::deleteCustomEqProfile,
+                onDismiss = { showEqualizerSheet = false },
+                onImportAutoEqTxt = {
+                    importAutoEqTxtLauncher.launch(arrayOf("text/plain", "application/octet-stream", "*/*"))
+                }
+            )
+        }
+
+        // Fixed full-screen Folders & SD Card Manager overlay
+        if (showFoldersSheet) {
+            FoldersExclusionSheet(
+                folders = uiState.folders,
+                onToggleExclude = viewModel::toggleFolderExclusion,
+                onDismiss = { showFoldersSheet = false },
+                sdCardFolders = uiState.sdCardFolders,
+                removingSdFolders = uiState.removingSdFolderUris,
+                onAddSdCardFolder = { openSdFolderLauncher.launch(null) },
+                onRemoveSdCardFolder = viewModel::removeSdCardFolder
+            )
+        }
+
+        // Fixed full-screen About & Credits overlay
+        if (showCreditsSheet) {
+            CreditsBottomSheet(
+                onDismiss = { showCreditsSheet = false }
+            )
+        }
+
+        // Full-screen Appearance & Color Customization overlay
+        if (showAppearanceSheet) {
+            AppearanceCustomizationSheet(
+                appearance = appearancePreferences,
+                onUpdateAppearance = viewModel::updateAppearancePreferences,
+                onSelectPreset = { preset -> viewModel.selectThemePreset(preset, systemDark) },
+                onResetToDefaults = viewModel::resetAppearanceToDefaults,
+                onDismiss = { showAppearanceSheet = false }
+            )
+        }
+
+        // In-app Tag, Filename & Cover Editor overlay (uses zero-permission Photo Picker)
+        tagEditorTargetTrack?.let { target ->
+            TagEditorBottomSheet(
+                track = target,
+                pickedArtworkUri = pickedCustomCoverUri,
+                onPickCoverImage = {
+                    pickCoverImageLauncher.launch(
+                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                    )
+                },
+                onClearCustomCover = { pickedCustomCoverUri = null },
+                onSave = { fileNameBase, title, artist, album, albumArtist, genre, year, trackNum, artworkUri ->
+                    val request = TrackTagEditRequest(
+                        track = target,
+                        newFileNameBase = fileNameBase,
+                        title = title,
+                        artist = artist,
+                        album = album,
+                        albumArtist = albumArtist,
+                        genre = genre,
+                        year = year,
+                        trackNumber = trackNum,
+                        customArtworkUri = artworkUri
+                    )
+                    coroutineScope.launch {
+                        val outcome = viewModel.commitPhysicalTagEdit(request)
+                        if (outcome is PhysicalTagEditOutcome.NeedsWritePermission) {
+                            pendingTagWriteRequest = request
+                            val launched = runCatching {
+                                writeTagsLauncher.launch(IntentSenderRequest.Builder(outcome.intentSender).build())
+                            }.isSuccess
+                            if (!launched) {
+                                pendingTagWriteRequest = null
+                                viewModel.notifyMessage("No se pudo abrir la solicitud de permiso de escritura")
+                            }
+                        }
+                    }
+                },
+                onDismiss = {
+                    tagEditorTargetTrack = null
+                    pickedCustomCoverUri = null
+                },
+                onSearchDeezerTags = viewModel::searchDeezerTagSuggestions,
+                onResolveDeezerTagSuggestion = viewModel::resolveDeezerTagSuggestion,
+                onApplyDeezerArtworkUri = { localUri ->
+                    if (!localUri.isNullOrBlank()) {
+                        pickedCustomCoverUri = localUri
+                    }
+                }
+            )
+        }
+
+        if (batchAutoTagState.isVisible) {
+            BatchAutoTagSheet(
+                uiState = batchAutoTagState,
+                onToggleOnlyMissing = viewModel::setBatchAutoTagOnlyMissing,
+                onToggleOverwriteArtwork = viewModel::setBatchAutoTagOverwriteArtwork,
+                onStart = viewModel::startBatchAutoTag,
+                onCancel = viewModel::cancelBatchAutoTag,
+                onDismiss = viewModel::dismissBatchAutoTag
+            )
+        }
+
+        if (batchLyricsState.isVisible) {
+            BatchLyricsSheet(
+                uiState = batchLyricsState,
+                hasDownloadedExportableLyrics = downloadedLrcExportCount > 0,
+                onToggleSyncedOnly = viewModel::setBatchLyricsSyncedOnly,
+                onToggleOverwrite = viewModel::setBatchLyricsOverwrite,
+                onStart = viewModel::startBatchLyrics,
+                onCancel = viewModel::cancelBatchLyrics,
+                onExportToFolder = { exportBatchLrcFolderLauncher.launch(null) },
+                onDismiss = viewModel::dismissBatchLyrics
+            )
+        }
+
+        if (replayGainScanState.isVisible) {
+            ReplayGainScanSheet(
+                uiState = replayGainScanState,
+                onToggleOnlyMissing = viewModel::setReplayGainScanOnlyMissing,
+                onStart = viewModel::startReplayGainScan,
+                onCancel = viewModel::cancelReplayGainScan,
+                onDismiss = viewModel::dismissReplayGainScan
+            )
+        }
+
+        // Native 9:16 Video (.mp4) & Image (.png) Lyrics / Snippet Share overlay
+        AnimatedVisibility(
+            visible = shareSnippetTargetTrack != null,
+            enter = slideInVertically(animationSpec = tween(260)) { it } + fadeIn(animationSpec = tween(180)),
+            exit = slideOutVertically(animationSpec = tween(240)) { it } + fadeOut(animationSpec = tween(160)),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            val target = shareSnippetTargetTrack ?: lastShareSnippetTrack
+            if (target != null) {
+                val isCurrentTrack = playbackState.currentTrack?.id == target.id
+                LyricsShareSheet(
+                    track = target,
+                    lyrics = shareSnippetLyrics,
+                    translatedLyrics = shareSnippetTranslatedLyrics,
+                    initialPositionMs = shareSnippetInitialPosMs,
+                    initialIncludeTranslation = shareSnippetIncludeTranslation,
+                    dynamicArtworkColorsEnabled = audioSettings.dynamicArtworkColors,
+                    dynamicAccentColor = if (isCurrentTrack) dynamicBottomBarAccent else null,
+                    exportState = shareExportState,
+                    onStartExport = viewModel::startLyricsShareExport,
+                    onCancelExport = viewModel::cancelLyricsShareExport,
+                    onExportReady = { ready ->
+                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = ready.mimeType
+                            putExtra(Intent.EXTRA_STREAM, ready.uri)
+                            putExtra(Intent.EXTRA_SUBJECT, "${target.artist} - ${target.title}")
+                            putExtra(Intent.EXTRA_TEXT, "Compartido desde Davoo Player · ${target.title} — ${target.artist}")
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        val opened = runCatching {
+                            context.startActivity(
+                                Intent.createChooser(shareIntent, "Compartir fragmento")
+                            )
+                        }.isSuccess
+                        if (!opened) {
+                            coroutineScope.launch {
+                                snackbarHostState.showSnackbar("No se encontró una aplicación para compartir el archivo")
+                            }
+                        }
+                    },
+                    onDismiss = {
+                        val shouldResume = resumeMainAfterShare
+                        resumeMainAfterShare = false
+                        shareSnippetTargetTrack = null
+                        shareSnippetLyrics = null
+                        shareSnippetTranslatedLyrics = null
+                        viewModel.cancelLyricsShareExport()
+                        viewModel.restoreMainAfterSharePreview(shouldResume)
+                    },
+                    isSavingToDevice = isSavingShareClip,
+                    savedToDeviceNotice = savedShareClipNotice,
+                    onSaveToDevice = viewModel::saveShareClipToDevice,
+                    onResetExport = viewModel::resetShareExportState
+                )
+            }
+        }
+    }
+
+    // Create playlist dialog
+    if (showCreatePlaylistDialog) {
+        CreateOrEditPlaylistDialog(
+            title = "Nueva lista de reproducción",
+            confirmLabel = "Crear",
+            onDismiss = {
+                showCreatePlaylistDialog = false
+                pendingTracksForNewPlaylist = emptyList()
+            },
+            onConfirm = { name, description ->
+                val initialTracks = pendingTracksForNewPlaylist
+                showCreatePlaylistDialog = false
+                pendingTracksForNewPlaylist = emptyList()
+                viewModel.createPlaylistWithTracks(name, description, initialTracks)
+            }
+        )
+    }
+
+    // Add single or multiple tracks to playlist dialog
+    if (tracksToAddToPlaylist.isNotEmpty()) {
+        val batch = tracksToAddToPlaylist
+        BatchAddToPlaylistBottomSheet(
+            tracks = batch,
+            playlists = uiState.playlists,
+            onDismiss = { tracksToAddToPlaylist = emptyList() },
+            onSelectPlaylist = { playlist ->
+                tracksToAddToPlaylist = emptyList()
+                viewModel.addTracksToPlaylist(playlist.id, playlist.name, batch)
+            },
+            onCreateNewPlaylist = {
+                pendingTracksForNewPlaylist = batch
+                tracksToAddToPlaylist = emptyList()
+                showCreatePlaylistDialog = true
+            }
+        )
+    }
+
+    // Sleep Timer dialog
+    if (showSleepTimerSheet) {
+        val remainingMs by viewModel.sleepTimerRemainingMs.collectAsStateWithLifecycle()
+        val stopAfterCurrent by viewModel.stopAfterCurrentTrack.collectAsStateWithLifecycle()
+        SleepTimerSheet(
+            remainingMs = remainingMs,
+            stopAfterCurrentTrack = stopAfterCurrent,
+            onSelectMinutes = { mins -> viewModel.startSleepTimer(mins, afterCurrentTrack = false) },
+            onSelectAfterTrack = { viewModel.startSleepTimer(null, afterCurrentTrack = true) },
+            onCancelTimer = viewModel::cancelSleepTimer,
+            onDismiss = { showSleepTimerSheet = false }
+        )
+    }
+
+    // Physical single-track delete confirmation dialog for collection, playlist, & global search views
+    singleTrackPendingDeleteConfirm?.let { target ->
+        AlertDialog(
+            onDismissRequest = { singleTrackPendingDeleteConfirm = null },
+            icon = {
+                Icon(
+                    imageVector = Icons.Rounded.DeleteForever,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error
+                )
+            },
+            title = { Text("¿Eliminar del dispositivo?") },
+            text = {
+                Text(
+                    "Se eliminará permanentemente «${target.title}» del almacenamiento del dispositivo y se quitará de la cola y listas de reproducción. Esta acción no se puede deshacer."
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        singleTrackPendingDeleteConfirm = null
+                        handleBatchDeleteTracks(listOf(target))
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    ),
+                    modifier = Modifier.testTag("confirm_global_single_delete_button")
+                ) {
+                    Text("Eliminar")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { singleTrackPendingDeleteConfirm = null }) {
+                    Text("Cancelar")
+                }
+            }
+        )
+    }
+
+    // Optional GitHub Repository Configuration Dialog for update checks
+    if (updateUiState.promptConfigureRepo) {
+        var repoDraft by remember(updateUiState.githubRepoUrl) {
+            mutableStateOf(updateUiState.githubRepoUrl)
+        }
+        AlertDialog(
+            onDismissRequest = viewModel::dismissConfigureGithubRepo,
+            icon = {
+                Icon(Icons.Rounded.SystemUpdate, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
+            },
+            title = { Text("Repositorio de GitHub") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Pega el enlace de tu repositorio en GitHub para comprobar nuevas versiones de Davoo Player:",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                        value = repoDraft,
+                        onValueChange = { repoDraft = it },
+                        label = { Text("Enlace de GitHub") },
+                        placeholder = { Text("https://github.com/DavooPunk/Davoo-Player") },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("github_repo_input")
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = { viewModel.saveGithubRepoAndCheck(repoDraft, checkNow = true) },
+                    enabled = repoDraft.isNotBlank(),
+                    modifier = Modifier.testTag("save_github_repo_button")
+                ) {
+                    Text("Guardar y comprobar")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = viewModel::dismissConfigureGithubRepo) {
+                    Text("Cancelar")
+                }
+            },
+            modifier = Modifier.testTag("github_repo_dialog")
+        )
+    }
+
+    // In-app Update Available Notice (opens GitHub directly in external browser)
+    updateUiState.availableUpdate?.let { updateInfo ->
+        AlertDialog(
+            onDismissRequest = viewModel::dismissAvailableUpdate,
+            icon = {
+                Icon(Icons.Rounded.SystemUpdate, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            },
+            title = { Text("Nueva versión disponible: v${updateInfo.latestVersion}") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Se ha publicado Davoo Player v${updateInfo.latestVersion} en GitHub. Pulsa Actualizar para abrir la descarga en tu navegador.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    if (updateInfo.releaseNotes.isNotBlank()) {
+                        Text(
+                            text = updateInfo.releaseNotes,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 6,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.dismissAvailableUpdate()
+                        val opened = runCatching {
+                            context.startActivity(
+                                Intent(Intent.ACTION_VIEW, Uri.parse(updateInfo.releaseUrl)).apply {
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                            )
+                        }.isSuccess
+                        if (!opened) {
+                            coroutineScope.launch {
+                                snackbarHostState.showSnackbar("No se encontró navegador para abrir GitHub")
+                            }
+                        }
+                    },
+                    modifier = Modifier.testTag("open_github_update_button")
+                ) {
+                    Text("Actualizar")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = viewModel::dismissAvailableUpdate) {
+                    Text("Más tarde")
+                }
+            },
+            modifier = Modifier.testTag("app_update_available_dialog")
+        )
+    }
+
+    // Last.fm API Credentials Modal Dialog (fallback / manual configuration)
+    if (lastFmUiState.showCredentialsDialog) {
+        var apiKeyDraft by remember(lastFmUiState.currentApiKey) {
+            mutableStateOf(lastFmUiState.currentApiKey)
+        }
+        var sharedSecretDraft by remember(lastFmUiState.currentSharedSecret) {
+            mutableStateOf(lastFmUiState.currentSharedSecret)
+        }
+        AlertDialog(
+            onDismissRequest = viewModel::dismissLastFmCredentialsDialog,
+            icon = {
+                Icon(Icons.Rounded.Key, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            },
+            title = { Text("Credenciales API de Last.fm") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "Ingresa tu API Key y Shared Secret de Last.fm (callback: davooplayer://lastfm-callback).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                        value = apiKeyDraft,
+                        onValueChange = { apiKeyDraft = it },
+                        label = { Text("LASTFM_API_KEY") },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("lastfm_api_key_input")
+                    )
+                    OutlinedTextField(
+                        value = sharedSecretDraft,
+                        onValueChange = { sharedSecretDraft = it },
+                        label = { Text("LASTFM_SHARED_SECRET") },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("lastfm_shared_secret_input")
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = { viewModel.saveLastFmCredentials(apiKeyDraft, sharedSecretDraft) },
+                    enabled = apiKeyDraft.isNotBlank() && sharedSecretDraft.isNotBlank(),
+                    modifier = Modifier.testTag("lastfm_save_credentials_button")
+                ) {
+                    Text("Guardar")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = viewModel::dismissLastFmCredentialsDialog) {
+                    Text("Cancelar")
+                }
+            },
+            modifier = Modifier.testTag("lastfm_credentials_dialog")
+        )
+    }
+}
+
+@Composable
+fun GlobalSearchOverlay(
+    uiState: SonoraUiState,
+    currentTrackId: String?,
+    isPlaying: Boolean,
+    bottomContentPadding: PaddingValues,
+    onQueryChange: (String) -> Unit,
+    onClose: () -> Unit,
+    onPlayTrack: (List<AudioTrack>, Int) -> Unit,
+    onPlayNext: (AudioTrack) -> Unit,
+    onAddToQueue: (AudioTrack) -> Unit,
+    onAddToPlaylist: (AudioTrack) -> Unit,
+    onToggleFavorite: (AudioTrack) -> Unit,
+    onShowLyrics: (AudioTrack) -> Unit,
+    onEditTags: (AudioTrack) -> Unit,
+    onShowMetadata: (AudioTrack) -> Unit,
+    onOpenAlbum: (String) -> Unit,
+    onOpenArtist: (String) -> Unit,
+    onOpenPlaylist: (Long) -> Unit,
+    onDeleteTrack: (AudioTrack) -> Unit = {}
+) {
+    val focusRequester = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
+    var localQuery by remember { mutableStateOf(uiState.searchQuery) }
+
+    LaunchedEffect(uiState.isGlobalSearchOpen) {
+        if (!uiState.isGlobalSearchOpen) {
+            localQuery = ""
+        } else {
+            runCatching { focusRequester.requestFocus() }
+        }
+    }
+
+    Surface(
+        color = MaterialTheme.colorScheme.background,
+        modifier = Modifier
+            .fillMaxSize()
+            .testTag("global_search_container")
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(
+                    value = localQuery,
+                    onValueChange = { newValue ->
+                        localQuery = newValue
+                        onQueryChange(newValue)
+                    },
+                    placeholder = {
+                        Text(
+                            text = "Buscar canciones, álbumes, artistas o listas…",
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(Icons.Rounded.Search, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    },
+                    trailingIcon = {
+                        if (localQuery.isNotEmpty()) {
+                            IconButton(
+                                onClick = {
+                                    localQuery = ""
+                                    onQueryChange("")
+                                },
+                                modifier = Modifier.testTag("global_search_clear_button")
+                            ) {
+                                Icon(Icons.Rounded.Clear, contentDescription = "Limpiar búsqueda")
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(
+                        onSearch = { focusManager.clearFocus() }
+                    ),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        focusedBorderColor = MaterialTheme.colorScheme.primary,
+                        unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .focusRequester(focusRequester)
+                        .testTag("global_search_input")
+                )
+
+                Surface(
+                    onClick = onClose,
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("global_search_close_button")
+                ) {
+                    Box(
+                        modifier = Modifier.size(44.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = "Cerrar búsqueda global"
+                        )
+                    }
+                }
+            }
+
+            val trimmed = localQuery.trim()
+            val appliedTrimmed = uiState.searchQuery.trim()
+            val isDebouncePending = trimmed.isNotEmpty() && trimmed != appliedTrimmed
+            val hasResults = uiState.globalMatchingTracks.isNotEmpty() ||
+                uiState.globalMatchingAlbums.isNotEmpty() ||
+                uiState.globalMatchingArtists.isNotEmpty() ||
+                uiState.globalMatchingPlaylists.isNotEmpty()
+
+            LazyColumn(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .testTag("global_search_results_list"),
+                contentPadding = PaddingValues(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = 4.dp,
+                    bottom = bottomContentPadding.calculateBottomPadding() + 24.dp
+                ),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                if (trimmed.isEmpty()) {
+                    item(key = "global_search_hint") {
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(20.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = "Búsqueda global en tiempo real",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = "Escribe para filtrar al instante entre ${uiState.allTracks.size} canciones, ${uiState.albums.size} álbumes, ${uiState.artists.size} artistas y ${uiState.playlists.size} listas.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                } else if (!hasResults && isDebouncePending) {
+                    item(key = "global_search_pending") {
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("global_search_loading_state")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(20.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Text(
+                                    text = "Buscando «$trimmed»…",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                } else if (!hasResults) {
+                    item(key = "global_search_empty") {
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("global_search_empty_state")
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(24.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = "Sin resultados para «$trimmed»",
+                                    style = MaterialTheme.typography.titleMedium
+                                )
+                                Text(
+                                    text = "Prueba con otro título, artista, álbum o nombre de lista.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    if (uiState.globalMatchingAlbums.isNotEmpty()) {
+                        item(key = "section_albums") {
+                            Text(
+                                text = "Álbumes (${uiState.globalMatchingAlbums.size})",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        items(
+                            items = uiState.globalMatchingAlbums.take(12),
+                            key = { "album_${it.albumName}" },
+                            contentType = { "search_album" }
+                        ) { album ->
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainer,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable { onOpenAlbum(album.albumName) }
+                                    .testTag("global_search_album_${album.albumName}")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    AudioAlbumArtThumbnail(
+                                        audioUri = album.tracks.firstOrNull()?.contentUri.orEmpty(),
+                                        albumArtUri = album.albumArtUri,
+                                        contentDescription = album.albumName,
+                                        cornerRadius = 10.dp,
+                                        modifier = Modifier.size(48.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = album.albumName,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            modifier = Modifier.basicMarquee(
+                                                iterations = Int.MAX_VALUE,
+                                                repeatDelayMillis = 1500,
+                                                velocity = 30.dp
+                                            )
+                                        )
+                                        Text(
+                                            text = "${album.artist.ifBlank { "Álbum" }} · ${album.tracks.size} pistas",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (uiState.globalMatchingArtists.isNotEmpty()) {
+                        item(key = "section_artists", contentType = "search_header") {
+                            Text(
+                                text = "Artistas (${uiState.globalMatchingArtists.size})",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.secondary,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        items(
+                            items = uiState.globalMatchingArtists.take(10),
+                            key = { "artist_${it.artistName}" },
+                            contentType = { "search_artist" }
+                        ) { artist ->
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainer,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable { onOpenArtist(artist.artistName) }
+                                    .testTag("global_search_artist_${artist.artistName}")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.16f),
+                                        modifier = Modifier.size(44.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                Icons.Rounded.Person,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.secondary
+                                            )
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = artist.artistName,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            modifier = Modifier.basicMarquee(
+                                                iterations = Int.MAX_VALUE,
+                                                repeatDelayMillis = 1500,
+                                                velocity = 30.dp
+                                            )
+                                        )
+                                        Text(
+                                            text = "${artist.albumCount} álbumes · ${artist.tracks.size} canciones",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (uiState.globalMatchingPlaylists.isNotEmpty()) {
+                        item(key = "section_playlists", contentType = "search_header") {
+                            Text(
+                                text = "Listas (${uiState.globalMatchingPlaylists.size})",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        items(
+                            items = uiState.globalMatchingPlaylists.take(10),
+                            key = { "playlist_${it.id}" },
+                            contentType = { "search_playlist" }
+                        ) { playlist ->
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainer,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable { onOpenPlaylist(playlist.id) }
+                                    .testTag("global_search_playlist_${playlist.id}")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    PlaylistMosaicCover(
+                                        artworkUris = playlist.artworkUris,
+                                        contentDescription = playlist.name,
+                                        cornerRadius = 10.dp,
+                                        modifier = Modifier.size(48.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = playlist.name,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            modifier = Modifier.basicMarquee(
+                                                iterations = Int.MAX_VALUE,
+                                                repeatDelayMillis = 1500,
+                                                velocity = 30.dp
+                                            )
+                                        )
+                                        Text(
+                                            text = "${playlist.trackCount} canciones · ${formatDuration(playlist.totalDurationMs)}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (uiState.globalMatchingTracks.isNotEmpty()) {
+                        item(key = "section_tracks", contentType = "search_header") {
+                            Text(
+                                text = "Canciones (${uiState.globalMatchingTracks.size})",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        itemsIndexed(
+                            items = uiState.globalMatchingTracks,
+                            key = { _, track -> "track_${track.id}" },
+                            contentType = { _, _ -> "audio_track" }
+                        ) { idx, track ->
+                            val isCurrent = currentTrackId == track.id
+                            TrackRow(
+                                track = track,
+                                isCurrentTrack = isCurrent,
+                                isPlaying = isCurrent && isPlaying,
+                                onClick = {
+                                    onPlayTrack(uiState.globalMatchingTracks, idx)
+                                },
+                                onPlayNext = { onPlayNext(track) },
+                                onAddToQueue = { onAddToQueue(track) },
+                                onAddToPlaylist = { onAddToPlaylist(track) },
+                                onShowMetadata = { onShowMetadata(track) },
+                                onToggleFavorite = { onToggleFavorite(track) },
+                                onShowLyrics = { onShowLyrics(track) },
+                                onEditTags = { onEditTags(track) },
+                                onDeleteFromDevice = { onDeleteTrack(track) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,8 @@
+{
+  "name": "Davoo Player",
+  "description": "Reproductor de música local para archivos MP3 y FLAC con listas de reproducción personalizadas.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
