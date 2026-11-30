@@ -494,15 +494,12 @@ class ExampleRobolectricTest {
         """.trimIndent()
         val lyrics = com.example.data.repository.AudioTagParsers.parseLrcText(lrcRaw, "Test LRC")
         assertTrue(lyrics != null && lyrics.isSynced)
-        val vocalLines = lyrics!!.lines.filter { !it.isInstrumental }
+        val vocalLines = lyrics!!.lines
         assertEquals(2, vocalLines.size)
         assertEquals(12_500L, vocalLines[0].timestampMs)
         assertEquals("First synced line", vocalLines[0].text)
         assertEquals(65_000L, vocalLines[1].timestampMs)
-        // Intro (>=4s) and interlude (>8s gap with 65ms/char min 2.5s vocal estimate) instrumental markers
-        assertTrue(lyrics.lines[0].isInstrumental)
-        assertEquals(0L, lyrics.lines[0].timestampMs)
-        assertTrue(lyrics.lines.any { it.isInstrumental && it.timestampMs == 12_500L + 2_500L })
+        assertEquals("Second synced line", vocalLines[1].text)
 
         val cueRaw = """
             TRACK 01 AUDIO
@@ -868,10 +865,9 @@ class ExampleRobolectricTest {
             // Save .lrc from URI
             val saved = repository.loadAndSaveLyricsFromUri(track.id, Uri.fromFile(tempLrc))
             assertTrue(saved != null && saved.isSynced)
-            val savedVocal = saved!!.lines.filter { !it.isInstrumental }
+            val savedVocal = saved!!.lines
             assertEquals(2, savedVocal.size)
             assertEquals("Saved synced lyric line 1", savedVocal[0].text)
-            assertTrue(saved.lines.any { it.isInstrumental && it.timestampMs == 0L })
 
             // Delete original source file to verify DB persistence is independent
             tempLrc.delete()
@@ -880,7 +876,7 @@ class ExampleRobolectricTest {
             val reloaded = repository.loadLyrics(track)
             assertTrue(reloaded != null && reloaded.isSynced)
             assertEquals(com.example.data.repository.AudioTagParsers.SAVED_LRC_SOURCE_LABEL, reloaded!!.sourceLabel)
-            val reloadedVocal = reloaded.lines.filter { !it.isInstrumental }
+            val reloadedVocal = reloaded.lines
             assertEquals("Saved synced lyric line 2", reloadedVocal[1].text)
 
             // Clear saved lyrics -> DB entry deleted
@@ -1193,13 +1189,13 @@ class ExampleRobolectricTest {
         val saved = repository.saveDownloadedLyrics(track.id, candidates.first())
         assertTrue(saved != null && saved.isSynced)
         assertEquals(com.example.data.repository.AudioTagParsers.ONLINE_LRC_SOURCE_LABEL, saved!!.sourceLabel)
-        val savedVocal = saved.lines.filter { !it.isInstrumental }
+        val savedVocal = saved!!.lines
         assertEquals("This ship is taking me far away", savedVocal[1].text)
 
         // Verify offline reload from Room
         val reloaded = repository.loadLyrics(track)
         assertTrue(reloaded != null && reloaded.isSynced)
-        val reloadedVocal = reloaded!!.lines.filter { !it.isInstrumental }
+        val reloadedVocal = reloaded!!.lines
         assertEquals("Far away", reloadedVocal[0].text)
 
         // Verify Lyricsify URL builder
@@ -1991,7 +1987,7 @@ class ExampleRobolectricTest {
         assertNotNull(parsedBilingual)
         assertTrue(parsedBilingual!!.hasEmbeddedTranslation)
         assertTrue(parsedBilingual.sourceLabel.contains("Bilingüe"))
-        val bilingualVocal = parsedBilingual.lines.filter { !it.isInstrumental }
+        val bilingualVocal = parsedBilingual.lines
         assertEquals(3, bilingualVocal.size)
         assertEquals("Hello from the dark", bilingualVocal[0].text)
         assertEquals("Hola desde la oscuridad", bilingualVocal[0].secondaryText)
@@ -5091,7 +5087,7 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `audioTagParsers inserts instrumental markers for empty dot lines intro and gaps over 9s`() {
+    fun `audioTagParsers omits empty dot lines intro and gaps cleanly without instrumental markers`() {
         val raw = """
             [00:11.00]First verse
             [00:14.00]...
@@ -5105,37 +5101,16 @@ class ExampleRobolectricTest {
         assertNotNull(parsed)
         val lines = parsed!!.lines
 
-        // Index 0: synthetic intro at 0ms because first line > 9,000ms (11,000ms)
-        assertTrue(lines[0].isInstrumental)
-        assertEquals(0L, lines[0].timestampMs)
+        assertEquals(4, lines.size)
+        assertEquals("First verse", lines[0].text)
+        assertEquals(11_000L, lines[0].timestampMs)
+        assertEquals("Second verse", lines[1].text)
+        assertEquals(24_000L, lines[1].timestampMs)
+        assertEquals("Bridge after long pause", lines[2].text)
+        assertEquals(37_000L, lines[2].timestampMs)
+        assertEquals("Closing line", lines[3].text)
+        assertEquals(42_000L, lines[3].timestampMs)
 
-        // Index 1: First verse at 11,000ms (singing finishes ~13,500ms)
-        assertFalse(lines[1].isInstrumental)
-        assertEquals("First verse", lines[1].text)
-        assertEquals(11_000L, lines[1].timestampMs)
-
-        // Index 2: Explicit "..." at 14,000ms has 10,000ms > 9,000ms before 24,000ms -> kept as instrumental
-        // while [00:20.00] (only 4,000ms <= 9,000ms before 24,000ms) is ignored as a short breath pause
-        assertTrue(lines[2].isInstrumental)
-        assertEquals(14_000L, lines[2].timestampMs)
-
-        // Index 3: Second verse at 24,000ms (singing finishes ~26,500ms)
-        assertFalse(lines[3].isInstrumental)
-        assertEquals("Second verse", lines[3].text)
-        assertEquals(24_000L, lines[3].timestampMs)
-
-        // Index 4: Synthetic interlude at 24,000 + 2,500 = 26,500ms due to 10,500ms silent gap (>9s)
-        assertTrue(lines[4].isInstrumental)
-        assertEquals(26_500L, lines[4].timestampMs)
-
-        // Index 5 & 6: Bridge (37,000ms) -> Closing line (42,000ms, gap <= 9s, no interlude)
-        assertFalse(lines[5].isInstrumental)
-        assertEquals("Bridge after long pause", lines[5].text)
-        assertFalse(lines[6].isInstrumental)
-        assertEquals("Closing line", lines[6].text)
-        assertEquals(7, lines.size)
-
-        // LRC export skips instrumental lines cleanly
         val exported = com.example.data.repository.AudioTagParsers.exportLyricsToLrc(
             trackTitle = "Instrumental Song",
             trackArtist = "Davoo",
@@ -5144,11 +5119,11 @@ class ExampleRobolectricTest {
         )
         assertTrue(exported.contains("[00:11.00]First verse"))
         assertFalse(exported.contains("[00:00.00]"))
-        assertFalse(exported.contains("[00:26.50]"))
+        assertFalse(exported.contains("[00:14.00]"))
     }
 
     @Test
-    fun `lyricsBottomSheet renders instrumental MusicNote indicator and seeks when tapped`() {
+    fun `lyricsBottomSheet renders only lyric lines without MusicNote rows and seeks when tapped`() {
         val track = AudioTrack(
             id = "instr_track",
             contentUri = "content://media/external/audio/media/950",
@@ -5166,9 +5141,7 @@ class ExampleRobolectricTest {
         )
         val lyrics = com.example.model.LyricsData(
             lines = listOf(
-                com.example.model.LyricLine(0L, "", isInstrumental = true),
                 com.example.model.LyricLine(8_000L, "First sung line"),
-                com.example.model.LyricLine(11_500L, "", isInstrumental = true),
                 com.example.model.LyricLine(22_000L, "After solo")
             ),
             isSynced = true,
@@ -5191,11 +5164,12 @@ class ExampleRobolectricTest {
             }
         }
 
-        composeTestRule.onNodeWithTag("lyrics_instrumental_note_0").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("lyrics_instrumental_note_2")
+        composeTestRule.onAllNodesWithTag("lyrics_instrumental_note_0").assertCountEquals(0)
+        composeTestRule.onAllNodesWithTag("lyrics_instrumental_note_1").assertCountEquals(0)
+        composeTestRule.onNodeWithText("After solo")
             .assertIsDisplayed()
             .performClick()
-        assertEquals(11_500L, soughtMs)
+        assertEquals(22_000L, soughtMs)
     }
 
     @Test

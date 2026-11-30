@@ -184,19 +184,10 @@ data class PlaylistSummary(
 }
 
 @Immutable
-data class LyricWordToken(
-    val startMs: Long,
-    val endMs: Long? = null,
-    val text: String
-)
-
-@Immutable
 data class LyricLine(
     val timestampMs: Long?,
     val text: String,
-    val secondaryText: String? = null,
-    val isInstrumental: Boolean = false,
-    val words: List<LyricWordToken> = emptyList()
+    val secondaryText: String? = null
 )
 
 @Immutable
@@ -733,4 +724,47 @@ data class ArtistSplitSettings(
     val splitOnAmpersand: Boolean = true,
     val customExceptions: List<String> = emptyList()
 )
+
+enum class VisualizerStyle(val label: String) {
+    BARS("Barras"),
+    WAVE("Onda"),
+    PILLS("Píldoras")
+}
+
+enum class VisualizerDensity(
+    val label: String,
+    val barCount: Int,
+    val heightDp: Int
+) {
+    LOW("Compacto", 18, 28),
+    MEDIUM("Medio", 28, 40),
+    HIGH("Intenso", 38, 52)
+}
+
+enum class VisualizerColorMode(val label: String) {
+    DYNAMIC_ARTWORK("Adaptable a carátula"),
+    THEME_ACCENT("Color del tema")
+}
+
+@Immutable
+data class VisualizerPreferences(
+    val enabled: Boolean = true,
+    val style: VisualizerStyle = VisualizerStyle.BARS,
+    val density: VisualizerDensity = VisualizerDensity.MEDIUM,
+    val colorMode: VisualizerColorMode = VisualizerColorMode.DYNAMIC_ARTWORK
+)
+
+enum class CollectionViewStyle(val label: String) {
+    GRID("Cuadros"),
+    CIRCLES("Círculos"),
+    LIST("Lista")
+}
+
+@Immutable
+data class CollectionLayoutPreferences(
+    val viewStyle: CollectionViewStyle = CollectionViewStyle.GRID,
+    val columnsPerRow: Int = 2
+) {
+    val safeColumns: Int get() = columnsPerRow.coerceIn(2, 4)
+}
 

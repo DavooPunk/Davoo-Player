@@ -639,14 +639,6 @@ class LibraryEnrichmentCoordinator(
             syncedOnly: Boolean
         ): OnlineLyricsCandidate? {
             if (candidates.isEmpty()) return null
-            val wordSyncedPool = candidates.filter { it.isSynced && it.isWordSynced }
-            val wordSyncedMatch = wordSyncedPool.firstOrNull { cand ->
-                trackDurationSec == null ||
-                    cand.durationSec == null ||
-                    kotlin.math.abs(cand.durationSec - trackDurationSec) <= 25
-            } ?: if (trackDurationSec == null) wordSyncedPool.firstOrNull() else null
-            if (wordSyncedMatch != null) return wordSyncedMatch
-
             val syncedPool = candidates.filter { it.isSynced }
             val syncedMatch = syncedPool.firstOrNull { cand ->
                 trackDurationSec == null ||

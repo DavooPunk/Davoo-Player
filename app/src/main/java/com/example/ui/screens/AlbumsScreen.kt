@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.FolderOff
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -74,7 +75,9 @@ import com.example.model.AlbumGroup
 import com.example.model.ArtistGroup
 import com.example.model.AudioFormat
 import com.example.model.AudioTrack
+import com.example.model.CollectionLayoutPreferences
 import com.example.model.CollectionTab
+import com.example.model.CollectionViewStyle
 import com.example.model.FolderGroup
 import com.example.model.GenreGroup
 import com.example.playback.PlaybackUiState
@@ -118,6 +121,8 @@ fun AlbumsScreen(
     onDeleteTrack: ((AudioTrack) -> Unit)? = null,
     onToggleFolderExclude: (folderName: String, currentlyExcluded: Boolean) -> Unit = { _, _ -> },
     onOpenGlobalSearch: () -> Unit = {},
+    onOpenSettings: () -> Unit = {},
+    collectionLayout: CollectionLayoutPreferences = CollectionLayoutPreferences(),
     requestedArtistName: String? = null,
     onConsumeRequestedArtist: () -> Unit = {},
     bottomContentPadding: PaddingValues,
@@ -284,24 +289,49 @@ fun AlbumsScreen(
                     style = MaterialTheme.typography.headlineMedium
                 )
             }
-            Surface(
-                onClick = onOpenGlobalSearch,
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .testTag("header_search_button")
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Box(
-                    modifier = Modifier.size(44.dp),
-                    contentAlignment = Alignment.Center
+                Surface(
+                    onClick = onOpenGlobalSearch,
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("header_search_button")
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Search,
-                        contentDescription = "Buscar en toda la biblioteca",
-                        tint = MaterialTheme.colorScheme.onSurface
-                    )
+                    Box(
+                        modifier = Modifier.size(44.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = "Buscar en toda la biblioteca",
+                            tint = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+                Surface(
+                    onClick = onOpenSettings,
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("albums_settings_button")
+                ) {
+                    Box(
+                        modifier = Modifier.size(44.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Settings,
+                            contentDescription = "Abrir opciones",
+                            tint = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
                 }
             }
         }
@@ -334,30 +364,128 @@ fun AlbumsScreen(
                         title = "Sin álbumes detectados todavía",
                         subtitle = "Escanea o importa pistas desde la pestaña Biblioteca."
                     )
-                } else {
-                    LazyVerticalGrid(
-                        columns = GridCells.Adaptive(minSize = 156.dp),
+                } else if (collectionLayout.viewStyle == CollectionViewStyle.LIST) {
+                    LazyColumn(
                         contentPadding = PaddingValues(
                             start = 16.dp,
                             end = 16.dp,
                             top = 4.dp,
                             bottom = bottomContentPadding.calculateBottomPadding() + 16.dp
                         ),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
-                        modifier = Modifier.fillMaxSize()
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("albums_collection_list")
+                    ) {
+                        items(albums, key = { it.albumName }, contentType = { "album_list_row" }) { album ->
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .clickable { onAlbumClick(album) }
+                                    .testTag("album_card_${album.albumName}"),
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainer
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    val representativeTrack = album.tracks.firstOrNull()
+                                    AudioAlbumArtThumbnail(
+                                        audioUri = representativeTrack?.contentUri.orEmpty(),
+                                        albumArtUri = album.albumArtUri,
+                                        contentDescription = album.albumName,
+                                        cornerRadius = 12.dp,
+                                        thumbnailSizePx = 220,
+                                        modifier = Modifier.size(54.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = album.albumName,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .basicMarquee(
+                                                    iterations = Int.MAX_VALUE,
+                                                    repeatDelayMillis = 1500,
+                                                    velocity = 30.dp
+                                                )
+                                        )
+                                        val albumMetaParts = buildList {
+                                            if (album.artist.isNotBlank()) add(album.artist)
+                                            album.year?.let { add(it.toString()) }
+                                            add("${album.tracks.size} pistas")
+                                        }
+                                        Text(
+                                            text = albumMetaParts.joinToString(" · "),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    if (album.hasFlac) {
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        FormatBadge(format = AudioFormat.FLAC)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    val cols = collectionLayout.safeColumns
+                    val isCircles = collectionLayout.viewStyle == CollectionViewStyle.CIRCLES
+                    val gridSpacing = when (cols) {
+                        4 -> 8.dp
+                        3 -> 10.dp
+                        else -> 12.dp
+                    }
+                    val cardPad = when (cols) {
+                        4 -> 6.dp
+                        3 -> 8.dp
+                        else -> 10.dp
+                    }
+                    val cardShape = if (cols >= 4) RoundedCornerShape(14.dp) else RoundedCornerShape(18.dp)
+                    val artShape = if (isCircles) CircleShape else RoundedCornerShape(if (cols >= 4) 10.dp else 14.dp)
+                    val titleStyle = when {
+                        cols >= 4 -> MaterialTheme.typography.labelMedium
+                        cols == 3 -> MaterialTheme.typography.labelLarge
+                        else -> MaterialTheme.typography.titleSmall
+                    }
+                    val metaStyle = if (cols >= 4) MaterialTheme.typography.labelSmall else MaterialTheme.typography.bodySmall
+
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(cols),
+                        contentPadding = PaddingValues(
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = 4.dp,
+                            bottom = bottomContentPadding.calculateBottomPadding() + 16.dp
+                        ),
+                        horizontalArrangement = Arrangement.spacedBy(gridSpacing),
+                        verticalArrangement = Arrangement.spacedBy(gridSpacing + 2.dp),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("albums_collection_grid")
                     ) {
                         items(albums, key = { it.albumName }, contentType = { "album_card" }) { album ->
                             Surface(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(18.dp))
+                                    .clip(cardShape)
                                     .clickable { onAlbumClick(album) }
                                     .testTag("album_card_${album.albumName}"),
-                                shape = RoundedCornerShape(18.dp),
+                                shape = cardShape,
                                 color = MaterialTheme.colorScheme.surfaceContainer
                             ) {
-                                Column(modifier = Modifier.padding(10.dp)) {
+                                Column(
+                                    modifier = Modifier.padding(cardPad),
+                                    horizontalAlignment = if (isCircles) Alignment.CenterHorizontally else Alignment.Start
+                                ) {
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -368,23 +496,27 @@ fun AlbumsScreen(
                                             audioUri = representativeTrack?.contentUri.orEmpty(),
                                             albumArtUri = album.albumArtUri,
                                             contentDescription = album.albumName,
-                                            cornerRadius = 14.dp,
-                                            thumbnailSizePx = 384,
-                                            modifier = Modifier.fillMaxSize()
+                                            cornerRadius = if (isCircles) 180.dp else if (cols >= 4) 10.dp else 14.dp,
+                                            thumbnailSizePx = if (cols >= 3) 280 else 384,
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .clip(artShape)
                                         )
-                                        if (album.hasFlac) {
+                                        if (album.hasFlac && cols <= 3) {
                                             FormatBadge(
                                                 format = AudioFormat.FLAC,
                                                 modifier = Modifier
                                                     .align(Alignment.TopEnd)
-                                                    .padding(8.dp)
+                                                    .padding(if (cols == 3) 5.dp else 8.dp)
                                             )
                                         }
                                     }
-                                    Spacer(modifier = Modifier.height(10.dp))
+                                    Spacer(modifier = Modifier.height(if (cols >= 4) 6.dp else 10.dp))
                                     Text(
                                         text = album.albumName,
-                                        style = MaterialTheme.typography.titleSmall,
+                                        style = titleStyle,
+                                        fontWeight = FontWeight.SemiBold,
+                                        textAlign = if (isCircles) TextAlign.Center else TextAlign.Start,
                                         maxLines = 1,
                                         softWrap = false,
                                         modifier = Modifier
@@ -395,17 +527,23 @@ fun AlbumsScreen(
                                                 velocity = 30.dp
                                             )
                                     )
-                                    val albumMetaParts = buildList {
-                                        if (album.artist.isNotBlank()) add(album.artist)
-                                        album.year?.let { add(it.toString()) }
-                                        add("${album.tracks.size} pistas")
+                                    val albumMetaParts = if (cols >= 4) {
+                                        listOf("${album.tracks.size} pistas")
+                                    } else {
+                                        buildList {
+                                            if (album.artist.isNotBlank()) add(album.artist)
+                                            album.year?.let { add(it.toString()) }
+                                            add("${album.tracks.size} pistas")
+                                        }
                                     }
                                     Text(
                                         text = albumMetaParts.joinToString(" · "),
-                                        style = MaterialTheme.typography.bodySmall,
+                                        style = metaStyle,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        textAlign = if (isCircles) TextAlign.Center else TextAlign.Start,
                                         maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.fillMaxWidth()
                                     )
                                 }
                             }
@@ -421,7 +559,7 @@ fun AlbumsScreen(
                         title = "Sin artistas aún",
                         subtitle = "Tus artistas aparecerán aquí organizados automáticamente."
                     )
-                } else {
+                } else if (collectionLayout.viewStyle == CollectionViewStyle.LIST) {
                     val artistsListState = rememberLazyListState()
                     Box(modifier = Modifier.fillMaxSize()) {
                         LazyColumn(
@@ -433,7 +571,9 @@ fun AlbumsScreen(
                                 bottom = bottomContentPadding.calculateBottomPadding() + 16.dp
                             ),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.fillMaxSize()
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag("artists_collection_list")
                         ) {
                             items(artists, key = { it.artistName }, contentType = { "artist_row" }) { artist ->
                                 Surface(
@@ -496,6 +636,106 @@ fun AlbumsScreen(
                             },
                             modifier = Modifier.align(Alignment.CenterEnd)
                         )
+                    }
+                } else {
+                    val cols = collectionLayout.safeColumns
+                    val isCircles = collectionLayout.viewStyle == CollectionViewStyle.CIRCLES
+                    val gridSpacing = when (cols) {
+                        4 -> 8.dp
+                        3 -> 10.dp
+                        else -> 12.dp
+                    }
+                    val cardPad = when (cols) {
+                        4 -> 6.dp
+                        3 -> 8.dp
+                        else -> 10.dp
+                    }
+                    val cardShape = if (cols >= 4) RoundedCornerShape(14.dp) else RoundedCornerShape(18.dp)
+                    val artShape = if (isCircles) CircleShape else RoundedCornerShape(if (cols >= 4) 10.dp else 14.dp)
+                    val titleStyle = when {
+                        cols >= 4 -> MaterialTheme.typography.labelMedium
+                        cols == 3 -> MaterialTheme.typography.labelLarge
+                        else -> MaterialTheme.typography.titleSmall
+                    }
+                    val metaStyle = if (cols >= 4) MaterialTheme.typography.labelSmall else MaterialTheme.typography.bodySmall
+
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(cols),
+                        contentPadding = PaddingValues(
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = 4.dp,
+                            bottom = bottomContentPadding.calculateBottomPadding() + 16.dp
+                        ),
+                        horizontalArrangement = Arrangement.spacedBy(gridSpacing),
+                        verticalArrangement = Arrangement.spacedBy(gridSpacing + 2.dp),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("artists_collection_grid")
+                    ) {
+                        items(artists, key = { it.artistName }, contentType = { "artist_card" }) { artist ->
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(cardShape)
+                                    .clickable {
+                                        activeDrilldownKey = CollectionDrilldownKey(
+                                            source = DrilldownSource.ARTIST,
+                                            name = artist.artistName
+                                        )
+                                    }
+                                    .testTag("artist_row_${artist.artistName}"),
+                                shape = cardShape,
+                                color = MaterialTheme.colorScheme.surfaceContainer
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(cardPad),
+                                    horizontalAlignment = if (isCircles) Alignment.CenterHorizontally else Alignment.Start
+                                ) {
+                                    val rep = artist.tracks.firstOrNull()
+                                    AudioAlbumArtThumbnail(
+                                        audioUri = rep?.contentUri.orEmpty(),
+                                        albumArtUri = artist.albumArtUri,
+                                        contentDescription = artist.artistName,
+                                        cornerRadius = if (isCircles) 180.dp else if (cols >= 4) 10.dp else 14.dp,
+                                        thumbnailSizePx = if (cols >= 3) 280 else 384,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .aspectRatio(1f)
+                                            .clip(artShape)
+                                    )
+                                    Spacer(modifier = Modifier.height(if (cols >= 4) 6.dp else 10.dp))
+                                    Text(
+                                        text = artist.artistName,
+                                        style = titleStyle,
+                                        fontWeight = FontWeight.SemiBold,
+                                        textAlign = if (isCircles) TextAlign.Center else TextAlign.Start,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .basicMarquee(
+                                                iterations = Int.MAX_VALUE,
+                                                repeatDelayMillis = 1500,
+                                                velocity = 30.dp
+                                            )
+                                    )
+                                    Text(
+                                        text = if (cols >= 4) {
+                                            "${artist.tracks.size} pistas"
+                                        } else {
+                                            "${artist.albumCount} álbumes · ${artist.tracks.size} pistas"
+                                        },
+                                        style = metaStyle,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        textAlign = if (isCircles) TextAlign.Center else TextAlign.Start,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }

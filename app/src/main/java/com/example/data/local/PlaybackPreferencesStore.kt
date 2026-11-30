@@ -13,16 +13,36 @@ import com.example.model.AppearancePreferences
 import com.example.model.ArtistSplitSettings
 import com.example.model.AudioSettings
 import com.example.model.AudioTrack
+import com.example.model.CollectionLayoutPreferences
+import com.example.model.CollectionViewStyle
 import com.example.model.CustomThemeColors
 import com.example.model.EqPreset
 import com.example.model.HeadphoneEqProfile
 import com.example.model.LastFmSession
 import com.example.model.SdCardFolder
 import com.example.model.ThemePreset
+import com.example.model.VisualizerColorMode
+import com.example.model.VisualizerDensity
+import com.example.model.VisualizerPreferences
+import com.example.model.VisualizerStyle
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlin.math.abs
+
+@Serializable
+private data class VisualizerPreferencesDto(
+    val enabled: Boolean = true,
+    val styleName: String = VisualizerStyle.BARS.name,
+    val densityName: String = VisualizerDensity.MEDIUM.name,
+    val colorModeName: String = VisualizerColorMode.DYNAMIC_ARTWORK.name
+)
+
+@Serializable
+private data class CollectionLayoutPreferencesDto(
+    val viewStyleName: String = CollectionViewStyle.GRID.name,
+    val columnsPerRow: Int = 2
+)
 
 @Serializable
 data class SavedMediaItemSnapshot(
@@ -766,12 +786,60 @@ class PlaybackPreferencesStore(context: Context) {
         }
     }
 
-    fun loadSmoothKaraokeStandardLrcEnabled(): Boolean =
-        prefs.getBoolean(KEY_SMOOTH_KARAOKE_STANDARD_LRC, false)
+    fun loadVisualizerPreferences(): VisualizerPreferences {
+        val raw = prefs.getString(KEY_VISUALIZER_PREFS, null) ?: return VisualizerPreferences()
+        return runCatching {
+            val dto = json.decodeFromString<VisualizerPreferencesDto>(raw)
+            VisualizerPreferences(
+                enabled = dto.enabled,
+                style = VisualizerStyle.entries.firstOrNull { it.name == dto.styleName } ?: VisualizerStyle.BARS,
+                density = VisualizerDensity.entries.firstOrNull { it.name == dto.densityName } ?: VisualizerDensity.MEDIUM,
+                colorMode = VisualizerColorMode.entries.firstOrNull { it.name == dto.colorModeName }
+                    ?: VisualizerColorMode.DYNAMIC_ARTWORK
+            )
+        }.getOrDefault(VisualizerPreferences())
+    }
 
-    fun saveSmoothKaraokeStandardLrcEnabled(enabled: Boolean) {
+    fun saveVisualizerPreferences(preferences: VisualizerPreferences) {
+        val dto = VisualizerPreferencesDto(
+            enabled = preferences.enabled,
+            styleName = preferences.style.name,
+            densityName = preferences.density.name,
+            colorModeName = preferences.colorMode.name
+        )
         runCatching {
-            prefs.edit().putBoolean(KEY_SMOOTH_KARAOKE_STANDARD_LRC, enabled).apply()
+            prefs.edit().putString(KEY_VISUALIZER_PREFS, json.encodeToString(dto)).apply()
+        }
+    }
+
+    fun loadLandscapeLyricsEnabled(): Boolean =
+        prefs.getBoolean(KEY_LANDSCAPE_LYRICS_ENABLED, true)
+
+    fun saveLandscapeLyricsEnabled(enabled: Boolean) {
+        runCatching {
+            prefs.edit().putBoolean(KEY_LANDSCAPE_LYRICS_ENABLED, enabled).apply()
+        }
+    }
+
+    fun loadCollectionLayoutPreferences(): CollectionLayoutPreferences {
+        val raw = prefs.getString(KEY_COLLECTION_LAYOUT_PREFS, null) ?: return CollectionLayoutPreferences()
+        return runCatching {
+            val dto = json.decodeFromString<CollectionLayoutPreferencesDto>(raw)
+            CollectionLayoutPreferences(
+                viewStyle = CollectionViewStyle.entries.firstOrNull { it.name == dto.viewStyleName }
+                    ?: CollectionViewStyle.GRID,
+                columnsPerRow = dto.columnsPerRow.coerceIn(2, 4)
+            )
+        }.getOrDefault(CollectionLayoutPreferences())
+    }
+
+    fun saveCollectionLayoutPreferences(preferences: CollectionLayoutPreferences) {
+        val dto = CollectionLayoutPreferencesDto(
+            viewStyleName = preferences.viewStyle.name,
+            columnsPerRow = preferences.safeColumns
+        )
+        runCatching {
+            prefs.edit().putString(KEY_COLLECTION_LAYOUT_PREFS, json.encodeToString(dto)).apply()
         }
     }
 
@@ -798,6 +866,8 @@ class PlaybackPreferencesStore(context: Context) {
         private const val KEY_COMPUTED_REPLAY_GAIN_MAP = "computed_replay_gain_map_json"
         private const val KEY_DEEPSEEK_API_KEY = "deepseek_api_key"
         private const val KEY_ARTIST_SPLIT_SETTINGS = "artist_split_settings_json"
-        private const val KEY_SMOOTH_KARAOKE_STANDARD_LRC = "smooth_karaoke_standard_lrc_enabled"
+        private const val KEY_VISUALIZER_PREFS = "visualizer_preferences_json"
+        private const val KEY_LANDSCAPE_LYRICS_ENABLED = "landscape_lyrics_enabled"
+        private const val KEY_COLLECTION_LAYOUT_PREFS = "collection_layout_preferences_json"
     }
 }

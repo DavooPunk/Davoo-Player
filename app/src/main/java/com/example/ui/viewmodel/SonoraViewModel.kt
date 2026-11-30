@@ -48,7 +48,9 @@ import com.example.model.AudioTrack
 import com.example.model.AudioTrackMetadata
 import com.example.model.BatchAutoTagUiState
 import com.example.model.BatchLyricsUiState
+import com.example.model.CollectionLayoutPreferences
 import com.example.model.DeezerTagSuggestion
+import com.example.model.VisualizerPreferences
 import com.example.model.DeezerTrackEnrichment
 import com.example.model.EqBandInfo
 import com.example.model.EqPreset
@@ -226,8 +228,14 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
     private val artistSplitSettingsFlow = MutableStateFlow(preferencesStore.loadArtistSplitSettings())
     val artistSplitSettings: StateFlow<ArtistSplitSettings> = artistSplitSettingsFlow.asStateFlow()
 
-    private val _smoothKaraokeStandardLrc = MutableStateFlow(preferencesStore.loadSmoothKaraokeStandardLrcEnabled())
-    val smoothKaraokeStandardLrc: StateFlow<Boolean> = _smoothKaraokeStandardLrc.asStateFlow()
+    private val _visualizerPreferences = MutableStateFlow(preferencesStore.loadVisualizerPreferences())
+    val visualizerPreferences: StateFlow<VisualizerPreferences> = _visualizerPreferences.asStateFlow()
+
+    private val _landscapeLyricsEnabled = MutableStateFlow(preferencesStore.loadLandscapeLyricsEnabled())
+    val landscapeLyricsEnabled: StateFlow<Boolean> = _landscapeLyricsEnabled.asStateFlow()
+
+    private val _collectionLayoutPreferences = MutableStateFlow(preferencesStore.loadCollectionLayoutPreferences())
+    val collectionLayoutPreferences: StateFlow<CollectionLayoutPreferences> = _collectionLayoutPreferences.asStateFlow()
 
     private val _isBackupBusy = MutableStateFlow(false)
     val isBackupBusy: StateFlow<Boolean> = _isBackupBusy.asStateFlow()
@@ -966,7 +974,9 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
                     playbackController.updateAudioSettings(restored.audioSettings, immediate = true)
                     sortOrderFlow.value = preferencesStore.loadLibrarySortOrder()
                     artistSplitSettingsFlow.value = restored.artistSplitSettings
-                    _smoothKaraokeStandardLrc.value = restored.smoothKaraokeStandardLrcEnabled
+                    _visualizerPreferences.value = restored.visualizerPreferences
+                    _landscapeLyricsEnabled.value = restored.landscapeLyricsEnabled
+                    _collectionLayoutPreferences.value = restored.collectionLayoutPreferences
                     _customEqProfiles.value = restored.customEqProfiles
                     _preferredTranslationEngine.value = restored.preferredTranslationEngine
                     _updateUiState.update { cur ->
@@ -1380,9 +1390,20 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
         updateArtistSplitSettings(updated)
     }
 
-    fun setSmoothKaraokeStandardLrc(enabled: Boolean) {
-        _smoothKaraokeStandardLrc.value = enabled
-        preferencesStore.saveSmoothKaraokeStandardLrcEnabled(enabled)
+    fun updateVisualizerPreferences(preferences: VisualizerPreferences) {
+        _visualizerPreferences.value = preferences
+        preferencesStore.saveVisualizerPreferences(preferences)
+    }
+
+    fun setLandscapeLyricsEnabled(enabled: Boolean) {
+        _landscapeLyricsEnabled.value = enabled
+        preferencesStore.saveLandscapeLyricsEnabled(enabled)
+    }
+
+    fun updateCollectionLayoutPreferences(preferences: CollectionLayoutPreferences) {
+        val sanitized = preferences.copy(columnsPerRow = preferences.safeColumns)
+        _collectionLayoutPreferences.value = sanitized
+        preferencesStore.saveCollectionLayoutPreferences(sanitized)
     }
 
     suspend fun searchOnlineLyrics(
@@ -1408,8 +1429,6 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
         lyricsTranslationCoordinator.invalidateTrack(track.id)
         val outcome = repository.forceReloadLyrics(track)
         snackbarFlow.value = when {
-            outcome.lyrics != null && outcome.providerLabel != null && outcome.isWordSynced ->
-                "Letra Karaoke descargada desde ${outcome.providerLabel} para «${track.title}»"
             outcome.lyrics != null && outcome.providerLabel != null ->
                 "Letra descargada desde ${outcome.providerLabel} para «${track.title}»"
             outcome.networkError != null ->

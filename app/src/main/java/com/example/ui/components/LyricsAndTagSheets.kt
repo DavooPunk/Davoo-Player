@@ -3,13 +3,7 @@ package com.example.ui.components
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -22,10 +16,13 @@ import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -59,7 +56,6 @@ import androidx.compose.material.icons.rounded.FolderOff
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.OfflinePin
 import androidx.compose.material.icons.rounded.OpenInBrowser
@@ -124,19 +120,13 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil.compose.AsyncImage
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ai.HumanLyricsTranslationLinks
@@ -152,7 +142,6 @@ import com.example.model.AudioTrack
 import com.example.model.DeezerTagSuggestion
 import com.example.model.FolderGroup
 import com.example.model.LyricLine
-import com.example.model.LyricWordToken
 import com.example.model.LyricsData
 import com.example.model.SdCardFolder
 import com.example.playback.PlaybackPositionState
@@ -312,7 +301,8 @@ fun LyricsBottomSheet(
     openTranslateMenuOnStart: Boolean = false,
     onLoadRawLyrics: (suspend () -> String)? = null,
     onSaveEditedLyrics: (suspend (String) -> Unit)? = null,
-    onForceReloadLyrics: (suspend () -> Unit)? = null
+    onForceReloadLyrics: (suspend () -> Unit)? = null,
+    landscapeLyricsEnabled: Boolean = true
 ) {
     BackHandler(onBack = onDismiss)
 
@@ -333,7 +323,7 @@ fun LyricsBottomSheet(
         listOf(palette.sheetTopGlow, palette.sheetBaseBg, palette.sheetBottomBg)
     }
 
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .drawWithCache {
@@ -345,141 +335,302 @@ fun LyricsBottomSheet(
             .imePadding()
             .testTag("lyrics_bottom_sheet")
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 20.dp)
-                .padding(top = 6.dp, bottom = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            // Clean Spotify-style full-screen header: collapse arrow on left, centered bold marquee title + artist
+        val isLandscapeSplit = landscapeLyricsEnabled && maxWidth > maxHeight && maxWidth >= 560.dp
+
+        if (isLandscapeSplit) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 20.dp, vertical = 10.dp)
+                    .testTag("landscape_lyrics_split_layout"),
+                horizontalArrangement = Arrangement.spacedBy(20.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(
-                    onClick = onDismiss,
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .testTag("lyrics_close_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.KeyboardArrowDown,
-                        contentDescription = "Cerrar letras",
-                        tint = palette.primaryFg,
-                        modifier = Modifier.size(30.dp)
-                    )
-                }
                 Column(
                     modifier = Modifier
-                        .weight(1f)
-                        .padding(horizontal = 8.dp),
+                        .weight(0.42f)
+                        .fillMaxHeight(),
+                    verticalArrangement = Arrangement.SpaceBetween,
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Text(
-                        text = track.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = palette.primaryFg,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center,
-                        maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier.basicMarquee(
-                            iterations = Int.MAX_VALUE,
-                            repeatDelayMillis = 1500,
-                            velocity = 30.dp
-                        )
-                    )
-                    Text(
-                        text = if (hasLoadedLyrics) {
-                            track.artist.ifBlank { lyrics?.sourceLabel.orEmpty() }
-                        } else {
-                            track.artist.ifBlank { lyrics?.sourceLabel ?: "Letras y sincronización (.lrc)" }
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = palette.secondaryFg,
-                        textAlign = TextAlign.Center,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                if (onShareSnippet != null) {
-                    IconButton(
-                        onClick = {
-                            val includeTrans = hasAnyTranslation && displayMode != LyricsDisplayMode.ORIGINAL
-                            onShareSnippet(includeTrans)
-                        },
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("lyrics_share_button")
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Share,
-                            contentDescription = "Compartir letra o clip",
-                            tint = palette.primaryFg,
-                            modifier = Modifier.size(22.dp)
+                        IconButton(
+                            onClick = onDismiss,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("lyrics_close_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.KeyboardArrowDown,
+                                contentDescription = "Cerrar letras",
+                                tint = palette.primaryFg,
+                                modifier = Modifier.size(28.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.weight(1f))
+                        if (onShareSnippet != null) {
+                            IconButton(
+                                onClick = {
+                                    val includeTrans = hasAnyTranslation && displayMode != LyricsDisplayMode.ORIGINAL
+                                    onShareSnippet(includeTrans)
+                                },
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("lyrics_share_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Share,
+                                    contentDescription = "Compartir letra o clip",
+                                    tint = palette.primaryFg,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    AudioAlbumArtThumbnail(
+                        audioUri = track.contentUri,
+                        albumArtUri = track.albumArtUri,
+                        contentDescription = track.album,
+                        cornerRadius = 16.dp,
+                        thumbnailSizePx = 560,
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .padding(vertical = 4.dp)
+                            .aspectRatio(1f)
+                            .widthIn(max = 200.dp)
+                    )
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = track.title,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = palette.primaryFg,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.basicMarquee(
+                                iterations = Int.MAX_VALUE,
+                                repeatDelayMillis = 1500,
+                                velocity = 30.dp
+                            )
+                        )
+                        Text(
+                            text = if (hasLoadedLyrics) {
+                                track.artist.ifBlank { lyrics?.sourceLabel.orEmpty() }
+                            } else {
+                                track.artist.ifBlank { lyrics?.sourceLabel ?: "Letras y sincronización (.lrc)" }
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.secondaryFg,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
-                } else {
-                    Spacer(modifier = Modifier.size(48.dp))
+
+                    LyricsScrubberSection(
+                        trackId = track.id,
+                        fallbackPositionMs = positionMs,
+                        fallbackDurationMs = durationMs.coerceAtLeast(track.durationMs),
+                        livePositionFlow = livePositionFlow,
+                        isPlaying = isPlaying,
+                        accentColor = palette.accentColor,
+                        onAccentContent = palette.onAccentContent,
+                        secondaryFg = palette.secondaryFg,
+                        onSeekTo = onSeekTo,
+                        onTogglePlayPause = onTogglePlayPause
+                    )
                 }
+
+                LyricsContentPanel(
+                    track = track,
+                    lyrics = lyrics,
+                    isLoading = isLoading,
+                    positionMs = positionMs,
+                    onSeekTo = onSeekTo,
+                    onPickLrcFile = onPickLrcFile,
+                    palette = palette,
+                    displayMode = displayMode,
+                    onDisplayModeChange = { displayMode = it },
+                    modifier = Modifier
+                        .weight(0.58f)
+                        .fillMaxHeight(),
+                    onClearSavedLyrics = onClearSavedLyrics,
+                    onSearchOnlineLyrics = onSearchOnlineLyrics,
+                    onSaveOnlineLyrics = onSaveOnlineLyrics,
+                    onOpenLyricsify = onOpenLyricsify,
+                    translationState = translationState,
+                    selectedEngine = selectedEngine,
+                    onSelectEngine = onSelectEngine,
+                    onTranslateLyrics = onTranslateLyrics,
+                    onSaveManualTranslation = onSaveManualTranslation,
+                    onClearSavedTranslation = onClearSavedTranslation,
+                    onOpenHumanTranslationSite = onOpenHumanTranslationSite,
+                    isPlaying = isPlaying,
+                    onAdjustOffset = onAdjustOffset,
+                    onResetOffset = onResetOffset,
+                    onExportSaveLrc = onExportSaveLrc,
+                    onExportShareLrc = onExportShareLrc,
+                    livePositionFlow = livePositionFlow,
+                    onShareSnippet = onShareSnippet,
+                    showShareButtonInBottomBar = false,
+                    hasDeepSeekApiKey = hasDeepSeekApiKey,
+                    onOpenTranslatorSettings = onOpenTranslatorSettings,
+                    openTranslateMenuOnStart = openTranslateMenuOnStart,
+                    playbackDurationMs = durationMs.coerceAtLeast(track.durationMs),
+                    onTogglePlayPause = onTogglePlayPause,
+                    onLoadRawLyrics = onLoadRawLyrics,
+                    onSaveEditedLyrics = onSaveEditedLyrics,
+                    onForceReloadLyrics = onForceReloadLyrics
+                )
             }
-
-            LyricsContentPanel(
-                track = track,
-                lyrics = lyrics,
-                isLoading = isLoading,
-                positionMs = positionMs,
-                onSeekTo = onSeekTo,
-                onPickLrcFile = onPickLrcFile,
-                palette = palette,
-                displayMode = displayMode,
-                onDisplayModeChange = { displayMode = it },
+        } else {
+            Column(
                 modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth(),
-                onClearSavedLyrics = onClearSavedLyrics,
-                onSearchOnlineLyrics = onSearchOnlineLyrics,
-                onSaveOnlineLyrics = onSaveOnlineLyrics,
-                onOpenLyricsify = onOpenLyricsify,
-                translationState = translationState,
-                selectedEngine = selectedEngine,
-                onSelectEngine = onSelectEngine,
-                onTranslateLyrics = onTranslateLyrics,
-                onSaveManualTranslation = onSaveManualTranslation,
-                onClearSavedTranslation = onClearSavedTranslation,
-                onOpenHumanTranslationSite = onOpenHumanTranslationSite,
-                isPlaying = isPlaying,
-                onAdjustOffset = onAdjustOffset,
-                onResetOffset = onResetOffset,
-                onExportSaveLrc = onExportSaveLrc,
-                onExportShareLrc = onExportShareLrc,
-                livePositionFlow = livePositionFlow,
-                onShareSnippet = onShareSnippet,
-                showShareButtonInBottomBar = false,
-                hasDeepSeekApiKey = hasDeepSeekApiKey,
-                onOpenTranslatorSettings = onOpenTranslatorSettings,
-                openTranslateMenuOnStart = openTranslateMenuOnStart,
-                playbackDurationMs = durationMs.coerceAtLeast(track.durationMs),
-                onTogglePlayPause = onTogglePlayPause,
-                onLoadRawLyrics = onLoadRawLyrics,
-                onSaveEditedLyrics = onSaveEditedLyrics,
-                onForceReloadLyrics = onForceReloadLyrics
-            )
+                    .fillMaxSize()
+                    .padding(horizontal = 20.dp)
+                    .padding(top = 6.dp, bottom = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                // Clean Spotify-style full-screen header: collapse arrow on left, centered bold marquee title + artist
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("lyrics_close_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.KeyboardArrowDown,
+                            contentDescription = "Cerrar letras",
+                            tint = palette.primaryFg,
+                            modifier = Modifier.size(30.dp)
+                        )
+                    }
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(horizontal = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = track.title,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = palette.primaryFg,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.basicMarquee(
+                                iterations = Int.MAX_VALUE,
+                                repeatDelayMillis = 1500,
+                                velocity = 30.dp
+                            )
+                        )
+                        Text(
+                            text = if (hasLoadedLyrics) {
+                                track.artist.ifBlank { lyrics?.sourceLabel.orEmpty() }
+                            } else {
+                                track.artist.ifBlank { lyrics?.sourceLabel ?: "Letras y sincronización (.lrc)" }
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.secondaryFg,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    if (onShareSnippet != null) {
+                        IconButton(
+                            onClick = {
+                                val includeTrans = hasAnyTranslation && displayMode != LyricsDisplayMode.ORIGINAL
+                                onShareSnippet(includeTrans)
+                            },
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("lyrics_share_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Share,
+                                contentDescription = "Compartir letra o clip",
+                                tint = palette.primaryFg,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    } else {
+                        Spacer(modifier = Modifier.size(48.dp))
+                    }
+                }
 
-            // Spotify-style Playback Progress Bar right below the two corner icons (isolated recomposition scope)
-            LyricsScrubberSection(
-                trackId = track.id,
-                fallbackPositionMs = positionMs,
-                fallbackDurationMs = durationMs.coerceAtLeast(track.durationMs),
-                livePositionFlow = livePositionFlow,
-                isPlaying = isPlaying,
-                accentColor = palette.accentColor,
-                onAccentContent = palette.onAccentContent,
-                secondaryFg = palette.secondaryFg,
-                onSeekTo = onSeekTo,
-                onTogglePlayPause = onTogglePlayPause
-            )
+                LyricsContentPanel(
+                    track = track,
+                    lyrics = lyrics,
+                    isLoading = isLoading,
+                    positionMs = positionMs,
+                    onSeekTo = onSeekTo,
+                    onPickLrcFile = onPickLrcFile,
+                    palette = palette,
+                    displayMode = displayMode,
+                    onDisplayModeChange = { displayMode = it },
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    onClearSavedLyrics = onClearSavedLyrics,
+                    onSearchOnlineLyrics = onSearchOnlineLyrics,
+                    onSaveOnlineLyrics = onSaveOnlineLyrics,
+                    onOpenLyricsify = onOpenLyricsify,
+                    translationState = translationState,
+                    selectedEngine = selectedEngine,
+                    onSelectEngine = onSelectEngine,
+                    onTranslateLyrics = onTranslateLyrics,
+                    onSaveManualTranslation = onSaveManualTranslation,
+                    onClearSavedTranslation = onClearSavedTranslation,
+                    onOpenHumanTranslationSite = onOpenHumanTranslationSite,
+                    isPlaying = isPlaying,
+                    onAdjustOffset = onAdjustOffset,
+                    onResetOffset = onResetOffset,
+                    onExportSaveLrc = onExportSaveLrc,
+                    onExportShareLrc = onExportShareLrc,
+                    livePositionFlow = livePositionFlow,
+                    onShareSnippet = onShareSnippet,
+                    showShareButtonInBottomBar = false,
+                    hasDeepSeekApiKey = hasDeepSeekApiKey,
+                    onOpenTranslatorSettings = onOpenTranslatorSettings,
+                    openTranslateMenuOnStart = openTranslateMenuOnStart,
+                    playbackDurationMs = durationMs.coerceAtLeast(track.durationMs),
+                    onTogglePlayPause = onTogglePlayPause,
+                    onLoadRawLyrics = onLoadRawLyrics,
+                    onSaveEditedLyrics = onSaveEditedLyrics,
+                    onForceReloadLyrics = onForceReloadLyrics
+                )
+
+                // Spotify-style Playback Progress Bar right below the two corner icons (isolated recomposition scope)
+                LyricsScrubberSection(
+                    trackId = track.id,
+                    fallbackPositionMs = positionMs,
+                    fallbackDurationMs = durationMs.coerceAtLeast(track.durationMs),
+                    livePositionFlow = livePositionFlow,
+                    isPlaying = isPlaying,
+                    accentColor = palette.accentColor,
+                    onAccentContent = palette.onAccentContent,
+                    secondaryFg = palette.secondaryFg,
+                    onSeekTo = onSeekTo,
+                    onTogglePlayPause = onTogglePlayPause
+                )
+            }
         }
     }
 }
@@ -592,7 +743,7 @@ fun LyricsContentPanel(
                 res.onSuccess { list ->
                     onlineResults = list
                     if (list.isEmpty()) {
-                        onlineSearchError = "No se encontraron coincidencias en NetEase, QQ Music ni LRCLIB. Prueba editar el texto o buscar en Lyricsify."
+                        onlineSearchError = "No se encontraron coincidencias en NetEase ni LRCLIB. Prueba editar el texto o buscar en Lyricsify."
                     }
                 }.onFailure {
                     onlineResults = emptyList()
@@ -680,7 +831,7 @@ fun LyricsContentPanel(
             val resumeTick = resumeScrollNonce.intValue
             val hasItems = listState.layoutInfo.totalItemsCount > 0
             if (!paused && hasItems && (idx >= 0 || resumeTick > 0)) {
-                (idx - 1).coerceAtLeast(0) to resumeTick
+                idx.coerceAtLeast(0) to resumeTick
             } else {
                 null
             }
@@ -691,7 +842,16 @@ fun LyricsContentPanel(
                     isProgrammaticScrolling = true
                     try {
                         runCatching {
-                            listState.animateScrollToItem(target.first)
+                            val viewportH = listState.layoutInfo.viewportSize.height
+                            val scrollOffset = if (viewportH > 0 && target.first > 0) {
+                                -(viewportH * 0.28f).toInt()
+                            } else {
+                                0
+                            }
+                            listState.animateScrollToItem(
+                                index = target.first,
+                                scrollOffset = scrollOffset
+                            )
                         }
                     } finally {
                         if (!listState.isScrollInProgress) {
@@ -1177,10 +1337,10 @@ fun LyricsContentPanel(
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis
                                                 )
-                                                val syncLabel = when {
-                                                    candidate.isWordSynced -> "${candidate.sourceProvider} · Karaoke palabra por palabra (ELRC)"
-                                                    candidate.isSynced -> "${candidate.sourceProvider} · Sincronizada (.lrc)"
-                                                    else -> "${candidate.sourceProvider} · Solo texto"
+                                                val syncLabel = if (candidate.isSynced) {
+                                                    "${candidate.sourceProvider} · Sincronizada (.lrc)"
+                                                } else {
+                                                    "${candidate.sourceProvider} · Solo texto"
                                                 }
                                                 Text(
                                                     text = syncLabel,
@@ -1263,7 +1423,7 @@ fun LyricsContentPanel(
                                 )
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Text(
-                                    text = "Davoo Player busca letras Karaoke palabra por palabra (ELRC) en NetEase y QQ Music, con respaldo en LRCLIB, Lyricsify o archivo .lrc local.",
+                                    text = "Davoo Player busca letras en NetEase y LRCLIB, con respaldo en Lyricsify o archivo .lrc local.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = secondaryFg,
                                     textAlign = TextAlign.Center
@@ -1279,9 +1439,6 @@ fun LyricsContentPanel(
                             translatedLines = translatedLines,
                             displayMode = displayMode,
                             activeLineIndexState = activeLineIndexState,
-                            positionMs = positionMs,
-                            livePositionFlow = livePositionFlow,
-                            isPlaying = isPlaying,
                             primaryFg = primaryFg,
                             brightAccentText = brightAccentText,
                             onSeekLine = { lineTs ->
@@ -2006,7 +2163,7 @@ private fun parseRawTextForSyncEditor(rawText: String): Pair<List<String>, List<
             val firstLine = parsed?.lines?.firstOrNull()
             val cleanBody = firstLine?.text?.trim()?.ifEmpty { trimmed.replace(Regex("\\[\\d{1,3}:\\d{2}(?:[.:]\\d{1,3})?\\]"), "").trim() }
                 ?: trimmed.replace(Regex("\\[\\d{1,3}:\\d{2}(?:[.:]\\d{1,3})?\\]"), "").trim()
-            if (cleanBody.isNotEmpty() && firstLine?.isInstrumental != true) {
+            if (cleanBody.isNotEmpty() && !AudioTagParsers.isInstrumentalMarkerText(cleanBody)) {
                 lines += EditableSyncLine(
                     id = nextId++,
                     text = cleanBody,
@@ -2039,185 +2196,6 @@ private fun serializeSyncEditorToRaw(
         }
     }
     return sb.toString().trimEnd()
-}
-
-@Composable
-private fun KaraokeLyricLineText(
-    words: List<LyricWordToken>,
-    fallbackText: String,
-    nextLineTimestampMs: Long?,
-    offsetMs: Long,
-    staticPositionMs: Long,
-    livePositionFlow: StateFlow<PlaybackPositionState>?,
-    isPlaying: Boolean,
-    primaryFg: Color,
-    brightAccentText: Color,
-    modifier: Modifier = Modifier
-) {
-    val lifecycleOwner = LocalLifecycleOwner.current
-    val lifecycleState by lifecycleOwner.lifecycle.currentStateFlow.collectAsStateWithLifecycle()
-    val isStarted = lifecycleState.isAtLeast(Lifecycle.State.STARTED)
-
-    val livePosState = livePositionFlow?.collectAsStateWithLifecycle()?.value
-    val rawPosMs = livePosState?.positionMs ?: staticPositionMs
-
-    val maxLineEndMs = remember(words, nextLineTimestampMs, offsetMs) {
-        val lastEnd = words.lastOrNull()?.endMs
-            ?: nextLineTimestampMs
-            ?: ((words.lastOrNull()?.startMs ?: 0L) + 1_200L)
-        (lastEnd - offsetMs).coerceAtLeast(0L)
-    }
-
-    val animatedRawPos = remember(words) { Animatable(rawPosMs.toFloat()) }
-    LaunchedEffect(rawPosMs, isPlaying, isStarted, livePositionFlow, maxLineEndMs) {
-        if (!isPlaying || !isStarted || livePositionFlow == null) {
-            animatedRawPos.snapTo(rawPosMs.toFloat())
-        } else {
-            if (abs(animatedRawPos.value - rawPosMs.toFloat()) > 700f) {
-                animatedRawPos.snapTo(rawPosMs.toFloat())
-            }
-            val targetMs = (rawPosMs + 350L)
-                .coerceAtMost(maxOf(rawPosMs, maxLineEndMs))
-                .toFloat()
-            if (targetMs > animatedRawPos.value) {
-                animatedRawPos.animateTo(
-                    targetValue = targetMs,
-                    animationSpec = tween(durationMillis = 350, easing = LinearEasing)
-                )
-            } else {
-                animatedRawPos.snapTo(rawPosMs.toFloat())
-            }
-        }
-    }
-
-    var textLayoutResult by remember(words, fallbackText) { mutableStateOf<TextLayoutResult?>(null) }
-
-    val wordCharRanges = remember(words) {
-        val ranges = ArrayList<IntRange>(words.size)
-        var cursor = 0
-        for (token in words) {
-            val start = cursor
-            val end = start + token.text.length
-            ranges.add(start until end)
-            cursor = end
-        }
-        ranges
-    }
-
-    val futureWordColor = remember(primaryFg) { primaryFg.copy(alpha = 0.45f) }
-    val sweepLeadColor = remember(primaryFg, brightAccentText) {
-        lerp(primaryFg, brightAccentText, 0.25f)
-    }
-
-    val annotated by remember(
-        words,
-        fallbackText,
-        nextLineTimestampMs,
-        offsetMs,
-        primaryFg,
-        futureWordColor,
-        sweepLeadColor
-    ) {
-        derivedStateOf {
-            if (words.isEmpty()) {
-                buildAnnotatedString { append(fallbackText) }
-            } else {
-                val effectiveMs = (animatedRawPos.value.toLong() + offsetMs).coerceAtLeast(0L)
-                val layout = textLayoutResult
-                val layoutTextLen = layout?.layoutInput?.text?.length ?: 0
-
-                buildAnnotatedString {
-                    words.forEachIndexed { idx, token ->
-                        val nextWordStart = words.getOrNull(idx + 1)?.startMs
-                        val fallbackLastEnd = token.startMs + maxOf(450L, token.text.trim().length * 90L)
-                        val cappedNextLine = nextLineTimestampMs?.takeIf { it > token.startMs }
-                        val wordEnd = (token.endMs
-                            ?: nextWordStart
-                            ?: minOf(cappedNextLine ?: Long.MAX_VALUE, fallbackLastEnd))
-                            .coerceAtLeast(token.startMs + 1L)
-
-                        val spanStyle = when {
-                            effectiveMs >= wordEnd -> SpanStyle(
-                                color = primaryFg,
-                                fontWeight = FontWeight.Bold
-                            )
-                            effectiveMs >= token.startMs -> {
-                                val wordSpanMs = (wordEnd - token.startMs).coerceAtLeast(1L)
-                                val progress = ((effectiveMs - token.startMs).toFloat() / wordSpanMs.toFloat())
-                                    .coerceIn(0f, 1f)
-                                val charRange = wordCharRanges.getOrNull(idx)
-                                val trimmedLen = token.text.trimEnd().length
-                                val sweepEndChar = if (charRange != null && trimmedLen > 0) {
-                                    charRange.first + trimmedLen
-                                } else {
-                                    charRange?.last?.plus(1) ?: 0
-                                }
-
-                                val gradientBrush = if (layout != null &&
-                                    charRange != null &&
-                                    charRange.first < sweepEndChar &&
-                                    sweepEndChar <= layoutTextLen
-                                ) {
-                                    val startLine = layout.getLineForOffset(charRange.first)
-                                    val endLine = layout.getLineForOffset((sweepEndChar - 1).coerceAtLeast(charRange.first))
-                                    if (startLine == endLine) {
-                                        val leftX = layout.getHorizontalPosition(charRange.first, usePrimaryDirection = true)
-                                        val rightX = layout.getHorizontalPosition(sweepEndChar, usePrimaryDirection = false)
-                                        val minX = minOf(leftX, rightX)
-                                        val maxX = maxOf(leftX, rightX)
-                                        if (minX.isFinite() && maxX.isFinite() && (maxX - minX) >= 4f) {
-                                            val feather = 0.14f
-                                            val solidStop = (progress - feather).coerceIn(0f, 1f)
-                                            val leadStop = progress.coerceIn(solidStop, 1f)
-                                            val fadeStop = (progress + feather).coerceIn(leadStop, 1f)
-                                            Brush.horizontalGradient(
-                                                colorStops = arrayOf(
-                                                    0f to primaryFg,
-                                                    solidStop to primaryFg,
-                                                    leadStop to sweepLeadColor,
-                                                    fadeStop to futureWordColor,
-                                                    1f to futureWordColor
-                                                ),
-                                                startX = minX,
-                                                endX = maxX
-                                            )
-                                        } else null
-                                    } else null
-                                } else null
-
-                                if (gradientBrush != null) {
-                                    SpanStyle(
-                                        brush = gradientBrush,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                } else {
-                                    SpanStyle(
-                                        color = lerp(futureWordColor, primaryFg, progress),
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            }
-                            else -> SpanStyle(
-                                color = futureWordColor,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                        withStyle(spanStyle) {
-                            append(token.text)
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    Text(
-        text = annotated,
-        style = MaterialTheme.typography.titleLarge,
-        fontWeight = FontWeight.Bold,
-        onTextLayout = { textLayoutResult = it },
-        modifier = modifier
-    )
 }
 
 @Composable
@@ -3439,26 +3417,10 @@ private fun SyncedLyricsList(
     translatedLines: List<LyricLine>?,
     displayMode: LyricsDisplayMode,
     activeLineIndexState: State<Int>,
-    positionMs: Long,
-    livePositionFlow: StateFlow<PlaybackPositionState>?,
-    isPlaying: Boolean,
     primaryFg: Color,
     brightAccentText: Color,
     onSeekLine: (Long) -> Unit
 ) {
-    val nextTimestampByIndex = remember(lyrics) {
-        val lines = lyrics.lines
-        LongArray(lines.size) { -1L }.also { result ->
-            var nextTs = -1L
-            for (i in lines.lastIndex downTo 0) {
-                result[i] = nextTs
-                val ts = lines[i].timestampMs
-                if (ts != null) {
-                    nextTs = ts
-                }
-            }
-        }
-    }
     val lineClipShape = remember { RoundedCornerShape(10.dp) }
     val inactivePrimaryColor = remember(primaryFg, lyrics.isSynced) {
         primaryFg.copy(alpha = if (lyrics.isSynced) 0.44f else 0.86f)
@@ -3478,43 +3440,40 @@ private fun SyncedLyricsList(
         MaterialTheme.typography.bodyMedium
     }
 
-    LazyColumn(
-        state = listState,
-        modifier = Modifier
-            .fillMaxSize()
-            .testTag("spotify_lyrics_list"),
-        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 22.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        itemsIndexed(
-            items = lyrics.lines,
-            key = { index, line -> (index.toLong() shl 32) xor ((line.timestampMs ?: -1L) and 0xFFFFFFFFL) },
-            contentType = { _, line -> if (line.isInstrumental) "instrumental_note" else "lyric_line" }
-        ) { index, line ->
-            val isActive by remember(index, activeLineIndexState) {
-                derivedStateOf { activeLineIndexState.value == index }
-            }
-            val lineTs = line.timestampMs
-            val clickableMod = if (lineTs != null) {
-                Modifier
-                    .clip(lineClipShape)
-                    .clickable { onSeekLine(lineTs) }
-            } else Modifier
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val bottomReadingPad = if (lyrics.isSynced) {
+            (maxHeight * 0.48f).coerceAtLeast(180.dp)
+        } else {
+            32.dp
+        }
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("spotify_lyrics_list"),
+            contentPadding = PaddingValues(
+                start = 4.dp,
+                end = 4.dp,
+                top = 24.dp,
+                bottom = bottomReadingPad
+            ),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            itemsIndexed(
+                items = lyrics.lines,
+                key = { index, line -> (index.toLong() shl 32) xor ((line.timestampMs ?: -1L) and 0xFFFFFFFFL) },
+                contentType = { _, _ -> "lyric_line" }
+            ) { index, line ->
+                val isActive by remember(index, activeLineIndexState) {
+                    derivedStateOf { activeLineIndexState.value == index }
+                }
+                val lineTs = line.timestampMs
+                val clickableMod = if (lineTs != null) {
+                    Modifier
+                        .clip(lineClipShape)
+                        .clickable { onSeekLine(lineTs) }
+                } else Modifier
 
-            if (line.isInstrumental) {
-                InstrumentalLyricNoteRow(
-                    index = index,
-                    isActive = isActive,
-                    isPlaying = isPlaying,
-                    isSynced = lyrics.isSynced,
-                    accentTint = brightAccentText,
-                    activeTint = primaryFg,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .then(clickableMod)
-                        .padding(horizontal = 6.dp, vertical = 6.dp)
-                )
-            } else {
                 val resolvedTranslatedText = translatedLines?.getOrNull(index)?.text
                     ?: line.secondaryText
                 val cleanOriginalLine = line.text.trim()
@@ -3531,35 +3490,15 @@ private fun SyncedLyricsList(
                             cleanTranslatedLine
                         else -> line.text
                     }
-                    // Word-by-word karaoke ONLY when explicit Enhanced LRC <mm:ss.xx> tags exist
-                    val useEnhancedKaraoke = isActive &&
-                        displayMode != LyricsDisplayMode.TRANSLATED &&
-                        line.words.isNotEmpty()
-                    if (useEnhancedKaraoke) {
-                        val nextLineTs = nextTimestampByIndex.getOrNull(index)?.takeIf { it >= 0L }
-                        KaraokeLyricLineText(
-                            words = line.words,
-                            fallbackText = primaryText,
-                            nextLineTimestampMs = nextLineTs,
-                            offsetMs = lyrics.offsetMs,
-                            staticPositionMs = positionMs,
-                            livePositionFlow = livePositionFlow,
-                            isPlaying = isPlaying,
-                            primaryFg = primaryFg,
-                            brightAccentText = brightAccentText,
-                            modifier = Modifier.testTag("karaoke_active_line_$index")
-                        )
-                    } else {
-                        StandardLyricLineText(
-                            text = primaryText,
-                            isActive = isActive,
-                            isSynced = lyrics.isSynced,
-                            style = lineTextStyle,
-                            fontWeight = lineFontWeight,
-                            activeColor = primaryFg,
-                            inactiveColor = inactivePrimaryColor
-                        )
-                    }
+                    StandardLyricLineText(
+                        text = primaryText,
+                        isActive = isActive,
+                        isSynced = lyrics.isSynced,
+                        style = lineTextStyle,
+                        fontWeight = lineFontWeight,
+                        activeColor = primaryFg,
+                        inactiveColor = inactivePrimaryColor
+                    )
                     if (!cleanTranslatedLine.isNullOrBlank() &&
                         displayMode == LyricsDisplayMode.BILINGUAL &&
                         !cleanTranslatedLine.equals(cleanOriginalLine, ignoreCase = true)
@@ -3628,75 +3567,6 @@ private fun computeActiveLyricLineIndex(
         if (ts != null && ts <= target) return i
     }
     return -1
-}
-
-@Composable
-private fun InstrumentalLyricNoteRow(
-    index: Int,
-    isActive: Boolean,
-    isPlaying: Boolean,
-    isSynced: Boolean,
-    accentTint: Color,
-    activeTint: Color,
-    modifier: Modifier = Modifier
-) {
-    val lifecycleOwner = LocalLifecycleOwner.current
-    val lifecycleState by lifecycleOwner.lifecycle.currentStateFlow.collectAsStateWithLifecycle()
-    val isStarted = lifecycleState.isAtLeast(Lifecycle.State.STARTED)
-
-    val pulseScale: Float
-    val pulseAlpha: Float
-    if (isActive && isPlaying && isStarted) {
-        val transition = rememberInfiniteTransition(label = "instrumental_pulse")
-        val s by transition.animateFloat(
-            initialValue = 1.0f,
-            targetValue = 1.18f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 760, easing = LinearEasing),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "note_scale"
-        )
-        val a by transition.animateFloat(
-            initialValue = 0.78f,
-            targetValue = 1.0f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 760, easing = LinearEasing),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "note_alpha"
-        )
-        pulseScale = s
-        pulseAlpha = a
-    } else {
-        pulseScale = if (isActive) 1.08f else 1.0f
-        pulseAlpha = 1f
-    }
-
-    val tint = if (isActive) {
-        activeTint
-    } else {
-        accentTint.copy(alpha = if (isSynced) 0.42f else 0.75f)
-    }
-
-    Row(
-        modifier = modifier.testTag("lyrics_instrumental_note_$index"),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        Icon(
-            imageVector = Icons.Rounded.MusicNote,
-            contentDescription = "Interludio instrumental",
-            tint = tint,
-            modifier = Modifier
-                .size(28.dp)
-                .graphicsLayer {
-                    scaleX = pulseScale
-                    scaleY = pulseScale
-                    alpha = pulseAlpha
-                }
-        )
-    }
 }
 
 @Composable

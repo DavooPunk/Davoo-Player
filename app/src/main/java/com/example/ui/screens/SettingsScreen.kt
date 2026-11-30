@@ -93,7 +93,13 @@ import com.example.ai.TranslationEngine
 import com.example.model.AppThemeMode
 import com.example.model.AppearancePreferences
 import com.example.model.AudioSettings
+import com.example.model.CollectionLayoutPreferences
+import com.example.model.CollectionViewStyle
 import com.example.model.ThemePreset
+import com.example.model.VisualizerColorMode
+import com.example.model.VisualizerDensity
+import com.example.model.VisualizerPreferences
+import com.example.model.VisualizerStyle
 
 @Composable
 fun SettingsScreen(
@@ -145,7 +151,13 @@ fun SettingsScreen(
     onSaveDeepSeekApiKey: (String) -> Unit = {},
     onTestDeepSeekConnection: (String) -> Unit = {},
     focusTranslatorSection: Boolean = false,
-    onConsumedTranslatorFocus: () -> Unit = {}
+    onConsumedTranslatorFocus: () -> Unit = {},
+    visualizerPreferences: VisualizerPreferences = VisualizerPreferences(),
+    onUpdateVisualizerPreferences: (VisualizerPreferences) -> Unit = {},
+    landscapeLyricsEnabled: Boolean = true,
+    onToggleLandscapeLyrics: (Boolean) -> Unit = {},
+    collectionLayoutPreferences: CollectionLayoutPreferences = CollectionLayoutPreferences(),
+    onUpdateCollectionLayoutPreferences: (CollectionLayoutPreferences) -> Unit = {}
 ) {
     val primaryColor = MaterialTheme.colorScheme.primary
     val secondaryColor = MaterialTheme.colorScheme.secondary
@@ -153,7 +165,7 @@ fun SettingsScreen(
 
     LaunchedEffect(focusTranslatorSection) {
         if (focusTranslatorSection) {
-            runCatching { listState.animateScrollToItem(5) }
+            runCatching { listState.animateScrollToItem(7) }
             onConsumedTranslatorFocus()
         }
     }
@@ -624,6 +636,235 @@ fun SettingsScreen(
                         onCheckedChange = onToggleDynamicArtworkColors,
                         testTag = "settings_dynamic_colors_switch"
                     )
+                }
+            }
+
+            // 3b. Visualizador y Letras
+            item(key = "section_visualizer_lyrics") {
+                SettingsSectionCard(title = "Visualizador y letras") {
+                    SettingsToggleRow(
+                        icon = Icons.Rounded.GraphicEq,
+                        iconTint = if (visualizerPreferences.enabled) primaryColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                        title = "Visualizador de audio en reproductor",
+                        subtitle = "Espectro animado ligero sincronizado con la reproducción",
+                        checked = visualizerPreferences.enabled,
+                        onCheckedChange = { enabled ->
+                            onUpdateVisualizerPreferences(visualizerPreferences.copy(enabled = enabled))
+                        },
+                        testTag = "settings_visualizer_switch"
+                    )
+
+                    if (visualizerPreferences.enabled) {
+                        SettingsDivider()
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text(
+                                text = "Estilo del visualizador",
+                                style = MaterialTheme.typography.titleSmall
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                VisualizerStyle.entries.forEach { style ->
+                                    val selected = visualizerPreferences.style == style
+                                    FilterChip(
+                                        selected = selected,
+                                        onClick = {
+                                            onUpdateVisualizerPreferences(visualizerPreferences.copy(style = style))
+                                        },
+                                        label = {
+                                            Text(
+                                                text = style.label,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                                            )
+                                        },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                        ),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("settings_visualizer_style_${style.name.lowercase()}")
+                                    )
+                                }
+                            }
+
+                            Text(
+                                text = "Densidad y tamaño",
+                                style = MaterialTheme.typography.titleSmall
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                VisualizerDensity.entries.forEach { density ->
+                                    val selected = visualizerPreferences.density == density
+                                    FilterChip(
+                                        selected = selected,
+                                        onClick = {
+                                            onUpdateVisualizerPreferences(visualizerPreferences.copy(density = density))
+                                        },
+                                        label = {
+                                            Text(
+                                                text = density.label,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                                            )
+                                        },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                            selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer
+                                        ),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("settings_visualizer_density_${density.name.lowercase()}")
+                                    )
+                                }
+                            }
+
+                            Text(
+                                text = "Color del visualizador",
+                                style = MaterialTheme.typography.titleSmall
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                VisualizerColorMode.entries.forEach { colorMode ->
+                                    val selected = visualizerPreferences.colorMode == colorMode
+                                    val label = when (colorMode) {
+                                        VisualizerColorMode.DYNAMIC_ARTWORK -> "Carátula"
+                                        VisualizerColorMode.THEME_ACCENT -> "Tema"
+                                    }
+                                    FilterChip(
+                                        selected = selected,
+                                        onClick = {
+                                            onUpdateVisualizerPreferences(visualizerPreferences.copy(colorMode = colorMode))
+                                        },
+                                        label = {
+                                            Text(
+                                                text = label,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                                            )
+                                        },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                        ),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("settings_visualizer_color_${colorMode.name.lowercase()}")
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    SettingsDivider()
+                    SettingsToggleRow(
+                        icon = Icons.Rounded.Lyrics,
+                        iconTint = if (landscapeLyricsEnabled) secondaryColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                        title = "Modo letras en horizontal (Split)",
+                        subtitle = "En orientación horizontal divide portada y controles a la izquierda y letras a la derecha",
+                        checked = landscapeLyricsEnabled,
+                        onCheckedChange = onToggleLandscapeLyrics,
+                        testTag = "settings_landscape_lyrics_switch"
+                    )
+                }
+            }
+
+            // 3c. Colección (Álbumes y Artistas)
+            item(key = "section_collection_layout") {
+                SettingsSectionCard(title = "Colección (Álbumes y Artistas)") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = "Estilo de visualización",
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            CollectionViewStyle.entries.forEach { viewStyle ->
+                                val selected = collectionLayoutPreferences.viewStyle == viewStyle
+                                FilterChip(
+                                    selected = selected,
+                                    onClick = {
+                                        onUpdateCollectionLayoutPreferences(
+                                            collectionLayoutPreferences.copy(viewStyle = viewStyle)
+                                        )
+                                    },
+                                    label = {
+                                        Text(
+                                            text = viewStyle.label,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                                        )
+                                    },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("settings_collection_style_${viewStyle.name.lowercase()}")
+                                )
+                            }
+                        }
+
+                        if (collectionLayoutPreferences.viewStyle != CollectionViewStyle.LIST) {
+                            Text(
+                                text = "Columnas por fila",
+                                style = MaterialTheme.typography.titleSmall
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                listOf(2, 3, 4).forEach { cols ->
+                                    val selected = collectionLayoutPreferences.safeColumns == cols
+                                    FilterChip(
+                                        selected = selected,
+                                        onClick = {
+                                            onUpdateCollectionLayoutPreferences(
+                                                collectionLayoutPreferences.copy(columnsPerRow = cols)
+                                            )
+                                        },
+                                        label = {
+                                            Text(
+                                                text = "$cols col.",
+                                                maxLines = 1,
+                                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                                            )
+                                        },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                            selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer
+                                        ),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("settings_collection_cols_$cols")
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
 

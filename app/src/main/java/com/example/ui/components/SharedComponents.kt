@@ -224,20 +224,39 @@ fun PlaylistMosaicCover(
 @Composable
 fun FormatBadge(
     format: AudioFormat,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    accentColor: Color? = null
 ) {
     val isLossless = format == AudioFormat.FLAC || format == AudioFormat.WAV
-    val bgColor = if (isLossless) {
+    val bgColor = if (accentColor != null) {
+        androidx.compose.ui.graphics.lerp(
+            MaterialTheme.colorScheme.surfaceContainerHigh,
+            accentColor,
+            0.22f
+        )
+    } else if (isLossless) {
         MaterialTheme.colorScheme.secondaryContainer
     } else {
         MaterialTheme.colorScheme.primaryContainer
     }
-    val textColor = if (isLossless) {
+    val textColor = if (accentColor != null) {
+        com.example.ui.theme.ThemePalette.ensureMinimumContrast(
+            desiredFg = androidx.compose.ui.graphics.lerp(
+                accentColor,
+                MaterialTheme.colorScheme.onSurface,
+                0.45f
+            ),
+            background = bgColor,
+            minRatio = 4.5f
+        )
+    } else if (isLossless) {
         MaterialTheme.colorScheme.onSecondaryContainer
     } else {
         MaterialTheme.colorScheme.onPrimaryContainer
     }
-    val borderColor = if (isLossless) {
+    val borderColor = if (accentColor != null) {
+        accentColor.copy(alpha = 0.45f)
+    } else if (isLossless) {
         MaterialTheme.colorScheme.secondary.copy(alpha = 0.4f)
     } else {
         MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)

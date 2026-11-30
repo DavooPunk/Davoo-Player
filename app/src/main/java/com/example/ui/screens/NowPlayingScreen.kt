@@ -12,6 +12,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
@@ -88,9 +89,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
@@ -108,6 +116,9 @@ import com.example.model.AudioFormat
 import com.example.model.AudioSettings
 import com.example.model.AudioTrack
 import com.example.model.LyricsData
+import com.example.model.VisualizerColorMode
+import com.example.model.VisualizerPreferences
+import com.example.model.VisualizerStyle
 import com.example.playback.PlaybackPositionState
 import com.example.playback.PlaybackUiState
 import com.example.playback.rememberAudioOutputDeviceInfo
@@ -119,6 +130,10 @@ import com.example.ui.theme.ArtworkColorExtractor
 import com.example.ui.theme.ArtworkDynamicColors
 import com.example.ui.theme.ThemePalette
 import kotlinx.coroutines.flow.StateFlow
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
 
 @Composable
 fun NowPlayingScreen(
@@ -154,13 +169,15 @@ fun NowPlayingScreen(
     onQuickTranslateLyrics: (AudioTrack) -> Unit = { onShowLyrics(it) },
     onShareLyricsSnippet: ((AudioTrack) -> Unit)? = null,
     onOpenYtMusicTab: ((NowPlayingTab) -> Unit)? = null,
-    isCoveredByOverlay: Boolean = false
+    isCoveredByOverlay: Boolean = false,
+    visualizerPreferences: VisualizerPreferences = VisualizerPreferences()
 ) {
     val context = LocalContext.current
     val outputDevice = rememberAudioOutputDeviceInfo()
     val track = playbackState.currentTrack
     val isLossless = track?.format == AudioFormat.FLAC || track?.format == AudioFormat.WAV
-    val baseAccent = if (isLossless) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary
+    val themeAccentColor = MaterialTheme.colorScheme.primary
+    val baseAccent = if (isLossless) MaterialTheme.colorScheme.secondary else themeAccentColor
 
     var dynamicColors by remember(track?.id) { mutableStateOf<ArtworkDynamicColors?>(null) }
     LaunchedEffect(track?.id, track?.albumArtUri, audioSettings.dynamicArtworkColors, baseAccent) {
@@ -248,10 +265,11 @@ fun NowPlayingScreen(
             val displayAlbumMeta = playbackState.metadata?.album?.takeIf { it.isNotBlank() } ?: track.album
             val albumLineReserve = if (displayAlbumMeta.isNotBlank()) 28.dp else 0.dp
             val scrobbleReserve = if (!scrobbleStatusNotice.isNullOrBlank()) 24.dp else 0.dp
+            val visualizerReserve = if (visualizerPreferences.enabled && !isTinyHeight) 34.dp else 0.dp
             val fixedChromeReserve = when {
-                isTinyHeight -> 372.dp + scrobbleReserve + albumLineReserve
-                isUltraCompact -> 378.dp + scrobbleReserve + albumLineReserve
-                else -> 386.dp + scrobbleReserve + albumLineReserve
+                isTinyHeight -> 372.dp + scrobbleReserve + albumLineReserve + visualizerReserve
+                isUltraCompact -> 378.dp + scrobbleReserve + albumLineReserve + visualizerReserve
+                else -> 386.dp + scrobbleReserve + albumLineReserve + visualizerReserve
             }
             val minArtwork = when {
                 isTinyHeight -> 56.dp
@@ -463,7 +481,39 @@ fun NowPlayingScreen(
                         )
                     }
 
-                    // Compact Audiophile Badges + Active Output Device
+                    if (visualizerPreferences.enabled) {
+                        val visualizerHeight = when {
+                            isTinyHeight -> 18.dp
+                            isUltraCompact -> (visualizerPreferences.density.heightDp * 0.56f).dp
+                            else -> (visualizerPreferences.density.heightDp * 0.72f).dp
+                        }
+                        val visualizerColor = when (visualizerPreferences.colorMode) {
+                            VisualizerColorMode.DYNAMIC_ARTWORK -> accentColor
+                            VisualizerColorMode.THEME_ACCENT -> themeAccentColor
+                        }
+                        NowPlayingAudioVisualizer(
+                            preferences = visualizerPreferences,
+                            isPlaying = playbackState.isPlaying && !isCoveredByOverlay,
+                            color = visualizerColor,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .widthIn(max = 320.dp)
+                                .height(visualizerHeight)
+                                .testTag("now_playing_audio_visualizer")
+                        )
+                    }
+
+                    // Compact Audiophile Badges + Active Output Device (adaptable to accentColor)
+                    val badgeContainerColor = lerp(
+                        MaterialTheme.colorScheme.surfaceContainerHigh,
+                        accentColor,
+                        if (isDarkThemeBg) 0.24f else 0.16f
+                    )
+                    val badgeTextColor = ThemePalette.ensureMinimumContrast(
+                        desiredFg = if (isDarkThemeBg) lerp(accentColor, Color.White, 0.45f) else lerp(accentColor, Color.Black, 0.35f),
+                        background = badgeContainerColor,
+                        minRatio = 4.5f
+                    )
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -471,32 +521,20 @@ fun NowPlayingScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
                     ) {
-                        LiveSpectrumVisualizer(
-                            isPlaying = playbackState.isPlaying && !isCoveredByOverlay,
-                            accentColor = accentColor
-                        )
                         val techLabel = playbackState.techSpecs?.formatBadge(track.format) ?: track.format.label
                         val sizeText = formatFileSize(track.sizeBytes)
                         val fullBadge = if (sizeText.isNotEmpty()) "$techLabel · $sizeText" else techLabel
                         Surface(
                             shape = RoundedCornerShape(100.dp),
-                            color = if (isLossless) {
-                                MaterialTheme.colorScheme.secondaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.primaryContainer
-                            },
-                            border = BorderStroke(1.dp, accentColor.copy(alpha = 0.45f)),
+                            color = badgeContainerColor,
+                            border = BorderStroke(1.dp, accentColor.copy(alpha = 0.52f)),
                             modifier = Modifier.testTag("now_playing_tech_badge")
                         ) {
                             Text(
                                 text = fullBadge,
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (isLossless) {
-                                    MaterialTheme.colorScheme.onSecondaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.onPrimaryContainer
-                                },
+                                color = badgeTextColor,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
@@ -509,16 +547,18 @@ fun NowPlayingScreen(
                             outputDevice.isWired -> Icons.Rounded.Headphones
                             else -> Icons.Rounded.Speaker
                         }
+                        val isExternalOutput = outputDevice.isUsbDac || outputDevice.isExternal
+                        val outputBgColor = lerp(
+                            MaterialTheme.colorScheme.surfaceContainerHigh,
+                            accentColor,
+                            if (isExternalOutput) 0.18f else 0.08f
+                        )
                         Surface(
                             shape = RoundedCornerShape(100.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f),
+                            color = outputBgColor,
                             border = BorderStroke(
                                 0.75.dp,
-                                if (outputDevice.isUsbDac) {
-                                    MaterialTheme.colorScheme.secondary.copy(alpha = 0.5f)
-                                } else {
-                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
-                                }
+                                accentColor.copy(alpha = if (isExternalOutput) 0.48f else 0.28f)
                             ),
                             modifier = Modifier.testTag("now_playing_output_badge")
                         ) {
@@ -530,17 +570,13 @@ fun NowPlayingScreen(
                                 Icon(
                                     imageVector = outputIcon,
                                     contentDescription = "Salida de audio activa",
-                                    tint = if (outputDevice.isUsbDac || outputDevice.isExternal) {
-                                        accentColor
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
+                                    tint = if (isExternalOutput) accentColor else badgeTextColor.copy(alpha = 0.85f),
                                     modifier = Modifier.size(12.dp)
                                 )
                                 Text(
                                     text = outputDevice.shortBadgeLabel,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = if (isExternalOutput) badgeTextColor else MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -555,14 +591,14 @@ fun NowPlayingScreen(
                     ) {
                         Surface(
                             shape = RoundedCornerShape(100.dp),
-                            color = MaterialTheme.colorScheme.secondaryContainer,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary.copy(alpha = 0.5f)),
+                            color = badgeContainerColor,
+                            border = BorderStroke(1.dp, accentColor.copy(alpha = 0.5f)),
                             modifier = Modifier.testTag("now_playing_scrobble_badge")
                         ) {
                             Text(
                                 text = scrobbleStatusNotice.orEmpty(),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                color = badgeTextColor,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
                             )
                         }
@@ -991,60 +1027,142 @@ private fun NowPlayingScrubberSection(
 }
 
 @Composable
-private fun LiveSpectrumVisualizer(
+private fun NowPlayingAudioVisualizer(
+    preferences: VisualizerPreferences,
     isPlaying: Boolean,
-    accentColor: Color
+    color: Color,
+    modifier: Modifier = Modifier
 ) {
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsStateWithLifecycle()
     val shouldAnimate = isPlaying && lifecycleState.isAtLeast(Lifecycle.State.STARTED)
-    val levels = if (shouldAnimate) {
-        val transition = rememberInfiniteTransition(label = "spectrum")
-        val b1 by transition.animateFloat(
-            initialValue = 0.25f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(tween(340, easing = LinearEasing), RepeatMode.Reverse),
-            label = "s1"
+
+    val phaseState = if (shouldAnimate) {
+        val transition = rememberInfiniteTransition(label = "now_playing_visualizer")
+        transition.animateFloat(
+            initialValue = 0f,
+            targetValue = (2.0 * PI).toFloat(),
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 2400, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "visualizer_phase"
         )
-        val b2 by transition.animateFloat(
-            initialValue = 0.9f,
-            targetValue = 0.2f,
-            animationSpec = infiniteRepeatable(tween(480, easing = LinearEasing), RepeatMode.Reverse),
-            label = "s2"
-        )
-        val b3 by transition.animateFloat(
-            initialValue = 0.35f,
-            targetValue = 0.95f,
-            animationSpec = infiniteRepeatable(tween(290, easing = LinearEasing), RepeatMode.Reverse),
-            label = "s3"
-        )
-        val b4 by transition.animateFloat(
-            initialValue = 0.8f,
-            targetValue = 0.3f,
-            animationSpec = infiniteRepeatable(tween(410, easing = LinearEasing), RepeatMode.Reverse),
-            label = "s4"
-        )
-        listOf(b1, b2, b3, b4)
     } else {
-        listOf(0.25f, 0.45f, 0.3f, 0.2f)
+        remember { mutableFloatStateOf(0.85f) }
     }
 
-    Row(
-        modifier = Modifier.height(14.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.5.dp),
-        verticalAlignment = Alignment.Bottom
-    ) {
-        levels.forEach { level ->
-            Box(
-                modifier = Modifier
-                    .width(3.dp)
-                    .height(14.dp)
-                    .graphicsLayer {
-                        scaleY = level.coerceIn(0.15f, 1f)
-                        transformOrigin = TransformOrigin(0.5f, 1f)
+    val wavePath = remember { Path() }
+    val waveSubPath = remember { Path() }
+    val barCount = preferences.density.barCount
+    val activeAmp = if (shouldAnimate) 1f else 0.22f
+    val secondaryColor = remember(color) { color.copy(alpha = 0.42f) }
+
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        if (w <= 0f || h <= 0f) return@Canvas
+        val phase = phaseState.value.toDouble()
+        val centerIdx = (barCount - 1) / 2.0
+
+        when (preferences.style) {
+            VisualizerStyle.BARS -> {
+                val gap = (w / (barCount * 2.2f)).coerceIn(2f, 8f)
+                val barW = ((w - gap * (barCount - 1)) / barCount).coerceAtLeast(2f)
+                val totalW = barCount * barW + (barCount - 1) * gap
+                val startX = (w - totalW) / 2f
+                val corner = CornerRadius(barW / 2f, barW / 2f)
+
+                for (i in 0 until barCount) {
+                    val distRatio = (abs(i - centerIdx) / centerIdx.coerceAtLeast(1.0)).toFloat()
+                    val envelope = (1f - distRatio * 0.48f).coerceIn(0.32f, 1f)
+                    val harmonic = if (shouldAnimate) {
+                        0.50 + 0.30 * sin(phase * 2.0 + i * 0.55) + 0.20 * cos(phase * 3.0 - i * 0.85)
+                    } else {
+                        0.28 + 0.16 * sin(i * 0.7)
                     }
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(accentColor)
-            )
+                    val level = (harmonic.toFloat() * envelope * activeAmp).coerceIn(0.14f, 1f)
+                    val barH = (h * level).coerceAtLeast(4f)
+                    val left = startX + i * (barW + gap)
+                    val top = h - barH
+                    drawRoundRect(
+                        color = color.copy(alpha = (0.60f + 0.40f * level).coerceIn(0.35f, 1f)),
+                        topLeft = Offset(left, top),
+                        size = Size(barW, barH),
+                        cornerRadius = corner
+                    )
+                }
+            }
+
+            VisualizerStyle.PILLS -> {
+                val pillCount = (barCount * 0.75f).toInt().coerceIn(10, 28)
+                val pillCenter = (pillCount - 1) / 2.0
+                val gap = (w / (pillCount * 2.1f)).coerceIn(3f, 10f)
+                val pillW = ((w - gap * (pillCount - 1)) / pillCount).coerceAtLeast(3f)
+                val totalW = pillCount * pillW + (pillCount - 1) * gap
+                val startX = (w - totalW) / 2f
+                val corner = CornerRadius(pillW / 2f, pillW / 2f)
+                val midY = h / 2f
+
+                for (i in 0 until pillCount) {
+                    val distRatio = (abs(i - pillCenter) / pillCenter.coerceAtLeast(1.0)).toFloat()
+                    val envelope = (1f - distRatio * 0.50f).coerceIn(0.30f, 1f)
+                    val harmonic = if (shouldAnimate) {
+                        0.48 + 0.34 * sin(phase * 2.0 - i * 0.62) + 0.18 * cos(phase * 3.0 + i * 0.9)
+                    } else {
+                        0.24 + 0.14 * cos(i * 0.8)
+                    }
+                    val level = (harmonic.toFloat() * envelope * activeAmp).coerceIn(0.16f, 1f)
+                    val pillH = (h * level).coerceAtLeast(pillW)
+                    val left = startX + i * (pillW + gap)
+                    val top = midY - pillH / 2f
+                    drawRoundRect(
+                        color = color.copy(alpha = (0.55f + 0.45f * level).coerceIn(0.35f, 1f)),
+                        topLeft = Offset(left, top),
+                        size = Size(pillW, pillH),
+                        cornerRadius = corner
+                    )
+                }
+            }
+
+            VisualizerStyle.WAVE -> {
+                wavePath.rewind()
+                waveSubPath.rewind()
+                val steps = 40
+                val midY = h / 2f
+                val maxAmpY = (h * 0.42f) * activeAmp
+                for (s in 0..steps) {
+                    val frac = s.toFloat() / steps.toFloat()
+                    val x = frac * w
+                    val edgeWindow = sin(frac * PI).toFloat().coerceIn(0f, 1f)
+                    val yPrimary = if (shouldAnimate) {
+                        midY + (sin(phase * 2.0 + frac * 10.0) * 0.65 + cos(phase * 3.0 - frac * 16.0) * 0.35).toFloat() * maxAmpY * edgeWindow
+                    } else {
+                        midY + sin(frac * 8.0).toFloat() * maxAmpY * 0.6f * edgeWindow
+                    }
+                    val ySecondary = if (shouldAnimate) {
+                        midY - (sin(phase * 2.0 - frac * 9.0) * 0.6 + cos(phase * 1.0 + frac * 14.0) * 0.4).toFloat() * maxAmpY * 0.72f * edgeWindow
+                    } else {
+                        midY - sin(frac * 8.0).toFloat() * maxAmpY * 0.45f * edgeWindow
+                    }
+                    if (s == 0) {
+                        wavePath.moveTo(x, yPrimary)
+                        waveSubPath.moveTo(x, ySecondary)
+                    } else {
+                        wavePath.lineTo(x, yPrimary)
+                        waveSubPath.lineTo(x, ySecondary)
+                    }
+                }
+                drawPath(
+                    path = waveSubPath,
+                    color = secondaryColor,
+                    style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                )
+                drawPath(
+                    path = wavePath,
+                    color = color,
+                    style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                )
+            }
         }
     }
 }

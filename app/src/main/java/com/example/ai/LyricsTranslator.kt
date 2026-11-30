@@ -275,7 +275,7 @@ class DeepLLyricsTranslator(
         val textsToTranslate = mutableListOf<String>()
         lyrics.lines.forEachIndexed { idx, line ->
             val trimmed = line.text.trim()
-            if (!line.isInstrumental && trimmed.isNotEmpty()) {
+            if (trimmed.isNotEmpty()) {
                 nonEmptyIndices.add(idx)
                 textsToTranslate.add(trimmed)
             }
@@ -422,7 +422,7 @@ class GoogleLyricsTranslator(
         val normalizedTexts = mutableListOf<String>()
         lyrics.lines.forEachIndexed { idx, line ->
             val trimmed = line.text.trim()
-            if (!line.isInstrumental && trimmed.isNotEmpty()) {
+            if (trimmed.isNotEmpty()) {
                 nonEmptyIndices.add(idx)
                 normalizedTexts.add(LyricTextNormalizer.normalizeForTranslation(trimmed))
             }
@@ -597,7 +597,7 @@ class DeepSeekLyricsTranslator(
         val indexedItems = mutableListOf<DeepSeekLyricLineItem>()
         lyrics.lines.forEachIndexed { idx, line ->
             val trimmed = line.text.trim()
-            if (!line.isInstrumental && trimmed.isNotEmpty()) {
+            if (trimmed.isNotEmpty()) {
                 val seqIndex = indexedItems.size
                 nonEmptyIndices.add(idx)
                 indexedItems.add(DeepSeekLyricLineItem(index = seqIndex, text = trimmed))

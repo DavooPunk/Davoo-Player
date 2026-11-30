@@ -392,8 +392,6 @@ class Features210Test {
 
     @Test
     fun instrumentalInterludeThresholdsEnforce9sSilenceAfterVocalEnd() {
-        // 1. Intro <= 9000 ms (8990 ms) -> NO intro note; breath/short blank pause <= 9000 ms -> ignored
-        //    Blank pause with > 9000 ms silence after estimated singing end -> kept; trailing blank line -> ignored
         val rawShortIntroAndBreath = """
             [00:08.99]Opening line
             [00:12.00]
@@ -405,58 +403,17 @@ class Features210Test {
         val parsed1 = AudioTagParsers.parseLrcText(rawShortIntroAndBreath, "Test LRC")
         assertNotNull(parsed1)
         val lines1 = parsed1!!.lines
-        assertEquals(4, lines1.size)
-        assertFalse(lines1[0].isInstrumental)
+        assertEquals(3, lines1.size)
         assertEquals("Opening line", lines1[0].text)
-        assertFalse(lines1[1].isInstrumental)
         assertEquals("After short breath", lines1[1].text)
-        assertTrue(lines1[2].isInstrumental)
-        assertEquals(20_000L, lines1[2].timestampMs)
-        assertFalse(lines1[3].isInstrumental)
-        assertEquals("After real ten second break", lines1[3].text)
+        assertEquals("After real ten second break", lines1[2].text)
 
-        // 2. Intro strictly > 9000 ms (e.g. 9500 ms) -> shows intro note at 0 ms; exact 9000 ms -> no intro note
-        val rawExactNineSecondIntro = """
-            [00:09.00]Verse at exact nine seconds
-            [00:14.00]Next verse
-        """.trimIndent()
-        val parsedExactIntro = AudioTagParsers.parseLrcText(rawExactNineSecondIntro, "Test LRC")!!
-        assertFalse(parsedExactIntro.lines[0].isInstrumental)
-
-        val rawLongIntro = """
-            [00:09.50]Verse after ten second intro
-            [00:14.00]Next verse
-        """.trimIndent()
-        val parsedIntro = AudioTagParsers.parseLrcText(rawLongIntro, "Test LRC")!!
-        assertTrue(parsedIntro.lines[0].isInstrumental)
-        assertEquals(0L, parsedIntro.lines[0].timestampMs)
-
-        // 3. Consecutive vocal lines without empty line:
-        //    Long verse (90 chars -> 5850 ms) with 12000 ms gap leaves 6150 ms <= 9000 ms -> NO note
-        //    Long verse (90 chars -> 5850 ms) with 15500 ms gap leaves 9650 ms > 9000 ms -> note at +5850 ms
-        //    Short verse ("Hello" -> min 2500 ms) with 12000 ms gap leaves 9500 ms > 9000 ms -> note at +2500 ms
-        val longVerse = "A".repeat(90)
-        assertEquals(5_850L, AudioTagParsers.estimateVocalDurationMs(longVerse))
-        assertEquals(2_500L, AudioTagParsers.estimateVocalDurationMs("Hello"))
-
-        val rawVocalEstimate = """
-            [00:01.00]$longVerse
-            [00:13.00]$longVerse
-            [00:28.50]Hello
-            [00:40.50]Final verse
-        """.trimIndent()
-        val parsedEstimate = AudioTagParsers.parseLrcText(rawVocalEstimate, "Test LRC")!!.lines
-        val instrTimestamps = parsedEstimate.filter { it.isInstrumental }.map { it.timestampMs }
-        assertEquals(listOf(18_850L, 31_000L), instrTimestamps)
-
-        // 4. UI verification: during ignored breath pause (13000ms between 12000ms and 16500ms),
-        //    no MusicNote row is displayed for that breath pause and only the >9s note at index 2 renders.
         val track = AudioTrack(
             id = "breath_pause_track",
             contentUri = "",
             title = "Clean Focus",
             artist = "Davoo",
-            album = "v2.2.0",
+            album = "v2.2.1",
             albumId = 210L,
             albumArtUri = null,
             durationMs = 50_000L,
@@ -482,8 +439,8 @@ class Features210Test {
         }
         composeTestRule.waitForIdle()
         composeTestRule.onAllNodesWithTag("lyrics_instrumental_note_0").assertCountEquals(0)
-        composeTestRule.onAllNodesWithTag("lyrics_instrumental_note_1").assertCountEquals(0)
-        composeTestRule.onNodeWithTag("lyrics_instrumental_note_2").assertIsDisplayed()
+        composeTestRule.onAllNodesWithTag("lyrics_instrumental_note_2").assertCountEquals(0)
+        composeTestRule.onNodeWithText("Opening line").assertIsDisplayed()
     }
 
     @Test
@@ -530,7 +487,6 @@ class Features210Test {
         val lyrics = LyricsData(
             lines = listOf(
                 LyricLine(timestampMs = 4_000L, text = "You shine like the dawn"),
-                LyricLine(timestampMs = 8_000L, text = "", isInstrumental = true),
                 LyricLine(timestampMs = 15_000L, text = "Under the endless sky")
             ),
             isSynced = true,
@@ -548,12 +504,11 @@ class Features210Test {
         assertTrue(capturedBody.orEmpty().contains("\"model\":\"deepseek-chat\""))
         assertTrue(capturedBody.orEmpty().contains("\"temperature\":0.3"))
         assertTrue(capturedBody.orEmpty().contains("\"type\":\"json_object\""))
-        assertEquals(3, translated.lines.size)
+        assertEquals(2, translated.lines.size)
         assertEquals(4_000L, translated.lines[0].timestampMs)
         assertEquals("Brillas como el alba", translated.lines[0].text)
-        assertTrue(translated.lines[1].isInstrumental)
-        assertEquals(15_000L, translated.lines[2].timestampMs)
-        assertEquals("Bajo el cielo infinito", translated.lines[2].text)
+        assertEquals(15_000L, translated.lines[1].timestampMs)
+        assertEquals("Bajo el cielo infinito", translated.lines[1].text)
         assertEquals("DeepSeek (Español)", translated.sourceLabel)
 
         // Verify testConnection success

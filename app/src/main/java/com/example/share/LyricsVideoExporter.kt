@@ -197,6 +197,9 @@ object LyricsVideoExporter {
         val artwork = withContext(Dispatchers.IO) {
             LyricsShareCardRenderer.loadArtworkBitmap(context, spec.track, maxSizePx = 900)
         }
+        val customPhoto = withContext(Dispatchers.IO) {
+            LyricsShareCardRenderer.loadCustomPhotoBitmap(context, spec.customPhotoUri, maxSizePx = 1080)
+        }
         var blurred: Bitmap? = null
         val canvasBitmap = Bitmap.createBitmap(
             LyricsShareCardRenderer.PNG_WIDTH,
@@ -204,7 +207,7 @@ object LyricsVideoExporter {
             Bitmap.Config.ARGB_8888
         )
         try {
-            if (spec.style == ShareCardStyle.BLURRED_ARTWORK && artwork != null) {
+            if (customPhoto == null && spec.style == ShareCardStyle.BLURRED_ARTWORK && artwork != null) {
                 blurred = LyricsShareCardRenderer.createBlurredBackgroundBitmap(
                     source = artwork,
                     targetWidth = LyricsShareCardRenderer.PNG_WIDTH,
@@ -222,7 +225,9 @@ object LyricsVideoExporter {
                 artworkBitmap = artwork,
                 blurredBgBitmap = blurred,
                 frameElapsedMs = 0L,
-                isStaticImage = true
+                isStaticImage = true,
+                customPhotoBitmap = customPhoto,
+                context = context
             )
             onProgress(0.85f, "Guardando imagen PNG…")
             withContext(Dispatchers.IO) {
@@ -236,6 +241,7 @@ object LyricsVideoExporter {
         } finally {
             if (!canvasBitmap.isRecycled) canvasBitmap.recycle()
             if (blurred != null && !blurred.isRecycled) blurred.recycle()
+            if (customPhoto != null && !customPhoto.isRecycled) customPhoto.recycle()
             if (artwork != null && !artwork.isRecycled) artwork.recycle()
         }
     }
@@ -278,6 +284,13 @@ object LyricsVideoExporter {
                 context = context,
                 track = spec.track,
                 maxSizePx = if (requestedResolution.width >= 1080) 960 else 720
+            )
+        }
+        val customPhoto = withContext(Dispatchers.IO) {
+            LyricsShareCardRenderer.loadCustomPhotoBitmap(
+                context = context,
+                uriString = spec.customPhotoUri,
+                maxSizePx = requestedResolution.width.coerceAtLeast(720)
             )
         }
 
@@ -329,7 +342,7 @@ object LyricsVideoExporter {
             val targetWidth = activeResolution.width
             val targetHeight = activeResolution.height
 
-            if (spec.style == ShareCardStyle.BLURRED_ARTWORK && artwork != null) {
+            if (customPhoto == null && spec.style == ShareCardStyle.BLURRED_ARTWORK && artwork != null) {
                 blurred = LyricsShareCardRenderer.createBlurredBackgroundBitmap(
                     source = artwork,
                     targetWidth = targetWidth,
@@ -448,7 +461,9 @@ object LyricsVideoExporter {
                     artworkBitmap = artwork,
                     blurredBgBitmap = blurred,
                     frameElapsedMs = elapsedMs,
-                    isStaticImage = false
+                    isStaticImage = false,
+                    customPhotoBitmap = customPhoto,
+                    context = context
                 )
 
                 val ptsNs = frameIdx.toLong() * FRAME_DURATION_NS
@@ -483,6 +498,7 @@ object LyricsVideoExporter {
             runCatching { muxer?.release() }
             if (frameBitmap != null && !frameBitmap.isRecycled) frameBitmap.recycle()
             if (blurred != null && !blurred.isRecycled) blurred.recycle()
+            if (customPhoto != null && !customPhoto.isRecycled) customPhoto.recycle()
             if (artwork != null && !artwork.isRecycled) artwork.recycle()
         }
     }

@@ -7,10 +7,13 @@ import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -20,6 +23,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -129,7 +133,8 @@ fun NowPlayingTabsOverlay(
     onOpenArtist: ((String) -> Unit)? = null,
     onLoadRawLyrics: (suspend () -> String)? = null,
     onSaveEditedLyrics: (suspend (String) -> Unit)? = null,
-    onForceReloadLyrics: (suspend () -> Unit)? = null
+    onForceReloadLyrics: (suspend () -> Unit)? = null,
+    landscapeLyricsEnabled: Boolean = true
 ) {
     BackHandler(onBack = onCollapse)
 
@@ -145,7 +150,7 @@ fun NowPlayingTabsOverlay(
         listOf(palette.sheetTopGlow, palette.sheetBaseBg, palette.sheetBottomBg)
     }
 
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .drawWithCache {
@@ -157,7 +162,207 @@ fun NowPlayingTabsOverlay(
             .imePadding()
             .testTag("now_playing_tabs_overlay")
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
+        val isLandscapeLyricsSplit = activeTab == NowPlayingTab.LYRICS &&
+            landscapeLyricsEnabled &&
+            maxWidth > maxHeight &&
+            maxWidth >= 560.dp
+
+        if (isLandscapeLyricsSplit) {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 20.dp, vertical = 10.dp)
+                    .testTag("landscape_lyrics_split_layout"),
+                horizontalArrangement = Arrangement.spacedBy(20.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .weight(0.40f)
+                        .fillMaxHeight(),
+                    verticalArrangement = Arrangement.SpaceBetween,
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    // Header with Play/Pause & Collapse
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("now_playing_tabs_header"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        IconButton(
+                            onClick = onCollapse,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("now_playing_tabs_collapse_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.KeyboardArrowDown,
+                                contentDescription = "Colapsar vista",
+                                tint = palette.primaryFg,
+                                modifier = Modifier.size(28.dp)
+                            )
+                        }
+                        Surface(
+                            onClick = onTogglePlayPause,
+                            shape = CircleShape,
+                            color = palette.accentColor,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("now_playing_tabs_play_pause")
+                        ) {
+                            Box(
+                                modifier = Modifier.size(40.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = if (playbackState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                    contentDescription = if (playbackState.isPlaying) "Pausar" else "Reproducir",
+                                    tint = palette.onAccentContent,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    AudioAlbumArtThumbnail(
+                        audioUri = track.contentUri,
+                        albumArtUri = track.albumArtUri,
+                        contentDescription = track.album,
+                        cornerRadius = 16.dp,
+                        thumbnailSizePx = 560,
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .padding(vertical = 6.dp)
+                            .aspectRatio(1f)
+                            .widthIn(max = 200.dp)
+                            .testTag("now_playing_tabs_mini_art")
+                    )
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = track.title,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = palette.primaryFg,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.basicMarquee(
+                                iterations = Int.MAX_VALUE,
+                                repeatDelayMillis = 1500,
+                                velocity = 30.dp
+                            )
+                        )
+                        Text(
+                            text = track.artist,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.secondaryFg,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp)
+                            .testTag("now_playing_tabs_tab_row"),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        NowPlayingTab.entries.forEach { tab ->
+                            val selected = activeTab == tab
+                            Surface(
+                                onClick = { onSelectTab(tab) },
+                                shape = RoundedCornerShape(100.dp),
+                                color = if (selected) {
+                                    palette.accentColor.copy(alpha = 0.24f)
+                                } else {
+                                    Color.Transparent
+                                },
+                                border = if (selected) {
+                                    BorderStroke(1.dp, palette.accentColor.copy(alpha = 0.55f))
+                                } else {
+                                    BorderStroke(1.dp, palette.primaryFg.copy(alpha = 0.14f))
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .minimumInteractiveComponentSize()
+                                    .testTag(tab.tag)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = tab.icon,
+                                        contentDescription = null,
+                                        tint = if (selected) palette.brightAccentText else palette.secondaryFg,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = tab.label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (selected) palette.primaryFg else palette.secondaryFg,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                LyricsContentPanel(
+                    track = track,
+                    lyrics = lyrics,
+                    isLoading = isLoadingLyrics,
+                    positionMs = playbackState.positionMs,
+                    onSeekTo = onSeekTo,
+                    onPickLrcFile = onPickLrcFile,
+                    palette = palette,
+                    displayMode = displayMode,
+                    onDisplayModeChange = { displayMode = it },
+                    modifier = Modifier
+                        .weight(0.60f)
+                        .fillMaxHeight(),
+                    onClearSavedLyrics = onClearSavedLyrics,
+                    onSearchOnlineLyrics = onSearchOnlineLyrics,
+                    onSaveOnlineLyrics = onSaveOnlineLyrics,
+                    onOpenLyricsify = onOpenLyricsify,
+                    translationState = translationState,
+                    selectedEngine = selectedEngine,
+                    onSelectEngine = onSelectEngine,
+                    onTranslateLyrics = onTranslateLyrics,
+                    onSaveManualTranslation = onSaveManualTranslation,
+                    onClearSavedTranslation = onClearSavedTranslation,
+                    onOpenHumanTranslationSite = onOpenHumanTranslationSite,
+                    isPlaying = playbackState.isPlaying,
+                    onAdjustOffset = onAdjustOffset,
+                    onResetOffset = onResetOffset,
+                    onExportSaveLrc = onExportSaveLrc,
+                    onExportShareLrc = onExportShareLrc,
+                    livePositionFlow = livePositionFlow,
+                    onShareSnippet = onShareSnippet,
+                    showShareButtonInBottomBar = true,
+                    hasDeepSeekApiKey = hasDeepSeekApiKey,
+                    onOpenTranslatorSettings = onOpenTranslatorSettings,
+                    openTranslateMenuOnStart = openTranslateMenuOnStart,
+                    playbackDurationMs = playbackState.durationMs.coerceAtLeast(track.durationMs),
+                    onTogglePlayPause = onTogglePlayPause,
+                    onLoadRawLyrics = onLoadRawLyrics,
+                    onSaveEditedLyrics = onSaveEditedLyrics,
+                    onForceReloadLyrics = onForceReloadLyrics
+                )
+            }
+        } else {
+            Column(modifier = Modifier.fillMaxSize()) {
             // Fixed YT Music-style top mini player header (44.dp art + marquee title + artist + Play/Pause + Collapse ⌄)
             Row(
                 modifier = Modifier
@@ -372,6 +577,7 @@ fun NowPlayingTabsOverlay(
                     }
                 }
             }
+        }
         }
     }
 }

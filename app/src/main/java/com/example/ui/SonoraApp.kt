@@ -274,6 +274,9 @@ fun SonoraApp(
     val downloadedLrcExportCount by viewModel.downloadedLrcExportCount.collectAsStateWithLifecycle()
     val replayGainScanState by viewModel.replayGainScanState.collectAsStateWithLifecycle()
     val appearancePreferences by viewModel.appearancePreferences.collectAsStateWithLifecycle()
+    val visualizerPreferences by viewModel.visualizerPreferences.collectAsStateWithLifecycle()
+    val landscapeLyricsEnabled by viewModel.landscapeLyricsEnabled.collectAsStateWithLifecycle()
+    val collectionLayoutPreferences by viewModel.collectionLayoutPreferences.collectAsStateWithLifecycle()
     val isBackupBusy by viewModel.isBackupBusy.collectAsStateWithLifecycle()
     val systemDark = isSystemInDarkTheme()
     var requestedSettingsTranslatorFocus by remember { mutableStateOf(false) }
@@ -1146,7 +1149,13 @@ fun SonoraApp(
                                 onSaveDeepSeekApiKey = viewModel::saveDeepSeekApiKey,
                                 onTestDeepSeekConnection = viewModel::testDeepSeekConnection,
                                 focusTranslatorSection = requestedSettingsTranslatorFocus,
-                                onConsumedTranslatorFocus = { requestedSettingsTranslatorFocus = false }
+                                onConsumedTranslatorFocus = { requestedSettingsTranslatorFocus = false },
+                                visualizerPreferences = visualizerPreferences,
+                                onUpdateVisualizerPreferences = viewModel::updateVisualizerPreferences,
+                                landscapeLyricsEnabled = landscapeLyricsEnabled,
+                                onToggleLandscapeLyrics = viewModel::setLandscapeLyricsEnabled,
+                                collectionLayoutPreferences = collectionLayoutPreferences,
+                                onUpdateCollectionLayoutPreferences = viewModel::updateCollectionLayoutPreferences
                             )
                         }
 
@@ -1182,6 +1191,13 @@ fun SonoraApp(
                                 onDeleteTrack = { track -> singleTrackPendingDeleteConfirm = track },
                                 onToggleFolderExclude = viewModel::toggleFolderExclusion,
                                 onOpenGlobalSearch = viewModel::openGlobalSearch,
+                                onOpenSettings = {
+                                    viewModel.closeGlobalSearch()
+                                    navController.navigate(Route.Settings) {
+                                        launchSingleTop = true
+                                    }
+                                },
+                                collectionLayout = collectionLayoutPreferences,
                                 bottomContentPadding = bottomContentPadding
                             )
                         }
@@ -1491,7 +1507,8 @@ fun SonoraApp(
                                     showAppearanceSheet ||
                                     tagEditorTargetTrack != null ||
                                     metadataTargetTrack != null ||
-                                    shareSnippetTargetTrack != null
+                                    shareSnippetTargetTrack != null,
+                                visualizerPreferences = visualizerPreferences
                             )
                         }
                     }
@@ -1727,7 +1744,8 @@ fun SonoraApp(
                         isLoadingLyrics = true
                         loadedLyrics = viewModel.forceReloadLyrics(target)
                         isLoadingLyrics = false
-                    }
+                    },
+                    landscapeLyricsEnabled = landscapeLyricsEnabled
                 )
             }
         }
@@ -1915,7 +1933,8 @@ fun SonoraApp(
                         isLoadingLyrics = true
                         loadedLyrics = viewModel.forceReloadLyrics(target)
                         isLoadingLyrics = false
-                    }
+                    },
+                    landscapeLyricsEnabled = landscapeLyricsEnabled
                 )
             }
         }

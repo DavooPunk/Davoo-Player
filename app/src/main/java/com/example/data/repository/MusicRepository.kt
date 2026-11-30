@@ -732,7 +732,6 @@ class MusicRepository(
     data class ForceReloadLyricsOutcome(
         val lyrics: LyricsData?,
         val providerLabel: String? = null,
-        val isWordSynced: Boolean = false,
         val networkError: Throwable? = null
     )
 
@@ -756,8 +755,7 @@ class MusicRepository(
             if (saved != null) {
                 return@withContext ForceReloadLyricsOutcome(
                     lyrics = saved,
-                    providerLabel = chosen.sourceProvider,
-                    isWordSynced = chosen.isWordSynced
+                    providerLabel = chosen.sourceProvider
                 )
             }
         }
@@ -766,7 +764,6 @@ class MusicRepository(
         ForceReloadLyricsOutcome(
             lyrics = localFallback,
             providerLabel = null,
-            isWordSynced = false,
             networkError = searchResult.exceptionOrNull()
         )
     }
@@ -776,8 +773,7 @@ class MusicRepository(
         candidate: OnlineLyricsCandidate
     ): LyricsData? = withContext(Dispatchers.IO) {
         val resolvedSource = AudioTagParsers.resolveOnlineSourceLabel(
-            sourceProvider = candidate.sourceProvider,
-            isWordSynced = candidate.isWordSynced
+            sourceProvider = candidate.sourceProvider
         )
         val parsed = AudioTagParsers.parseLrcText(
             candidate.rawLyrics,

@@ -9,11 +9,17 @@ import com.example.model.AppearancePreferences
 import com.example.model.ArtistSplitSettings
 import com.example.model.AudioFormat
 import com.example.model.AudioSettings
+import com.example.model.CollectionLayoutPreferences
+import com.example.model.CollectionViewStyle
 import com.example.model.CustomThemeColors
 import com.example.model.EqPreset
 import com.example.model.HeadphoneEqProfile
 import com.example.model.SortOrder
 import com.example.model.ThemePreset
+import com.example.model.VisualizerColorMode
+import com.example.model.VisualizerDensity
+import com.example.model.VisualizerPreferences
+import com.example.model.VisualizerStyle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -122,6 +128,20 @@ data class BackupArtistSplitDto(
 )
 
 @Serializable
+data class BackupVisualizerDto(
+    val enabled: Boolean = true,
+    val styleName: String = VisualizerStyle.BARS.name,
+    val densityName: String = VisualizerDensity.MEDIUM.name,
+    val colorModeName: String = VisualizerColorMode.DYNAMIC_ARTWORK.name
+)
+
+@Serializable
+data class BackupCollectionLayoutDto(
+    val viewStyleName: String = CollectionViewStyle.GRID.name,
+    val columnsPerRow: Int = 2
+)
+
+@Serializable
 data class SonoraBackupPayload(
     val schemaVersion: Int = CURRENT_SCHEMA_VERSION,
     val appName: String = "Davoo Player",
@@ -139,7 +159,9 @@ data class SonoraBackupPayload(
     val trackStats: List<BackupTrackStatsDto> = emptyList(),
     val trackTagOverrides: List<BackupTagOverrideDto> = emptyList(),
     val playlists: List<BackupPlaylistDto> = emptyList(),
-    val smoothKaraokeStandardLrcEnabled: Boolean = false
+    val visualizerPreferences: BackupVisualizerDto = BackupVisualizerDto(),
+    val landscapeLyricsEnabled: Boolean = true,
+    val collectionLayoutPreferences: BackupCollectionLayoutDto = BackupCollectionLayoutDto()
 ) {
     companion object {
         const val CURRENT_SCHEMA_VERSION = 1
@@ -157,7 +179,9 @@ data class BackupRestoreResult(
     val autoUpdateCheckEnabled: Boolean,
     val githubRepoUrl: String,
     val artistSplitSettings: ArtistSplitSettings = ArtistSplitSettings(),
-    val smoothKaraokeStandardLrcEnabled: Boolean = false
+    val visualizerPreferences: VisualizerPreferences = VisualizerPreferences(),
+    val landscapeLyricsEnabled: Boolean = true,
+    val collectionLayoutPreferences: CollectionLayoutPreferences = CollectionLayoutPreferences()
 )
 
 class SonoraBackupManager(
@@ -180,7 +204,9 @@ class SonoraBackupManager(
         val autoUpdates = prefsStore.isAutoUpdateCheckEnabled()
         val repoUrl = prefsStore.loadGithubRepoUrl()
         val sortOrder = prefsStore.loadLibrarySortOrder()
-        val smoothKaraoke = prefsStore.loadSmoothKaraokeStandardLrcEnabled()
+        val visualizerPrefs = prefsStore.loadVisualizerPreferences()
+        val landscapeLyrics = prefsStore.loadLandscapeLyricsEnabled()
+        val collectionLayout = prefsStore.loadCollectionLayoutPreferences()
 
         val excludedFolders = database.excludedFolderDao().getAllExcludedOnce().map { it.folderName }
         val trackStats = database.trackStatsDao().getAllStatsOnce().map {
@@ -287,7 +313,17 @@ class SonoraBackupManager(
             trackStats = trackStats,
             trackTagOverrides = tagOverrides,
             playlists = playlists,
-            smoothKaraokeStandardLrcEnabled = smoothKaraoke
+            visualizerPreferences = BackupVisualizerDto(
+                enabled = visualizerPrefs.enabled,
+                styleName = visualizerPrefs.style.name,
+                densityName = visualizerPrefs.density.name,
+                colorModeName = visualizerPrefs.colorMode.name
+            ),
+            landscapeLyricsEnabled = landscapeLyrics,
+            collectionLayoutPreferences = BackupCollectionLayoutDto(
+                viewStyleName = collectionLayout.viewStyle.name,
+                columnsPerRow = collectionLayout.safeColumns
+            )
         )
 
         withContext(Dispatchers.Default) {
@@ -386,7 +422,23 @@ class SonoraBackupManager(
                 .distinct()
         )
         prefsStore.saveArtistSplitSettings(restoredArtistSplit)
-        prefsStore.saveSmoothKaraokeStandardLrcEnabled(payload.smoothKaraokeStandardLrcEnabled)
+        val restoredVisualizer = VisualizerPreferences(
+            enabled = payload.visualizerPreferences.enabled,
+            style = VisualizerStyle.entries.firstOrNull { it.name == payload.visualizerPreferences.styleName }
+                ?: VisualizerStyle.BARS,
+            density = VisualizerDensity.entries.firstOrNull { it.name == payload.visualizerPreferences.densityName }
+                ?: VisualizerDensity.MEDIUM,
+            colorMode = VisualizerColorMode.entries.firstOrNull { it.name == payload.visualizerPreferences.colorModeName }
+                ?: VisualizerColorMode.DYNAMIC_ARTWORK
+        )
+        val restoredCollectionLayout = CollectionLayoutPreferences(
+            viewStyle = CollectionViewStyle.entries.firstOrNull { it.name == payload.collectionLayoutPreferences.viewStyleName }
+                ?: CollectionViewStyle.GRID,
+            columnsPerRow = payload.collectionLayoutPreferences.columnsPerRow.coerceIn(2, 4)
+        )
+        prefsStore.saveVisualizerPreferences(restoredVisualizer)
+        prefsStore.saveLandscapeLyricsEnabled(payload.landscapeLyricsEnabled)
+        prefsStore.saveCollectionLayoutPreferences(restoredCollectionLayout)
         val engine = TranslationEngine.fromName(payload.preferredTranslationEngine)
         prefsStore.saveAppearancePreferences(restoredAppearance)
         prefsStore.saveAudioSettings(restoredAudio)
@@ -490,7 +542,9 @@ class SonoraBackupManager(
             autoUpdateCheckEnabled = payload.autoUpdateCheckEnabled,
             githubRepoUrl = prefsStore.loadGithubRepoUrl(),
             artistSplitSettings = restoredArtistSplit,
-            smoothKaraokeStandardLrcEnabled = payload.smoothKaraokeStandardLrcEnabled
+            visualizerPreferences = restoredVisualizer,
+            landscapeLyricsEnabled = payload.landscapeLyricsEnabled,
+            collectionLayoutPreferences = restoredCollectionLayout
         )
     }
 }
