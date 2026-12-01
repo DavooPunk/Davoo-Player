@@ -17,7 +17,6 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
-import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
 
 @Immutable
@@ -61,13 +60,19 @@ object ArtworkColorExtractor {
                 )
             }
         }
+
+        fun asDynamicColors(): ArtworkDynamicColors =
+            ArtworkDynamicColors(accentColor = accentColor, backdropBaseColor = backdropBaseColor)
+
+        fun withFallback(fallbackColor: Color): CachedPalette {
+            val colors = resolveForFallback(fallbackColor)
+            return copy(accentColor = colors.accentColor)
+        }
     }
 
     private val albumColorCache = LruCache<String, CachedPalette>(64)
-    private val albumByteFingerprintMap = ConcurrentHashMap<String, Long>()
     private val trackOverrideCache = LruCache<String, CachedPalette>(128)
     private val bytesHashCache = LruCache<Long, CachedPalette>(128)
-    private val verifiedTrackAlbumMap = ConcurrentHashMap<String, String>()
     private val extractionSemaphore = Semaphore(permits = 2)
 
     private val UNKNOWN_ALBUM_LABELS = setOf(
@@ -91,8 +96,6 @@ object ArtworkColorExtractor {
                 albumColorCache.evictAll()
                 trackOverrideCache.evictAll()
                 bytesHashCache.evictAll()
-                albumByteFingerprintMap.clear()
-                verifiedTrackAlbumMap.clear()
             }
             level >= android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND -> {
                 albumColorCache.trimToSize(24)
@@ -107,8 +110,6 @@ object ArtworkColorExtractor {
         albumColorCache.evictAll()
         trackOverrideCache.evictAll()
         bytesHashCache.evictAll()
-        albumByteFingerprintMap.clear()
-        verifiedTrackAlbumMap.clear()
     }
 
     fun invalidateTrack(
@@ -119,16 +120,10 @@ object ArtworkColorExtractor {
         albumArtist: String = "",
         artist: String = ""
     ) {
-        val prefix = "$audioUri|"
-        verifiedTrackAlbumMap.keys.removeIf { it.startsWith(prefix) }
         val trackKey = buildTrackKey(audioUri, albumArtUri)
         trackOverrideCache.remove(trackKey)
-        if (!albumArtUri.isNullOrBlank()) {
-            verifiedTrackAlbumMap.remove(trackKey)
-        }
         buildAlbumKey(albumId, album, albumArtist, artist)?.let { albumKey ->
             albumColorCache.remove(albumKey)
-            albumByteFingerprintMap.remove(albumKey)
         }
     }
 
@@ -139,6 +134,8 @@ object ArtworkColorExtractor {
         albumArtist: String,
         artist: String
     ): String? {
+        if (albumId > 0L) return "id:$albumId"
+
         val cleanAlbum = normalizeLabel(album)
         if (cleanAlbum in UNKNOWN_ALBUM_LABELS) return null
 
@@ -148,11 +145,7 @@ object ArtworkColorExtractor {
             if (it in UNKNOWN_ARTIST_LABELS) "" else it
         }
 
-        return if (albumId > 0L) {
-            "id:$albumId|$cleanAlbum"
-        } else {
-            "meta:$cleanAlbum|$cleanOwner"
-        }
+        return "meta:$cleanAlbum|$cleanOwner"
     }
 
     private fun buildTrackKey(audioUri: String, albumArtUri: String?): String =
@@ -178,11 +171,16 @@ object ArtworkColorExtractor {
         artist: String = ""
     ): ArtworkDynamicColors? {
         val trackKey = buildTrackKey(audioUri, albumArtUri)
-        trackOverrideCache.get(trackKey)?.let {
-            return it.resolveForFallback(fallbackColor)
+        val albumKey = buildAlbumKey(albumId, album, albumArtist, artist)
+        if (albumKey != null) {
+            albumColorCache.get(albumKey)?.let { return it.asDynamicColors() }
         }
-        val albumKey = buildAlbumKey(albumId, album, albumArtist, artist) ?: return null
-        return albumColorCache.get(albumKey)?.resolveForFallback(fallbackColor)
+        if (albumKey == null) {
+            trackOverrideCache.get(trackKey)?.let {
+                return it.resolveForFallback(fallbackColor)
+            }
+        }
+        return null
     }
 
     suspend fun extractAccentColor(
@@ -218,13 +216,12 @@ object ArtworkColorExtractor {
         artist: String = ""
     ): ArtworkDynamicColors {
         val trackKey = buildTrackKey(audioUri, albumArtUri)
-        trackOverrideCache.get(trackKey)?.let {
-            return it.resolveForFallback(fallbackColor)
-        }
-
         val albumKey = buildAlbumKey(albumId, album, albumArtist, artist)
-        if (albumKey != null && verifiedTrackAlbumMap[trackKey] == albumKey) {
-            albumColorCache.get(albumKey)?.let {
+        if (albumKey != null) {
+            albumColorCache.get(albumKey)?.let { return it.asDynamicColors() }
+        }
+        if (albumKey == null) {
+            trackOverrideCache.get(trackKey)?.let {
                 return it.resolveForFallback(fallbackColor)
             }
         }
@@ -235,46 +232,23 @@ object ArtworkColorExtractor {
         ).resolveForFallback(fallbackColor)
 
         return withContext(Dispatchers.IO) {
-            trackOverrideCache.get(trackKey)?.let {
-                return@withContext it.resolveForFallback(fallbackColor)
+            if (albumKey != null) {
+                albumColorCache.get(albumKey)?.let { return@withContext it.asDynamicColors() }
             }
-            if (albumKey != null && verifiedTrackAlbumMap[trackKey] == albumKey) {
-                albumColorCache.get(albumKey)?.let {
+            if (albumKey == null) {
+                trackOverrideCache.get(trackKey)?.let {
                     return@withContext it.resolveForFallback(fallbackColor)
                 }
             }
 
             extractionSemaphore.withPermit {
                 ensureActive()
-                trackOverrideCache.get(trackKey)?.let {
-                    return@withPermit it.resolveForFallback(fallbackColor)
-                }
-
                 if (albumKey != null) {
-                    val existingAlbum = albumColorCache.get(albumKey)
-                    if (existingAlbum != null) {
-                        val embeddedBytes = extractEmbeddedBytes(context, audioUri)
-                        if (embeddedBytes == null) {
-                            verifiedTrackAlbumMap[trackKey] = albumKey
-                            return@withPermit existingAlbum.resolveForFallback(fallbackColor)
-                        }
-                        val fp = fingerprintBytes(embeddedBytes)
-                        if (fp != 0L && albumByteFingerprintMap[albumKey] == fp) {
-                            verifiedTrackAlbumMap[trackKey] = albumKey
-                            return@withPermit existingAlbum.resolveForFallback(fallbackColor)
-                        }
-                        val candidate = extractPaletteFromBytes(embeddedBytes, fp, fallbackColor)
-                        if (candidate == null) {
-                            verifiedTrackAlbumMap[trackKey] = albumKey
-                            return@withPermit existingAlbum.resolveForFallback(fallbackColor)
-                        }
-                        return@withPermit if (isVisuallySameCover(existingAlbum, candidate)) {
-                            verifiedTrackAlbumMap[trackKey] = albumKey
-                            existingAlbum.resolveForFallback(fallbackColor)
-                        } else {
-                            trackOverrideCache.put(trackKey, candidate)
-                            candidate.resolveForFallback(fallbackColor)
-                        }
+                    albumColorCache.get(albumKey)?.let { return@withPermit it.asDynamicColors() }
+                }
+                if (albumKey == null) {
+                    trackOverrideCache.get(trackKey)?.let {
+                        return@withPermit it.resolveForFallback(fallbackColor)
                     }
                 }
 
@@ -288,23 +262,15 @@ object ArtworkColorExtractor {
                 if (albumKey != null) {
                     val concurrentAlbum = albumColorCache.get(albumKey)
                     if (concurrentAlbum != null) {
-                        return@withPermit if (isVisuallySameCover(concurrentAlbum, extracted)) {
-                            verifiedTrackAlbumMap[trackKey] = albumKey
-                            concurrentAlbum.resolveForFallback(fallbackColor)
-                        } else {
-                            trackOverrideCache.put(trackKey, extracted)
-                            extracted.resolveForFallback(fallbackColor)
-                        }
+                        return@withPermit concurrentAlbum.asDynamicColors()
                     }
-                    albumColorCache.put(albumKey, extracted)
-                    if (fp != 0L) {
-                        albumByteFingerprintMap[albumKey] = fp
-                    }
-                    verifiedTrackAlbumMap[trackKey] = albumKey
+                    val albumPalette = extracted.withFallback(fallbackColor)
+                    albumColorCache.put(albumKey, albumPalette)
+                    albumPalette.asDynamicColors()
                 } else {
                     trackOverrideCache.put(trackKey, extracted)
+                    extracted.resolveForFallback(fallbackColor)
                 }
-                extracted.resolveForFallback(fallbackColor)
             }
         }
     }
@@ -344,27 +310,6 @@ object ArtworkColorExtractor {
         hash = hash xor bytes.size.toLong()
         hash *= 1099511628211L
         return if (hash == 0L) 1L else hash
-    }
-
-    private fun isVisuallySameCover(a: CachedPalette, b: CachedPalette): Boolean {
-        if (a.dominantRgb == b.dominantRgb) return true
-        val hslA = FloatArray(3)
-        val hslB = FloatArray(3)
-        ColorUtils.colorToHSL(a.dominantRgb, hslA)
-        ColorUtils.colorToHSL(b.dominantRgb, hslB)
-
-        val aAchromatic = hslA[1] < 0.14f
-        val bAchromatic = hslB[1] < 0.14f
-        if (aAchromatic && bAchromatic) {
-            return abs(hslA[2] - hslB[2]) <= 0.22f
-        }
-        if (aAchromatic != bAchromatic) return false
-
-        val rawHueDiff = abs(hslA[0] - hslB[0])
-        val hueDiff = minOf(rawHueDiff, 360f - rawHueDiff)
-        val satDiff = abs(hslA[1] - hslB[1])
-        val lightDiff = abs(hslA[2] - hslB[2])
-        return hueDiff <= 18f && satDiff <= 0.22f && lightDiff <= 0.20f
     }
 
     private const val MAX_IMAGE_STREAM_BYTES = 6 * 1024 * 1024

@@ -890,7 +890,14 @@ fun SonoraApp(
                                     contentDescription = stringResource(dest.labelRes)
                                 )
                             },
-                            label = { Text(stringResource(dest.labelRes)) },
+                            label = {
+                                Text(
+                                    text = stringResource(dest.labelRes),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
                             modifier = Modifier.testTag(dest.testTag)
                         )
                     }
@@ -982,7 +989,14 @@ fun SonoraApp(
                                                     contentDescription = stringResource(dest.labelRes)
                                                 )
                                             },
-                                            label = { Text(stringResource(dest.labelRes)) },
+                                            label = {
+                                                Text(
+                                                    text = stringResource(dest.labelRes),
+                                                    maxLines = 1,
+                                                    softWrap = false,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            },
                                             colors = NavigationBarItemDefaults.colors(
                                                 selectedIconColor = MaterialTheme.colorScheme.primary,
                                                 selectedTextColor = MaterialTheme.colorScheme.primary,

@@ -124,6 +124,45 @@ class Features222Test {
     }
 
     @Test
+    fun `normalized album metadata reuses a stable cached color for grayscale covers`() = runTest {
+        val grayCover = createSolidCoverFile("gray_album.jpg", android.graphics.Color.rgb(128, 128, 128), 95)
+        val blueCover = createSolidCoverFile("blue_album_track.jpg", android.graphics.Color.rgb(32, 96, 220), 95)
+        val firstFallback = Color(0xFFF5A623)
+        val secondFallback = Color(0xFF38BDF8)
+
+        val firstTrackColors = ArtworkColorExtractor.extractDynamicColors(
+            context = context,
+            audioUri = "content://media/external/audio/media/3001",
+            albumArtUri = Uri.fromFile(grayCover).toString(),
+            fallbackColor = firstFallback,
+            album = "Silver Lines",
+            albumArtist = "The Echoes"
+        )
+        val secondTrackPreview = ArtworkColorExtractor.peekCachedDynamicColors(
+            audioUri = "content://media/external/audio/media/3002",
+            albumArtUri = Uri.fromFile(blueCover).toString(),
+            fallbackColor = secondFallback,
+            album = "  SILVER   LINES ",
+            albumArtist = " the echoes "
+        )
+        val secondTrackColors = ArtworkColorExtractor.extractDynamicColors(
+            context = context,
+            audioUri = "content://media/external/audio/media/3002",
+            albumArtUri = Uri.fromFile(blueCover).toString(),
+            fallbackColor = secondFallback,
+            album = "  SILVER   LINES ",
+            albumArtist = " the echoes "
+        )
+
+        assertEquals(firstTrackColors, secondTrackPreview)
+        assertEquals(firstTrackColors, secondTrackColors)
+        assertEquals(
+            "id:88",
+            ArtworkColorExtractor.buildAlbumKey(88L, "", "", "")
+        )
+    }
+
+    @Test
     fun `tracks without valid album fall back per track and missing or corrupt art does not crash`() = runTest {
         val redCover = createSolidCoverFile("single_red.jpg", android.graphics.Color.rgb(210, 30, 35), 90)
         val tealCover = createSolidCoverFile("single_teal.jpg", android.graphics.Color.rgb(18, 175, 165), 90)
