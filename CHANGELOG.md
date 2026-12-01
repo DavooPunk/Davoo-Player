@@ -4,7 +4,36 @@ Historial completo de versiones, nuevas funciones, optimizaciones y correcciones
 
 ---
 
-## v2.2.0 (Actual — Compilación 14)
+## v2.2.2 (Actual — Compilación 16)
+
+### Paridad Estricta de Colores Adaptables por Álbum
+- **Paleta idéntica en todas las pistas de un mismo álbum**: unifica la clave de extracción y caché por álbum (`albumId`, nombre de álbum y artista principal/del álbum normalizados) en *Reproduciendo ahora*, minireproductor, visor de letras, menú de compartir y badges técnicos (`FLAC · LOSSLESS`, salida de audio), evitando variaciones visuales al cambiar entre canciones del mismo disco o entre distintos formatos (lossless/lossy).
+- **Respaldo por pista y búsqueda instantánea sin parpadeos**: mantiene extracción individual únicamente cuando la pista no pertenece a un álbum válido o incorpora una carátula visualmente distinta a la del álbum, con lectura síncrona de caché en memoria (`peekCachedDynamicColors`) para evitar destellos en el cuadro inicial y gestión segura ante carátulas nulas o corruptas.
+
+### Rendimiento, Caché de Miniaturas y Persistencia Ligera
+- **Caché acotada en disco para carátulas locales (`50–96 MB`)**: almacena miniaturas comprimidas y reescaladas dentro de `cacheDir` con invalidación versionada inmediata al editar etiquetas o portadas, evitando re-decodificar archivos con `MediaMetadataRetriever` tras reinicios.
+- **Cliente HTTP compartido y caché pública aislada**: consolida la red sobre una instancia única de `OkHttpClient` con caché en disco restringida estrictamente a peticiones públicas `GET` de Deezer y LRCLIB, forzando red sin caché (`no-store`) en Last.fm, DeepSeek y solicitudes con claves o encabezados de autorización.
+- **Persistencia de posición desacoplada y animaciones eficientes**: guarda la posición exacta y estado de reproducción sin re-serializar el JSON completo de la cola en ticks/pausas/búsquedas, y mueve el degradado de fondo y ecualizador animado a fase de dibujo (`drawBehind` / `graphicsLayer`) pausados fuera de ciclo `STARTED`.
+
+### Seguridad, Integridad de Archivos y Limpieza
+- **Aislamiento de credenciales y exclusión de respaldos**: separa la clave de DeepSeek y sesión/credenciales de Last.fm en `sonora_secrets_prefs` con migración transparente desde versiones previas, excluyéndolas de Auto Backup y transferencia entre dispositivos (`backup_rules.xml` y `data_extraction_rules.xml`).
+- **Verificación OAuth en Last.fm y escritura atómica MP3/FLAC**: exige estado pendiente con ventana de 10 minutos al procesar callbacks de Last.fm; verifica espacio disponible, estructura ID3v2/FLAC y longitud íntegra de audio antes de escribir al archivo original con reversión automática ante fallos, y elimina todos los operadores `!!` del código fuente.
+
+---
+
+## v2.2.1 (Compilación 15)
+
+### Compartir Letras Mejorado: Modo Horizontal, Recorte Fino y Foto Personalizada
+- **Plantilla inspirada en el reproductor horizontal (`16:9`)**: exporta tarjetas y videos en horizontal o vertical reproduciendo fielmente la jerarquía, desplazamiento suave de versos y paleta adaptable del menú de letras.
+- **Recorte manual en video y personalización completa**: controles finos de inicio/fin en `.mp4`, vista previa en bucle, modo **Solo letra**, *Solo traducción* y *Bilingüe*, fondo con foto de galería y ajuste de brillo, tipografías, alineación y marca de agua opcional.
+
+### Visualizador, Diseño de Colección y Visor de Letras Limpio
+- **Visualizador de audio y modo horizontal dividido**: añade visualizador configurable en *Reproduciendo ahora* (barras, píldoras y onda) y pantalla dividida horizontal para letras, junto a vistas en cuadrícula, círculos o lista para *Colección* y botón persistente de ajustes.
+- **Visor de letras simplificado por línea activa**: retira QQ Music, el barrido karaoke palabra por palabra y pausas con icono musical (`♪`) para ofrecer desplazamiento más fluido y sincronización directa más fiable.
+
+---
+
+## v2.2.0 (Compilación 14)
 
 ### Color Dominante Inteligente de Carátulas
 - **Extracción fiel del color predominante (`Palette` + muestreo de perímetro)**: combina `Palette.Builder` (`maximumColorCount(24)`) con muestreo ponderado de los bordes externos de la portada, filtrando blancos puros (`luminance > 0.90`) y negros puros (`luminance < 0.08`) y eligiendo el tono mayoritario (con `vibrantSwatch` solo como desempate) para que detalles pequeños de contraste no reemplacen el color dominante real.

@@ -139,8 +139,27 @@ private val openSourceNotices = listOf(
 
 private val changelogReleases = listOf(
     ChangelogRelease(
-        version = "v2.2.0",
+        version = "v2.2.2",
         tag = "Actual",
+        items = listOf(
+            "Paridad estricta de colores adaptables por álbum: todas las canciones de un mismo disco utilizan exactamente la misma paleta y acentos en Reproduciendo ahora, minireproductor, visor de letras, compartir y badges de calidad, conservando el cálculo individual solo cuando no hay álbum o la pista incluye una carátula distinta.",
+            "Caché en disco acotada para miniaturas locales (50–96 MB): evita extraer portadas repetidamente al reiniciar manteniendo la carga ágil y con invalidación inmediata al editar etiquetas o carátulas.",
+            "Fluidez mejorada y menor consumo: cliente HTTP unificado con caché aislada solo para consultas públicas de Deezer y LRCLIB, guardado rápido de la posición exacta sin re-serializar la cola completa y degradados o barras animadas optimizados en fase de dibujo.",
+            "Seguridad e integridad en archivos y cuentas: credenciales aisladas fuera de copias de seguridad automáticas, verificación temporal (10 min) al autorizar Last.fm, comprobación estructural con respaldo ante fallos al guardar etiquetas MP3/FLAC y eliminación total de accesos nulos forzados."
+        )
+    ),
+    ChangelogRelease(
+        version = "v2.2.1",
+        tag = "Anterior",
+        items = listOf(
+            "Compartir letras horizontal (16:9) y recorte manual de video: nueva plantilla fiel al reproductor horizontal de letras, ajuste manual fino de inicio y fin en clips .mp4, previsualización en bucle, modo Solo letra sobre foto personalizada con brillo ajustable, tipografías, alineación y marca de agua opcional.",
+            "Visualizador de audio y modo horizontal dividido: espectro configurable (barras, píldoras y onda) en Reproduciendo ahora, vista horizontal dividida para letras y estilos de colección en cuadrícula, círculos o lista.",
+            "Limpieza del visor y proveedor de letras: retira QQ Music, el barrido palabra por palabra y las pausas con icono musical para priorizar un desplazamiento más fluido por línea activa y el botón Sincronizar."
+        )
+    ),
+    ChangelogRelease(
+        version = "v2.2.0",
+        tag = "Anterior",
         items = listOf(
             "Extracción inteligente del color dominante real: combina Palette (24 colores) con muestreo ponderado del perímetro de la carátula, filtrando blancos y negros extremos para reflejar siempre el color visual predominante en Reproduciendo ahora y Letras con contraste calibrado.",
             "Reproduciendo ahora con jerarquía vertical limpia en 3 niveles (Título → Artista → Álbum sin año): elimina las cápsulas anteriores y aplica marquee continuo con acceso directo independiente al artista y al álbum.",
