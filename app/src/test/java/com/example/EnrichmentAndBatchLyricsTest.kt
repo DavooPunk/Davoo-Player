@@ -578,6 +578,9 @@ class EnrichmentAndBatchLyricsTest {
         composeTestRule.waitForIdle()
 
         composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("settings_categories"))
+        composeTestRule.onNodeWithTag("settings_category_lyrics").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("settings_list")
             .performScrollToNode(hasTestTag("settings_batch_autotag_row"))
         composeTestRule.onNodeWithTag("settings_batch_autotag_row").assertIsDisplayed().performClick()
         composeTestRule.waitForIdle()

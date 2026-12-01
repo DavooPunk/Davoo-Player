@@ -738,7 +738,11 @@ data class ArtistSplitSettings(
 enum class VisualizerStyle(val label: String) {
     BARS("Barras"),
     WAVE("Onda"),
-    PILLS("Píldoras")
+    PILLS("Píldoras"),
+    SQUARES("Cuadradas"),
+    ANALOG_VU("Analógico / VU"),
+    MIRRORED("Simétrico / Espejo"),
+    DOTS("Puntos")
 }
 
 enum class VisualizerDensity(

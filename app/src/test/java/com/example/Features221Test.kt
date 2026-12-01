@@ -291,7 +291,7 @@ class Features221Test {
         val prefsStore = PlaybackPreferencesStore(context)
         val customVisualizer = VisualizerPreferences(
             enabled = true,
-            style = VisualizerStyle.WAVE,
+            style = VisualizerStyle.ANALOG_VU,
             density = VisualizerDensity.HIGH,
             colorMode = VisualizerColorMode.THEME_ACCENT
         )
@@ -329,6 +329,23 @@ class Features221Test {
         assertEquals(VisualizerPreferences(), legacyRestored.visualizerPreferences)
         assertTrue(legacyRestored.landscapeLyricsEnabled)
         assertEquals(CollectionLayoutPreferences(), legacyRestored.collectionLayoutPreferences)
+
+        context.getSharedPreferences("sonora_audio_prefs", Context.MODE_PRIVATE)
+            .edit()
+            .putString(
+                "visualizer_preferences_json",
+                """{"enabled":false,"styleName":"FUTURE_STYLE","densityName":"HIGH","colorModeName":"THEME_ACCENT"}"""
+            )
+            .commit()
+        assertEquals(
+            VisualizerPreferences(
+                enabled = false,
+                style = VisualizerStyle.BARS,
+                density = VisualizerDensity.HIGH,
+                colorMode = VisualizerColorMode.THEME_ACCENT
+            ),
+            prefsStore.loadVisualizerPreferences()
+        )
     }
 
     @Test
@@ -428,10 +445,27 @@ class Features221Test {
         }
 
         composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("settings_categories"))
+        composeTestRule.onNodeWithTag("settings_category_appearance").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("settings_list")
             .performScrollToNode(hasTestTag("settings_visualizer_style_wave"))
         composeTestRule.onNodeWithTag("settings_visualizer_style_wave").performScrollTo().performClick()
         composeTestRule.waitForIdle()
         assertEquals(VisualizerStyle.WAVE, visualizerState.style)
+
+        for (style in listOf(
+            VisualizerStyle.SQUARES,
+            VisualizerStyle.ANALOG_VU,
+            VisualizerStyle.MIRRORED,
+            VisualizerStyle.DOTS
+        )) {
+            val styleTag = "settings_visualizer_style_${style.name.lowercase()}"
+            composeTestRule.onNodeWithTag("settings_list")
+                .performScrollToNode(hasTestTag(styleTag))
+            composeTestRule.onNodeWithTag(styleTag).performScrollTo().performClick()
+            composeTestRule.waitForIdle()
+            assertEquals(style, visualizerState.style)
+        }
 
         composeTestRule.onNodeWithTag("settings_visualizer_density_high").performScrollTo().performClick()
         composeTestRule.waitForIdle()
@@ -441,6 +475,10 @@ class Features221Test {
         composeTestRule.waitForIdle()
         assertEquals(VisualizerColorMode.THEME_ACCENT, visualizerState.colorMode)
 
+        composeTestRule.onNodeWithTag("settings_back_button").performClick()
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("settings_categories"))
+        composeTestRule.onNodeWithTag("settings_category_lyrics").performScrollTo().performClick()
         composeTestRule.onNodeWithTag("settings_list")
             .performScrollToNode(hasTestTag("settings_landscape_lyrics_switch"))
         composeTestRule.onNodeWithTag("settings_landscape_lyrics_switch")
@@ -450,6 +488,10 @@ class Features221Test {
         composeTestRule.waitForIdle()
         assertFalse(landscapeState)
 
+        composeTestRule.onNodeWithTag("settings_back_button").performClick()
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("settings_categories"))
+        composeTestRule.onNodeWithTag("settings_category_library").performScrollTo().performClick()
         composeTestRule.onNodeWithTag("settings_list")
             .performScrollToNode(hasTestTag("settings_collection_style_circles"))
         composeTestRule.onNodeWithTag("settings_collection_style_circles").performScrollTo().performClick()
@@ -498,6 +540,12 @@ class Features221Test {
         composeTestRule.onNodeWithTag("now_playing_audio_visualizer").assertIsDisplayed()
         composeTestRule.onNodeWithTag("now_playing_tech_badge").assertIsDisplayed()
         composeTestRule.onNodeWithTag("now_playing_output_badge").assertIsDisplayed()
+
+        for (style in VisualizerStyle.entries) {
+            visualizerState = visualizerState.copy(style = style)
+            composeTestRule.waitForIdle()
+            composeTestRule.onNodeWithTag("now_playing_audio_visualizer").assertIsDisplayed()
+        }
 
         visualizerState = visualizerState.copy(enabled = false)
         composeTestRule.waitForIdle()

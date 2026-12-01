@@ -1,6 +1,9 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.basicMarquee
@@ -82,10 +85,12 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -93,6 +98,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -551,8 +557,9 @@ fun PlaylistDetailScreen(
 
     var isSelectionMode by remember { mutableStateOf(false) }
     var selectedEntryIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    var draggedEntryId by remember(playlist?.id) { mutableStateOf<Long?>(null) }
     val listState = rememberLazyListState()
-    val reorderThresholdPx = with(LocalDensity.current) { 40.dp.toPx() }
+    val reorderThresholdPx = with(LocalDensity.current) { 72.dp.toPx() }
 
     val playlistTracks = playlist?.tracks.orEmpty()
     val selectedTracks by remember(playlistTracks, selectedEntryIds) {
@@ -913,8 +920,42 @@ fun PlaylistDetailScreen(
                         val entryId = playlistEntryId(track, index)
                         val isCurrent = playbackState.currentTrack?.id == track.id
                         val isSelected = entryId in selectedEntryIds
+                        val isDragged = draggedEntryId == entryId
+                        val currentIndexState = rememberUpdatedState(index)
+                        val trackCountState = rememberUpdatedState(playlist.tracks.size)
+                        val moveTrackCallback = rememberUpdatedState(onMoveTrack)
+                        val draggedScale by animateFloatAsState(
+                            targetValue = if (isDragged) 1.025f else 1f,
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioNoBouncy,
+                                stiffness = Spring.StiffnessMediumLow
+                            ),
+                            label = "playlist_drag_scale_$entryId"
+                        )
+                        val draggedElevation by animateFloatAsState(
+                            targetValue = if (isDragged) 8f else 0f,
+                            animationSpec = spring(
+                                dampingRatio = Spring.DampingRatioNoBouncy,
+                                stiffness = Spring.StiffnessMediumLow
+                            ),
+                            label = "playlist_drag_elevation_$entryId"
+                        )
                         TrackRow(
                             track = track,
+                            modifier = Modifier
+                                .animateItem(
+                                    placementSpec = spring(
+                                        dampingRatio = Spring.DampingRatioNoBouncy,
+                                        stiffness = Spring.StiffnessMediumLow
+                                    )
+                                )
+                                .graphicsLayer {
+                                    scaleX = draggedScale
+                                    scaleY = draggedScale
+                                    shadowElevation = draggedElevation.dp.toPx()
+                                    shape = RoundedCornerShape(14.dp)
+                                }
+                                .zIndex(if (isDragged) 1f else 0f),
                             compactPlaylistLayout = true,
                             isCurrentTrack = isCurrent,
                             isPlaying = isCurrent && playbackState.isPlaying,
@@ -935,6 +976,7 @@ fun PlaylistDetailScreen(
                             },
                             isSelectionMode = isSelectionMode,
                             isSelected = isSelected,
+                            isDragged = isDragged,
                             onPlayNext = { onPlayNext(track) },
                             onAddToQueue = { onAddToQueue(track) },
                             onAddToPlaylist = { onAddToOtherPlaylist(track) },
@@ -948,22 +990,47 @@ fun PlaylistDetailScreen(
                                     onClick = {},
                                     modifier = Modifier
                                         .minimumInteractiveComponentSize()
-                                        .pointerInput(playlist.id, index, playlist.tracks.size) {
+                                        .pointerInput(playlist.id, entryId) {
                                             var dragDistance = 0f
-                                            var currentIndex = index
-                                            detectDragGestures { change, dragAmount ->
+                                            var draggedIndex = currentIndexState.value
+                                            detectDragGestures(
+                                                onDragStart = { _ ->
+                                                    dragDistance = 0f
+                                                    draggedIndex = currentIndexState.value
+                                                    draggedEntryId = entryId
+                                                },
+                                                onDragEnd = {
+                                                    if (draggedEntryId == entryId) draggedEntryId = null
+                                                },
+                                                onDragCancel = {
+                                                    if (draggedEntryId == entryId) draggedEntryId = null
+                                                }
+                                            ) { change, dragAmount ->
                                                 change.consume()
                                                 dragDistance += dragAmount.y
-                                                if (dragDistance >= reorderThresholdPx &&
-                                                    currentIndex < playlist.tracks.lastIndex
-                                                ) {
-                                                    onMoveTrack(playlist.id, currentIndex, currentIndex + 1)
-                                                    currentIndex++
-                                                    dragDistance = 0f
-                                                } else if (dragDistance <= -reorderThresholdPx && currentIndex > 0) {
-                                                    onMoveTrack(playlist.id, currentIndex, currentIndex - 1)
-                                                    currentIndex--
-                                                    dragDistance = 0f
+                                                if (dragDistance >= reorderThresholdPx) {
+                                                    val steps = (dragDistance / reorderThresholdPx).toInt()
+                                                    val targetIndex = (draggedIndex + steps)
+                                                        .coerceAtMost(trackCountState.value - 1)
+                                                    val movedSteps = targetIndex - draggedIndex
+                                                    if (movedSteps > 0) {
+                                                        moveTrackCallback.value(playlist.id, draggedIndex, targetIndex)
+                                                        draggedIndex = targetIndex
+                                                        dragDistance -= movedSteps * reorderThresholdPx
+                                                    } else {
+                                                        dragDistance = 0f
+                                                    }
+                                                } else if (dragDistance <= -reorderThresholdPx) {
+                                                    val steps = (-dragDistance / reorderThresholdPx).toInt()
+                                                    val targetIndex = (draggedIndex - steps).coerceAtLeast(0)
+                                                    val movedSteps = draggedIndex - targetIndex
+                                                    if (movedSteps > 0) {
+                                                        moveTrackCallback.value(playlist.id, draggedIndex, targetIndex)
+                                                        draggedIndex = targetIndex
+                                                        dragDistance += movedSteps * reorderThresholdPx
+                                                    } else {
+                                                        dragDistance = 0f
+                                                    }
                                                 }
                                             }
                                         }

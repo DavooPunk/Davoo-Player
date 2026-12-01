@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.dp
 import androidx.room.Room
@@ -482,6 +483,9 @@ class Features211Test {
         }
         composeTestRule.waitForIdle()
 
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("settings_categories"))
+        composeTestRule.onNodeWithTag("settings_category_audio").performScrollTo().performClick()
         composeTestRule.onNodeWithTag("settings_list")
             .performScrollToNode(hasTestTag("settings_replaygain_preamp_reset_button"))
         composeTestRule.onNodeWithTag("settings_replaygain_preamp_slider").assertIsDisplayed()

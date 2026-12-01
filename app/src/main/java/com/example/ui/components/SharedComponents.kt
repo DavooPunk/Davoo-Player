@@ -371,6 +371,7 @@ fun TrackRow(
     compactPlaylistLayout: Boolean = false,
     isSelectionMode: Boolean = false,
     isSelected: Boolean = false,
+    isDragged: Boolean = false,
     onLongClick: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
@@ -398,6 +399,7 @@ fun TrackRow(
     }
 
     val rowBackground = when {
+        isDragged -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.56f)
         isSelectionMode && isSelected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f)
         isCurrentTrack -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f)
         else -> Color.Transparent

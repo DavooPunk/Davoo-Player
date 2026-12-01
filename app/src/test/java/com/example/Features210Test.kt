@@ -358,6 +358,9 @@ class Features210Test {
         composeTestRule.waitForIdle()
 
         composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("settings_categories"))
+        composeTestRule.onNodeWithTag("settings_category_audio").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("settings_list")
             .performScrollToNode(hasTestTag("settings_replaygain_scanner_row"))
         composeTestRule.onNodeWithTag("settings_replaygain_scanner_row").assertIsDisplayed().performClick()
         assertTrue(scannerOpened)
@@ -618,6 +621,9 @@ class Features210Test {
         }
         composeTestRule.waitForIdle()
 
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("settings_categories"))
+        composeTestRule.onNodeWithTag("settings_category_lyrics").performScrollTo().performClick()
         composeTestRule.onNodeWithTag("settings_list")
             .performScrollToNode(hasTestTag("settings_engine_deepseek"))
         composeTestRule.onNodeWithTag("settings_engine_deepseek").assertIsDisplayed().performClick()
