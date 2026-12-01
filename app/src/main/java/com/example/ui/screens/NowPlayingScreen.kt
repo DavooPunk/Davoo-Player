@@ -1110,6 +1110,120 @@ private fun NowPlayingAudioVisualizer(
                 }
             }
 
+            VisualizerStyle.SQUARES -> {
+                val gap = (w / (barCount * 2.2f)).coerceIn(2f, 8f)
+                val barW = ((w - gap * (barCount - 1)) / barCount).coerceAtLeast(2f)
+                val totalW = barCount * barW + (barCount - 1) * gap
+                val startX = (w - totalW) / 2f
+
+                for (i in 0 until barCount) {
+                    val distRatio = (abs(i - centerIdx) / centerIdx.coerceAtLeast(1.0)).toFloat()
+                    val envelope = (1f - distRatio * 0.48f).coerceIn(0.32f, 1f)
+                    val harmonic = if (shouldAnimate) {
+                        0.50 + 0.30 * sin(phase * 2.0 + i * 0.55) + 0.20 * cos(phase * 3.0 - i * 0.85)
+                    } else {
+                        0.28 + 0.16 * sin(i * 0.7)
+                    }
+                    val level = (harmonic.toFloat() * envelope * activeAmp).coerceIn(0.14f, 1f)
+                    val barH = (h * level).coerceAtLeast(4f)
+                    drawRect(
+                        color = color.copy(alpha = (0.60f + 0.40f * level).coerceIn(0.35f, 1f)),
+                        topLeft = Offset(startX + i * (barW + gap), h - barH),
+                        size = Size(barW, barH)
+                    )
+                }
+            }
+
+            VisualizerStyle.ANALOG_VU -> {
+                val segmentCount = (barCount / 2).coerceAtLeast(8)
+                val gap = (w / (segmentCount * 2.2f)).coerceIn(1f, 4f)
+                val segmentW = ((w - gap * (segmentCount - 1)) / segmentCount).coerceAtLeast(2f)
+                val totalW = segmentCount * segmentW + (segmentCount - 1) * gap
+                val startX = (w - totalW) / 2f
+                val rowGap = (h * 0.12f).coerceAtLeast(2f)
+                val segmentH = ((h - rowGap) / 2f).coerceAtLeast(3f)
+
+                for (row in 0..1) {
+                    val rowPhase = if (row == 0) 0.0 else 1.4
+                    val level = if (shouldAnimate) {
+                        (0.62 + 0.26 * sin(phase * 1.7 + rowPhase)).toFloat()
+                    } else {
+                        (0.42 + 0.08 * cos(rowPhase)).toFloat()
+                    }
+                    val litSegments = (level * segmentCount).toInt().coerceIn(1, segmentCount)
+                    for (segment in 0 until segmentCount) {
+                        val isLit = segment < litSegments
+                        drawRect(
+                            color = if (isLit) color.copy(alpha = 0.92f) else secondaryColor.copy(alpha = 0.35f),
+                            topLeft = Offset(
+                                startX + segment * (segmentW + gap),
+                                row * (segmentH + rowGap)
+                            ),
+                            size = Size(segmentW, segmentH)
+                        )
+                    }
+                }
+            }
+
+            VisualizerStyle.MIRRORED -> {
+                val gap = (w / (barCount * 2.2f)).coerceIn(2f, 8f)
+                val barW = ((w - gap * (barCount - 1)) / barCount).coerceAtLeast(2f)
+                val totalW = barCount * barW + (barCount - 1) * gap
+                val startX = (w - totalW) / 2f
+                val midY = h / 2f
+
+                for (i in 0 until barCount) {
+                    val distRatio = (abs(i - centerIdx) / centerIdx.coerceAtLeast(1.0)).toFloat()
+                    val envelope = (1f - distRatio * 0.48f).coerceIn(0.32f, 1f)
+                    val harmonic = if (shouldAnimate) {
+                        0.50 + 0.30 * sin(phase * 2.0 + i * 0.55) + 0.20 * cos(phase * 3.0 - i * 0.85)
+                    } else {
+                        0.28 + 0.16 * sin(i * 0.7)
+                    }
+                    val level = (harmonic.toFloat() * envelope * activeAmp).coerceIn(0.14f, 1f)
+                    val halfHeight = (h * 0.44f * level).coerceAtLeast(2f)
+                    val left = startX + i * (barW + gap)
+                    drawRect(
+                        color = color.copy(alpha = (0.60f + 0.40f * level).coerceIn(0.35f, 1f)),
+                        topLeft = Offset(left, midY - halfHeight),
+                        size = Size(barW, halfHeight)
+                    )
+                    drawRect(
+                        color = secondaryColor.copy(alpha = (0.70f + 0.30f * level).coerceIn(0.35f, 1f)),
+                        topLeft = Offset(left, midY),
+                        size = Size(barW, halfHeight)
+                    )
+                }
+                drawLine(
+                    color = secondaryColor.copy(alpha = 0.55f),
+                    start = Offset(0f, midY),
+                    end = Offset(w, midY),
+                    strokeWidth = 1.dp.toPx()
+                )
+            }
+
+            VisualizerStyle.DOTS -> {
+                val dotCount = barCount
+                val spacing = w / (dotCount + 1)
+                val baseRadius = (h / 10f).coerceIn(2f, 6f)
+                val midY = h / 2f
+
+                for (i in 0 until dotCount) {
+                    val wave = if (shouldAnimate) {
+                        (0.5 + 0.5 * sin(phase * 2.0 + i * 0.72)).toFloat()
+                    } else {
+                        (0.35 + 0.25 * sin(i * 0.72)).toFloat()
+                    }
+                    val radius = baseRadius * (0.55f + wave * 0.85f)
+                    val y = midY + sin(phase + i * 0.62).toFloat() * h * 0.18f * wave * activeAmp
+                    drawCircle(
+                        color = color.copy(alpha = (0.55f + wave * 0.45f).coerceIn(0.35f, 1f)),
+                        radius = radius,
+                        center = Offset(spacing * (i + 1), y)
+                    )
+                }
+            }
+
             VisualizerStyle.PILLS -> {
                 val pillCount = (barCount * 0.75f).toInt().coerceIn(10, 28)
                 val pillCenter = (pillCount - 1) / 2.0

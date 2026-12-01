@@ -1087,16 +1087,27 @@ class ExampleRobolectricTest {
         Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("settings_screen").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("settings_categories"))
+        composeTestRule.onNodeWithTag("settings_category_library").performScrollTo().performClick()
         composeTestRule.onNodeWithTag("settings_refresh_library_row").performClick()
         assertTrue(refreshTriggered)
 
         // Switch translation engine in Settings
+        composeTestRule.onNodeWithTag("settings_back_button").performClick()
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("settings_categories"))
+        composeTestRule.onNodeWithTag("settings_category_lyrics").performScrollTo().performClick()
         composeTestRule.onNodeWithTag("settings_list")
             .performScrollToNode(hasTestTag("settings_engine_google"))
         composeTestRule.onNodeWithTag("settings_engine_google").performClick()
         assertEquals(com.example.ai.TranslationEngine.GOOGLE, selectedEngine.value)
 
         // Open About & Legal from Settings
+        composeTestRule.onNodeWithTag("settings_back_button").performClick()
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("settings_categories"))
+        composeTestRule.onNodeWithTag("settings_category_data").performScrollTo().performClick()
         composeTestRule.onNodeWithTag("settings_list")
             .performScrollToNode(hasTestTag("settings_about_legal_row"))
         composeTestRule.onNodeWithTag("settings_about_legal_row").performClick()
@@ -1713,6 +1724,90 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("confirm_playlist_batch_remove_button").performClick()
         composeTestRule.waitForIdle()
         assertEquals(listOf(100L, 102L), removedIds)
+    }
+
+    @Test
+    fun `playlistDetailScreen smoothly reorders several positions without losing selection`() {
+        val playlistTracks = listOf("p1", "p2", "p3", "p4").mapIndexed { idx, id ->
+            AudioTrack(
+                id = id,
+                contentUri = "content://media/external/audio/media/${800 + idx}",
+                title = "Reorder Track ${idx + 1}",
+                artist = "Band",
+                album = "LP",
+                albumId = 30L + idx,
+                albumArtUri = null,
+                durationMs = 210_000L,
+                format = AudioFormat.FLAC,
+                mimeType = "audio/flac",
+                sizeBytes = 25_000_000L,
+                dateAddedSec = 300L + idx,
+                folderName = "Music",
+                playlistEntryId = 100L + idx
+            )
+        }
+        val orderedTracks = androidx.compose.runtime.mutableStateOf(playlistTracks)
+        val playlist = com.example.model.PlaylistSummary(
+            id = 43L,
+            name = "Reordenar",
+            description = "",
+            createdAt = 2000L,
+            tracks = playlistTracks
+        )
+        var addedToOther: List<AudioTrack> = emptyList()
+
+        composeTestRule.setContent {
+            SonoraTheme {
+                com.example.ui.screens.PlaylistDetailScreen(
+                    playlist = playlist.copy(tracks = orderedTracks.value),
+                    allTracks = playlistTracks,
+                    playbackState = com.example.playback.PlaybackUiState(),
+                    onBack = {},
+                    onPlayTracks = { _, _ -> },
+                    onShuffleTracks = {},
+                    onPlayNext = {},
+                    onAddToQueue = {},
+                    onAddToOtherPlaylist = {},
+                    onAddSelectedTracks = { _, _, _ -> },
+                    onRemoveTrack = { _, _ -> },
+                    onMoveTrack = { _, fromIndex, toIndex ->
+                        orderedTracks.value = orderedTracks.value.toMutableList().apply {
+                            add(toIndex, removeAt(fromIndex))
+                        }
+                    },
+                    onUpdatePlaylist = { _, _, _ -> },
+                    onDeletePlaylist = {},
+                    bottomContentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+                    onAddTracksToOtherPlaylist = { addedToOther = it }
+                )
+            }
+        }
+
+        Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("playlist_select_mode_button").performClick()
+        composeTestRule.onNodeWithTag("playlist_detail_lazy_column")
+            .performScrollToNode(hasTestTag("track_row_101"))
+        composeTestRule.onNodeWithTag("track_row_101").performClick()
+        composeTestRule.onNodeWithTag("playlist_detail_lazy_column")
+            .performScrollToNode(hasTestTag("track_row_102"))
+        composeTestRule.onNodeWithTag("track_row_102").performClick()
+
+        composeTestRule.onNodeWithTag("playlist_detail_lazy_column")
+            .performScrollToNode(hasTestTag("playlist_reorder_handle_103"))
+        composeTestRule.onNodeWithTag("playlist_reorder_handle_103").performTouchInput {
+            val start = center
+            down(start)
+            moveTo(start.copy(y = start.y - 170.dp.toPx()), delayMillis = 250)
+            up()
+        }
+        composeTestRule.waitForIdle()
+
+        assertEquals(listOf("p1", "p4", "p2", "p3"), orderedTracks.value.map { it.id })
+        composeTestRule.onNodeWithText("2 sel.").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("playlist_selection_add_to_playlist_button").performClick()
+        assertEquals(listOf("p2", "p3"), addedToOther.map { it.id })
     }
 
     @Test
@@ -2734,6 +2829,9 @@ class ExampleRobolectricTest {
         composeTestRule.waitForIdle()
 
         composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("settings_categories"))
+        composeTestRule.onNodeWithTag("settings_category_data").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("settings_list")
             .performScrollToNode(hasTestTag("settings_about_legal_row"))
         composeTestRule.onNodeWithTag("settings_check_updates_row").assertIsDisplayed().performClick()
         composeTestRule.onNodeWithTag("settings_auto_updates_switch").assertIsDisplayed()
@@ -3039,7 +3137,10 @@ class ExampleRobolectricTest {
         composeTestRule.waitForIdle()
 
         composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("settings_engine_google"))
+            .performScrollToNode(hasTestTag("settings_categories"))
+        composeTestRule.onNodeWithTag("settings_category_audio").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("settings_fade_on_pause_switch"))
         composeTestRule.onAllNodesWithTag("settings_crossfade_slider").assertCountEquals(0)
         composeTestRule.onAllNodesWithTag("settings_replaygain_switch").assertCountEquals(0)
         composeTestRule.onAllNodesWithTag("settings_gapless_switch").assertCountEquals(0)
@@ -4965,6 +5066,19 @@ class ExampleRobolectricTest {
         composeTestRule.waitForIdle()
 
         composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("settings_categories"))
+        for (categoryTag in listOf(
+            "settings_category_library",
+            "settings_category_audio",
+            "settings_category_appearance",
+            "settings_category_lyrics",
+            "settings_category_data"
+        )) {
+            composeTestRule.onNodeWithTag(categoryTag).assertExists()
+        }
+        composeTestRule.onNodeWithTag("settings_category_appearance").performScrollTo().performClick()
+        composeTestRule.onNodeWithText("Apariencia").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("settings_list")
             .performScrollToNode(hasTestTag("settings_theme_mode_light"))
         composeTestRule.onNodeWithTag("settings_theme_mode_dark").assertIsDisplayed()
         composeTestRule.onNodeWithTag("settings_theme_mode_light").performClick()
@@ -4981,6 +5095,11 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("settings_dynamic_colors_switch").performClick()
         assertFalse(appearanceState.value.dynamicArtworkColors)
 
+        composeTestRule.onNodeWithTag("settings_back_button").performClick()
+        composeTestRule.onNodeWithText("Opciones").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("settings_categories"))
+        composeTestRule.onNodeWithTag("settings_category_data").performScrollTo().performClick()
         composeTestRule.onNodeWithTag("settings_list")
             .performScrollToNode(hasTestTag("settings_export_backup_row"))
         composeTestRule.onNodeWithTag("settings_export_backup_row").performClick()

@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -100,6 +101,44 @@ import com.example.model.VisualizerDensity
 import com.example.model.VisualizerPreferences
 import com.example.model.VisualizerStyle
 
+private enum class SettingsCategory(
+    val title: String,
+    val description: String,
+    val icon: ImageVector,
+    val testTag: String
+) {
+    LIBRARY(
+        title = "Biblioteca",
+        description = "Actualizar, importar, almacenamiento y vista de colección",
+        icon = Icons.Rounded.FolderOpen,
+        testTag = "settings_category_library"
+    ),
+    AUDIO(
+        title = "Audio y reproducción",
+        description = "Ecualizador, sonoridad, fundido y temporizador",
+        icon = Icons.Rounded.Equalizer,
+        testTag = "settings_category_audio"
+    ),
+    APPEARANCE(
+        title = "Apariencia",
+        description = "Tema, colores y visualizador",
+        icon = Icons.Rounded.Palette,
+        testTag = "settings_category_appearance"
+    ),
+    LYRICS_METADATA(
+        title = "Letras y metadatos",
+        description = "Autoetiquetado, letras y traducción",
+        icon = Icons.Rounded.Lyrics,
+        testTag = "settings_category_lyrics"
+    ),
+    DATA_APP(
+        title = "Datos y aplicación",
+        description = "Respaldos, actualizaciones y acerca de",
+        icon = Icons.Rounded.Info,
+        testTag = "settings_category_data"
+    )
+}
+
 @Composable
 fun SettingsScreen(
     totalTracksCount: Int,
@@ -157,12 +196,27 @@ fun SettingsScreen(
     val primaryColor = MaterialTheme.colorScheme.primary
     val secondaryColor = MaterialTheme.colorScheme.secondary
     val listState = rememberLazyListState()
+    var selectedCategory by rememberSaveable { mutableStateOf<SettingsCategory?>(null) }
+    var focusTranslatorOnOpen by remember { mutableStateOf(false) }
 
     LaunchedEffect(focusTranslatorSection) {
         if (focusTranslatorSection) {
-            runCatching { listState.animateScrollToItem(7) }
+            focusTranslatorOnOpen = true
+            selectedCategory = SettingsCategory.LYRICS_METADATA
             onConsumedTranslatorFocus()
         }
+    }
+    LaunchedEffect(selectedCategory) {
+        if (selectedCategory == SettingsCategory.LYRICS_METADATA && focusTranslatorOnOpen) {
+            listState.scrollToItem(1)
+        } else {
+            focusTranslatorOnOpen = false
+            listState.scrollToItem(0)
+        }
+    }
+
+    BackHandler(enabled = selectedCategory != null) {
+        selectedCategory = null
     }
 
     Column(
@@ -178,24 +232,27 @@ fun SettingsScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(
-                onClick = onBack,
+                onClick = {
+                    if (selectedCategory == null) onBack() else selectedCategory = null
+                },
                 modifier = Modifier
                     .minimumInteractiveComponentSize()
                     .testTag("settings_back_button")
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                    contentDescription = "Volver a Tu Música"
+                    contentDescription = if (selectedCategory == null) "Volver a Tu Música" else "Volver a Opciones"
                 )
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Opciones",
+                    text = selectedCategory?.title ?: "Opciones",
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "Davoo Player v${BuildConfig.VERSION_NAME} · Audio ligero y abierto",
+                    text = selectedCategory?.description
+                        ?: "Davoo Player v${BuildConfig.VERSION_NAME} · Audio ligero y abierto",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -215,8 +272,43 @@ fun SettingsScreen(
             ),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            if (selectedCategory == null) {
+                item(key = "settings_quick_access") {
+                    SettingsQuickAccess(
+                        themeMode = appearancePreferences.themeMode,
+                        onSelectThemeMode = onSelectThemeMode,
+                        dynamicArtworkColors = appearancePreferences.dynamicArtworkColors,
+                        onToggleDynamicArtworkColors = onToggleDynamicArtworkColors,
+                        onOpenEqualizer = onOpenEqualizer,
+                        onOpenSleepTimer = onOpenSleepTimer,
+                        isSleepTimerActive = isSleepTimerActive,
+                        primaryColor = primaryColor,
+                        secondaryColor = secondaryColor
+                    )
+                }
+                item(key = "settings_categories") {
+                    Column(modifier = Modifier.testTag("settings_categories")) {
+                        SettingsSectionCard(title = "Categorías") {
+                            SettingsCategory.entries.forEachIndexed { index, category ->
+                                SettingsActionRow(
+                                    icon = category.icon,
+                                    iconTint = primaryColor,
+                                    title = category.title,
+                                    subtitle = category.description,
+                                    onClick = { selectedCategory = category },
+                                    testTag = category.testTag
+                                )
+                                if (index < SettingsCategory.entries.lastIndex) {
+                                    SettingsDivider()
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             // 1. Memoria y Biblioteca
-            item(key = "section_storage") {
+            if (selectedCategory == SettingsCategory.LIBRARY) item(key = "section_storage") {
                 SettingsSectionCard(title = "Memoria y biblioteca") {
                     SettingsActionRow(
                         icon = Icons.Rounded.Refresh,
@@ -283,7 +375,7 @@ fun SettingsScreen(
             }
 
             // 1b. Etiquetas y letras en línea (lotes)
-            item(key = "section_enrichment") {
+            if (selectedCategory == SettingsCategory.LYRICS_METADATA) item(key = "section_enrichment") {
                 SettingsSectionCard(title = "Etiquetas y letras (.lrc)") {
                     SettingsActionRow(
                         icon = Icons.Rounded.AutoFixHigh,
@@ -306,7 +398,7 @@ fun SettingsScreen(
             }
 
             // 2. Audio y Ecualización (Crossfade, Gapless & ReplayGain live in Ecualizador y DSP; Scanner & Fade-on-Pause live only here in Opciones)
-            item(key = "section_audio") {
+            if (selectedCategory == SettingsCategory.AUDIO) item(key = "section_audio") {
                 SettingsSectionCard(title = "Audio y ecualización") {
                     val eqSummary = buildList {
                         if (audioSettings.eqEnabled) {
@@ -372,7 +464,7 @@ fun SettingsScreen(
             }
 
             // 2b. Preamp ReplayGain (3.5 mm / DAC) — exclusivo en Opciones
-            item(key = "section_replaygain_preamp") {
+            if (selectedCategory == SettingsCategory.AUDIO) item(key = "section_replaygain_preamp") {
                 var draftTaggedPreamp by remember(audioSettings.replayGainPreampDb) {
                     mutableFloatStateOf(audioSettings.replayGainPreampDb.coerceIn(-6f, 12f))
                 }
@@ -504,7 +596,7 @@ fun SettingsScreen(
             }
 
             // 3. Apariencia (Tema Oscuro / Claro / Sistema + Personalización manual + Colores dinámicos)
-            item(key = "section_personalization") {
+            if (selectedCategory == SettingsCategory.APPEARANCE) item(key = "section_personalization") {
                 SettingsSectionCard(title = "Apariencia") {
                     Column(
                         modifier = Modifier
@@ -635,7 +727,7 @@ fun SettingsScreen(
             }
 
             // 3b. Visualizador y Letras
-            item(key = "section_visualizer_lyrics") {
+            if (selectedCategory == SettingsCategory.APPEARANCE) item(key = "section_visualizer_lyrics") {
                 SettingsSectionCard(title = "Visualizador y letras") {
                     SettingsToggleRow(
                         icon = Icons.Rounded.GraphicEq,
@@ -661,33 +753,38 @@ fun SettingsScreen(
                                 text = "Estilo del visualizador",
                                 style = MaterialTheme.typography.titleSmall
                             )
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                VisualizerStyle.entries.forEach { style ->
-                                    val selected = visualizerPreferences.style == style
-                                    FilterChip(
-                                        selected = selected,
-                                        onClick = {
-                                            onUpdateVisualizerPreferences(visualizerPreferences.copy(style = style))
-                                        },
-                                        label = {
-                                            Text(
-                                                text = style.label,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
-                                            )
-                                        },
-                                        colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
-                                        ),
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .testTag("settings_visualizer_style_${style.name.lowercase()}")
-                                    )
+                            VisualizerStyle.entries.chunked(2).forEach { styleRow ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    styleRow.forEach { style ->
+                                        val selected = visualizerPreferences.style == style
+                                        FilterChip(
+                                            selected = selected,
+                                            onClick = {
+                                                onUpdateVisualizerPreferences(visualizerPreferences.copy(style = style))
+                                            },
+                                            label = {
+                                                Text(
+                                                    text = style.label,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                                                )
+                                            },
+                                            colors = FilterChipDefaults.filterChipColors(
+                                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                            ),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .testTag("settings_visualizer_style_${style.name.lowercase()}")
+                                        )
+                                    }
+                                    if (styleRow.size == 1) {
+                                        Spacer(modifier = Modifier.weight(1f))
+                                    }
                                 }
                             }
 
@@ -765,21 +862,11 @@ fun SettingsScreen(
                         }
                     }
 
-                    SettingsDivider()
-                    SettingsToggleRow(
-                        icon = Icons.Rounded.Lyrics,
-                        iconTint = if (landscapeLyricsEnabled) secondaryColor else MaterialTheme.colorScheme.onSurfaceVariant,
-                        title = "Modo letras en horizontal (Split)",
-                        subtitle = "En orientación horizontal divide portada y controles a la izquierda y letras a la derecha",
-                        checked = landscapeLyricsEnabled,
-                        onCheckedChange = onToggleLandscapeLyrics,
-                        testTag = "settings_landscape_lyrics_switch"
-                    )
                 }
             }
 
             // 3c. Colección (Álbumes y Artistas)
-            item(key = "section_collection_layout") {
+            if (selectedCategory == SettingsCategory.LIBRARY) item(key = "section_collection_layout") {
                 SettingsSectionCard(title = "Colección (Álbumes y Artistas)") {
                     Column(
                         modifier = Modifier
@@ -864,7 +951,7 @@ fun SettingsScreen(
             }
 
             // 4. Traductor de Letras
-            item(key = "section_translator") {
+            if (selectedCategory == SettingsCategory.LYRICS_METADATA) item(key = "section_translator") {
                 SettingsSectionCard(title = "Traductor de letras") {
                     Column(
                         modifier = Modifier
@@ -1102,8 +1189,24 @@ fun SettingsScreen(
                 }
             }
 
+            if (selectedCategory == SettingsCategory.LYRICS_METADATA) {
+                item(key = "section_lyrics_display") {
+                    SettingsSectionCard(title = "Reproducción de letras") {
+                        SettingsToggleRow(
+                            icon = Icons.Rounded.Lyrics,
+                            iconTint = if (landscapeLyricsEnabled) secondaryColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                            title = "Modo letras en horizontal (Split)",
+                            subtitle = "En orientación horizontal divide portada y controles a la izquierda y letras a la derecha",
+                            checked = landscapeLyricsEnabled,
+                            onCheckedChange = onToggleLandscapeLyrics,
+                            testTag = "settings_landscape_lyrics_switch"
+                        )
+                    }
+                }
+            }
+
             // 6. Copia de Seguridad y Restauración (.json)
-            item(key = "section_backup") {
+            if (selectedCategory == SettingsCategory.DATA_APP) item(key = "section_backup") {
                 SettingsSectionCard(title = "Copia de seguridad (.json)") {
                     SettingsActionRow(
                         icon = Icons.Rounded.Upload,
@@ -1140,7 +1243,7 @@ fun SettingsScreen(
             }
 
             // 7. Créditos, Actualizaciones y Soporte
-            item(key = "section_about") {
+            if (selectedCategory == SettingsCategory.DATA_APP) item(key = "section_about") {
                 SettingsSectionCard(title = "Créditos, código abierto y soporte") {
                     SettingsActionRow(
                         icon = Icons.Rounded.SystemUpdate,
@@ -1200,6 +1303,97 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SettingsQuickAccess(
+    themeMode: AppThemeMode,
+    onSelectThemeMode: (AppThemeMode) -> Unit,
+    dynamicArtworkColors: Boolean,
+    onToggleDynamicArtworkColors: (Boolean) -> Unit,
+    onOpenEqualizer: () -> Unit,
+    onOpenSleepTimer: () -> Unit,
+    isSleepTimerActive: Boolean,
+    primaryColor: Color,
+    secondaryColor: Color
+) {
+    SettingsSectionCard(title = "Accesos rápidos") {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text("Tema", style = MaterialTheme.typography.titleSmall)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                AppThemeMode.entries.forEach { mode ->
+                    val selected = themeMode == mode
+                    FilterChip(
+                        selected = selected,
+                        onClick = { onSelectThemeMode(mode) },
+                        label = {
+                            Text(
+                                text = mode.label,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = when (mode) {
+                                    AppThemeMode.DARK -> Icons.Rounded.DarkMode
+                                    AppThemeMode.LIGHT -> Icons.Rounded.LightMode
+                                    AppThemeMode.SYSTEM -> Icons.Rounded.BrightnessAuto
+                                },
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            selectedLeadingIconColor = MaterialTheme.colorScheme.primary
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("settings_theme_mode_${mode.name.lowercase()}")
+                    )
+                }
+            }
+        }
+        SettingsDivider()
+        SettingsToggleRow(
+            icon = Icons.Rounded.Palette,
+            iconTint = if (dynamicArtworkColors) secondaryColor else MaterialTheme.colorScheme.onSurfaceVariant,
+            title = "Usar colores dinámicos de la carátula",
+            subtitle = "Adapta los colores al álbum actual",
+            checked = dynamicArtworkColors,
+            onCheckedChange = onToggleDynamicArtworkColors,
+            testTag = "settings_dynamic_colors_switch"
+        )
+        SettingsDivider()
+        SettingsActionRow(
+            icon = Icons.Rounded.Equalizer,
+            iconTint = primaryColor,
+            title = "Ecualizador y DSP",
+            subtitle = "Abrir ecualizador, efectos y ReplayGain",
+            onClick = onOpenEqualizer,
+            testTag = "settings_quick_equalizer_row"
+        )
+        SettingsDivider()
+        SettingsActionRow(
+            icon = Icons.Rounded.Bedtime,
+            iconTint = secondaryColor,
+            title = "Temporizador de apagado",
+            subtitle = if (isSleepTimerActive) "Temporizador activo" else "Configurar temporizador",
+            onClick = onOpenSleepTimer,
+            testTag = "settings_quick_sleep_timer_row"
+        )
     }
 }
 
