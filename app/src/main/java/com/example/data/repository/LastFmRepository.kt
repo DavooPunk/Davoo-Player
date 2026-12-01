@@ -77,7 +77,8 @@ object LastFmTrackMatcher {
 
 class LastFmRepository(
     private val preferencesStore: PlaybackPreferencesStore,
-    private val apiService: MusicApiService = MusicApiService()
+    private val apiService: MusicApiService = MusicApiService(),
+    private val clockMs: () -> Long = { System.currentTimeMillis() }
 ) {
     private data class DeezerCacheEntry(val enrichment: DeezerTrackEnrichment?)
 
@@ -120,26 +121,48 @@ class LastFmRepository(
     fun buildAuthUrl(): String? {
         val apiKey = getEffectiveApiKey()
         if (apiKey.isBlank()) return null
+        preferencesStore.markLastFmAuthPending(clockMs())
         return "https://www.last.fm/api/auth/?api_key=${Uri.encode(apiKey)}&cb=${Uri.encode(CALLBACK_URI)}"
     }
 
-    suspend fun completeOAuthCallback(token: String): Result<LastFmSession> {
-        val cleanToken = token.trim()
-        if (cleanToken.isEmpty()) {
-            return Result.failure(IllegalArgumentException("Token de Last.fm vacío"))
-        }
-        val apiKey = getEffectiveApiKey()
-        val secret = getEffectiveSharedSecret()
-        if (apiKey.isBlank() || secret.isBlank()) {
-            return Result.failure(IllegalStateException("Configura API Key y Shared Secret de Last.fm"))
-        }
+    fun hasValidPendingAuth(): Boolean {
+        val pendingAt = preferencesStore.loadLastFmAuthPendingTimestampMs()
+        if (pendingAt <= 0L) return false
+        val elapsed = clockMs() - pendingAt
+        return elapsed in 0L..PENDING_AUTH_TTL_MS
+    }
 
-        val sessionResult = apiService.getSession(apiKey, secret, cleanToken)
-        return sessionResult.map { baseSession ->
-            val info = apiService.getUserInfo(apiKey, baseSession.username).getOrNull()
-            val fullSession = baseSession.copy(avatarUrl = info?.avatarUrl)
-            preferencesStore.saveLastFmSession(fullSession)
-            fullSession
+    fun clearPendingAuth() {
+        preferencesStore.clearLastFmAuthPending()
+    }
+
+    suspend fun completeOAuthCallback(token: String): Result<LastFmSession> {
+        if (!hasValidPendingAuth()) {
+            preferencesStore.clearLastFmAuthPending()
+            return Result.failure(
+                IllegalStateException("Solicitud de autorización de Last.fm ausente o expirada. Inicia sesión nuevamente.")
+            )
+        }
+        return try {
+            val cleanToken = token.trim()
+            if (cleanToken.isEmpty()) {
+                return Result.failure(IllegalArgumentException("Token de Last.fm vacío"))
+            }
+            val apiKey = getEffectiveApiKey()
+            val secret = getEffectiveSharedSecret()
+            if (apiKey.isBlank() || secret.isBlank()) {
+                return Result.failure(IllegalStateException("Configura API Key y Shared Secret de Last.fm"))
+            }
+
+            val sessionResult = apiService.getSession(apiKey, secret, cleanToken)
+            sessionResult.map { baseSession ->
+                val info = apiService.getUserInfo(apiKey, baseSession.username).getOrNull()
+                val fullSession = baseSession.copy(avatarUrl = info?.avatarUrl)
+                preferencesStore.saveLastFmSession(fullSession)
+                fullSession
+            }
+        } finally {
+            preferencesStore.clearLastFmAuthPending()
         }
     }
 
@@ -331,6 +354,7 @@ class LastFmRepository(
 
     companion object {
         const val CALLBACK_URI = "davooplayer://lastfm-callback"
+        const val PENDING_AUTH_TTL_MS = 10L * 60L * 1000L
         private const val PLACEHOLDER_API_KEY = "LASTFM_API_KEY_DEFAULT_VALUE"
         private const val PLACEHOLDER_SHARED_SECRET = "LASTFM_SHARED_SECRET_DEFAULT_VALUE"
         private const val MAX_DEEZER_CACHE_ENTRIES = 200

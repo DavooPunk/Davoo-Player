@@ -194,24 +194,30 @@ object LyricsVideoExporter {
     ) {
         onProgress(0.20f, "Cargando carátula…")
         currentCoroutineContext().ensureActive()
+        val pngWidth = LyricsShareCardRenderer.pngWidthFor(spec.orientation)
+        val pngHeight = LyricsShareCardRenderer.pngHeightFor(spec.orientation)
         val artwork = withContext(Dispatchers.IO) {
             LyricsShareCardRenderer.loadArtworkBitmap(context, spec.track, maxSizePx = 900)
         }
         val customPhoto = withContext(Dispatchers.IO) {
-            LyricsShareCardRenderer.loadCustomPhotoBitmap(context, spec.customPhotoUri, maxSizePx = 1080)
+            LyricsShareCardRenderer.loadCustomPhotoBitmap(
+                context,
+                spec.customPhotoUri,
+                maxSizePx = maxOf(pngWidth, pngHeight)
+            )
         }
         var blurred: Bitmap? = null
         val canvasBitmap = Bitmap.createBitmap(
-            LyricsShareCardRenderer.PNG_WIDTH,
-            LyricsShareCardRenderer.PNG_HEIGHT,
+            pngWidth,
+            pngHeight,
             Bitmap.Config.ARGB_8888
         )
         try {
             if (customPhoto == null && spec.style == ShareCardStyle.BLURRED_ARTWORK && artwork != null) {
                 blurred = LyricsShareCardRenderer.createBlurredBackgroundBitmap(
                     source = artwork,
-                    targetWidth = LyricsShareCardRenderer.PNG_WIDTH,
-                    targetHeight = LyricsShareCardRenderer.PNG_HEIGHT
+                    targetWidth = pngWidth,
+                    targetHeight = pngHeight
                 )
             }
             onProgress(0.55f, "Renderizando tarjeta…")
@@ -219,8 +225,8 @@ object LyricsVideoExporter {
             val canvas = Canvas(canvasBitmap)
             LyricsShareCardRenderer.drawShareCardFrame(
                 canvas = canvas,
-                width = LyricsShareCardRenderer.PNG_WIDTH,
-                height = LyricsShareCardRenderer.PNG_HEIGHT,
+                width = pngWidth,
+                height = pngHeight,
                 spec = spec,
                 artworkBitmap = artwork,
                 blurredBgBitmap = blurred,
@@ -279,18 +285,20 @@ object LyricsVideoExporter {
         currentCoroutineContext().ensureActive()
 
         val requestedResolution = spec.videoResolution
+        val reqWidth = requestedResolution.widthFor(spec.orientation)
+        val reqHeight = requestedResolution.heightFor(spec.orientation)
         val artwork = withContext(Dispatchers.IO) {
             LyricsShareCardRenderer.loadArtworkBitmap(
                 context = context,
                 track = spec.track,
-                maxSizePx = if (requestedResolution.width >= 1080) 960 else 720
+                maxSizePx = if (maxOf(reqWidth, reqHeight) >= 1920) 960 else 720
             )
         }
         val customPhoto = withContext(Dispatchers.IO) {
             LyricsShareCardRenderer.loadCustomPhotoBitmap(
                 context = context,
                 uriString = spec.customPhotoUri,
-                maxSizePx = requestedResolution.width.coerceAtLeast(720)
+                maxSizePx = maxOf(reqWidth, reqHeight).coerceAtLeast(1080)
             )
         }
 
@@ -307,8 +315,8 @@ object LyricsVideoExporter {
             fun createConfiguredEncoder(res: ShareVideoResolution): MediaCodec {
                 val fmt = MediaFormat.createVideoFormat(
                     VIDEO_MIME,
-                    res.width,
-                    res.height
+                    res.widthFor(spec.orientation),
+                    res.heightFor(spec.orientation)
                 ).apply {
                     setInteger(
                         MediaFormat.KEY_COLOR_FORMAT,
@@ -339,8 +347,8 @@ object LyricsVideoExporter {
                 }
             }
 
-            val targetWidth = activeResolution.width
-            val targetHeight = activeResolution.height
+            val targetWidth = activeResolution.widthFor(spec.orientation)
+            val targetHeight = activeResolution.heightFor(spec.orientation)
 
             if (customPhoto == null && spec.style == ShareCardStyle.BLURRED_ARTWORK && artwork != null) {
                 blurred = LyricsShareCardRenderer.createBlurredBackgroundBitmap(
@@ -350,6 +358,14 @@ object LyricsVideoExporter {
                 )
             }
 
+            val renderSession = LyricsShareCardRenderer.createRenderSession(
+                context = context,
+                width = targetWidth,
+                height = targetHeight,
+                spec = spec,
+                isStaticImage = false
+            )
+
             frameBitmap = Bitmap.createBitmap(
                 targetWidth,
                 targetHeight,
@@ -357,15 +373,17 @@ object LyricsVideoExporter {
             )
             val frameCanvas = Canvas(frameBitmap)
 
-            inputSurface = videoEncoder.createInputSurface()
+            val activeVideoEncoder = videoEncoder
+            inputSurface = activeVideoEncoder.createInputSurface()
             eglRenderer = EglSurfaceBitmapRenderer(
                 surface = inputSurface,
                 width = targetWidth,
                 height = targetHeight
             )
-            videoEncoder.start()
+            activeVideoEncoder.start()
 
-            muxer = MediaMuxer(outFile.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+            val activeMuxer = MediaMuxer(outFile.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+            muxer = activeMuxer
 
             val totalFrames = ((spec.clipDurationMs * VIDEO_FPS.toLong()) / 1000L).toInt().coerceAtLeast(VIDEO_FPS)
             val bufferInfo = MediaCodec.BufferInfo()
@@ -376,9 +394,9 @@ object LyricsVideoExporter {
 
             fun ensureMuxerStartedIfReady(encoderFormat: MediaFormat) {
                 if (!muxerStarted) {
-                    videoTrackIndex = muxer!!.addTrack(encoderFormat)
-                    audioTrackIndex = muxer!!.addTrack(audioFormat)
-                    muxer!!.start()
+                    videoTrackIndex = activeMuxer.addTrack(encoderFormat)
+                    audioTrackIndex = activeMuxer.addTrack(audioFormat)
+                    activeMuxer.start()
                     muxerStarted = true
                 }
             }
@@ -395,18 +413,18 @@ object LyricsVideoExporter {
                         presentationTimeUs = pkt.ptsUs
                         flags = pkt.flags
                     }
-                    muxer!!.writeSampleData(audioTrackIndex, bb, info)
+                    activeMuxer.writeSampleData(audioTrackIndex, bb, info)
                     nextAudioPacketIdx++
                 }
             }
 
             fun drainVideoEncoder(endOfStream: Boolean) {
                 if (endOfStream) {
-                    videoEncoder!!.signalEndOfInputStream()
+                    activeVideoEncoder.signalEndOfInputStream()
                 }
                 var eosIdleTries = 0
                 while (true) {
-                    val outIdx = videoEncoder!!.dequeueOutputBuffer(
+                    val outIdx = activeVideoEncoder.dequeueOutputBuffer(
                         bufferInfo,
                         if (endOfStream) DEQUEUE_TIMEOUT_US else 0L
                     )
@@ -418,14 +436,14 @@ object LyricsVideoExporter {
                         }
                         outIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
                             eosIdleTries = 0
-                            ensureMuxerStartedIfReady(videoEncoder!!.outputFormat)
+                            ensureMuxerStartedIfReady(activeVideoEncoder.outputFormat)
                         }
                         outIdx >= 0 -> {
                             eosIdleTries = 0
-                            val encodedBuf = videoEncoder!!.getOutputBuffer(outIdx)
+                            val encodedBuf = activeVideoEncoder.getOutputBuffer(outIdx)
                             if (encodedBuf != null && (bufferInfo.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0 && bufferInfo.size > 0) {
                                 if (!muxerStarted) {
-                                    ensureMuxerStartedIfReady(videoEncoder!!.outputFormat)
+                                    ensureMuxerStartedIfReady(activeVideoEncoder.outputFormat)
                                 }
                                 encodedBuf.position(bufferInfo.offset)
                                 encodedBuf.limit(bufferInfo.offset + bufferInfo.size)
@@ -436,10 +454,10 @@ object LyricsVideoExporter {
                                 }
                                 lastVideoPtsUs = safePts
                                 bufferInfo.presentationTimeUs = safePts
-                                muxer!!.writeSampleData(videoTrackIndex, encodedBuf, bufferInfo)
+                                activeMuxer.writeSampleData(videoTrackIndex, encodedBuf, bufferInfo)
                                 flushAudioUpTo(safePts)
                             }
-                            videoEncoder!!.releaseOutputBuffer(outIdx, false)
+                            activeVideoEncoder.releaseOutputBuffer(outIdx, false)
                             if ((bufferInfo.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
                                 break
                             }
@@ -463,7 +481,8 @@ object LyricsVideoExporter {
                     frameElapsedMs = elapsedMs,
                     isStaticImage = false,
                     customPhotoBitmap = customPhoto,
-                    context = context
+                    context = context,
+                    renderSession = renderSession
                 )
 
                 val ptsNs = frameIdx.toLong() * FRAME_DURATION_NS

@@ -180,14 +180,51 @@ fun rememberLyricsAdaptivePalette(
     val isLossless = track.format == AudioFormat.FLAC || track.format == AudioFormat.WAV
     val baseAccent = if (isLossless) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary
 
-    var extractedDynamicColors by remember(track.id) { mutableStateOf<ArtworkDynamicColors?>(null) }
-    LaunchedEffect(track.id, track.albumArtUri, dynamicArtworkColorsEnabled, baseAccent) {
+    val fallbackColor = dynamicAccentColor ?: baseAccent
+    var extractedDynamicColors by remember(
+        track.id,
+        track.albumId,
+        track.album,
+        track.albumArtUri,
+        dynamicArtworkColorsEnabled,
+        fallbackColor
+    ) {
+        mutableStateOf(
+            if (dynamicArtworkColorsEnabled) {
+                ArtworkColorExtractor.peekCachedDynamicColors(
+                    audioUri = track.contentUri,
+                    albumArtUri = track.albumArtUri,
+                    fallbackColor = fallbackColor,
+                    albumId = track.albumId,
+                    album = track.album,
+                    albumArtist = track.albumArtist,
+                    artist = track.artist
+                )
+            } else {
+                null
+            }
+        )
+    }
+    LaunchedEffect(
+        track.id,
+        track.albumId,
+        track.album,
+        track.albumArtist,
+        track.artist,
+        track.albumArtUri,
+        dynamicArtworkColorsEnabled,
+        fallbackColor
+    ) {
         extractedDynamicColors = if (dynamicArtworkColorsEnabled) {
             ArtworkColorExtractor.extractDynamicColors(
                 context = context,
                 audioUri = track.contentUri,
                 albumArtUri = track.albumArtUri,
-                fallbackColor = dynamicAccentColor ?: baseAccent
+                fallbackColor = fallbackColor,
+                albumId = track.albumId,
+                album = track.album,
+                albumArtist = track.albumArtist,
+                artist = track.artist
             )
         } else {
             null

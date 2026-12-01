@@ -561,7 +561,7 @@ private fun AboutOverviewSection(
                 Text("Accesos directos legales y transparencia", style = MaterialTheme.typography.titleSmall)
             }
             Text(
-                text = "Versión instalada: ${BuildConfig.VERSION_NAME} · Software de Código Abierto (Licencia MIT). Motor offline sin recopilación de datos personales.",
+                text = "Versión instalada: ${BuildConfig.VERSION_NAME} · Software de Código Abierto (Licencia MIT). Reproducción local; las funciones en línea opcionales envían metadatos o letras únicamente a los servicios que actives.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

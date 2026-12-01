@@ -110,6 +110,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.zIndex
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import coil.compose.AsyncImage
 import com.example.R
@@ -283,9 +286,12 @@ fun AnimatedEqualizerBars(
     isPlaying: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val heights = if (isPlaying) {
+    val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsStateWithLifecycle()
+    val shouldAnimate = isPlaying && lifecycleState.isAtLeast(Lifecycle.State.STARTED)
+
+    val heightStates = if (shouldAnimate) {
         val transition = rememberInfiniteTransition(label = "eq")
-        val bar1 by transition.animateFloat(
+        val bar1 = transition.animateFloat(
             initialValue = 0.25f,
             targetValue = 1f,
             animationSpec = infiniteRepeatable(
@@ -294,7 +300,7 @@ fun AnimatedEqualizerBars(
             ),
             label = "b1"
         )
-        val bar2 by transition.animateFloat(
+        val bar2 = transition.animateFloat(
             initialValue = 0.9f,
             targetValue = 0.3f,
             animationSpec = infiniteRepeatable(
@@ -303,7 +309,7 @@ fun AnimatedEqualizerBars(
             ),
             label = "b2"
         )
-        val bar3 by transition.animateFloat(
+        val bar3 = transition.animateFloat(
             initialValue = 0.4f,
             targetValue = 0.95f,
             animationSpec = infiniteRepeatable(
@@ -314,7 +320,13 @@ fun AnimatedEqualizerBars(
         )
         listOf(bar1, bar2, bar3)
     } else {
-        listOf(0.45f, 0.7f, 0.35f)
+        remember {
+            listOf(
+                mutableFloatStateOf(0.45f),
+                mutableFloatStateOf(0.7f),
+                mutableFloatStateOf(0.35f)
+            )
+        }
     }
 
     Row(
@@ -322,13 +334,13 @@ fun AnimatedEqualizerBars(
         horizontalArrangement = Arrangement.spacedBy(2.5.dp),
         verticalAlignment = Alignment.Bottom
     ) {
-        heights.forEach { frac ->
+        heightStates.forEach { fracState ->
             Box(
                 modifier = Modifier
                     .width(3.dp)
                     .height(16.dp)
                     .graphicsLayer {
-                        scaleY = frac.coerceIn(0.15f, 1f)
+                        scaleY = fracState.value.coerceIn(0.15f, 1f)
                         transformOrigin = TransformOrigin(0.5f, 1f)
                     }
                     .clip(RoundedCornerShape(2.dp))

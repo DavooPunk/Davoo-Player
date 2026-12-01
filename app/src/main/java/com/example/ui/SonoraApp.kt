@@ -313,9 +313,7 @@ fun SonoraApp(
     var activeNowPlayingTab by remember { mutableStateOf<NowPlayingTab?>(null) }
     var lastNowPlayingTab by remember { mutableStateOf(NowPlayingTab.LYRICS) }
     LaunchedEffect(activeNowPlayingTab) {
-        if (activeNowPlayingTab != null) {
-            lastNowPlayingTab = activeNowPlayingTab!!
-        }
+        activeNowPlayingTab?.let { lastNowPlayingTab = it }
     }
     var openLyricsTranslateOnStart by remember { mutableStateOf(false) }
     var lastLyricsTrack by remember { mutableStateOf<AudioTrack?>(null) }
@@ -388,10 +386,39 @@ fun SonoraApp(
     // Dynamic accent color for floating bottom bar
     val themePrimary = MaterialTheme.colorScheme.primary
     val themeSecondary = MaterialTheme.colorScheme.secondary
-    var dynamicBottomBarAccent by remember(playbackState.currentTrack?.id) { mutableStateOf<Color?>(null) }
+    val currentTrackForBar = playbackState.currentTrack
+    val baseBarFallback = if (currentTrackForBar?.format == AudioFormat.FLAC || currentTrackForBar?.format == AudioFormat.WAV) {
+        themeSecondary
+    } else themePrimary
+    var dynamicBottomBarAccent by remember(
+        currentTrackForBar?.id,
+        currentTrackForBar?.albumId,
+        currentTrackForBar?.album,
+        currentTrackForBar?.albumArtUri,
+        appearancePreferences.dynamicArtworkColors,
+        baseBarFallback
+    ) {
+        mutableStateOf(
+            if (currentTrackForBar != null && appearancePreferences.dynamicArtworkColors) {
+                ArtworkColorExtractor.peekCachedDynamicColors(
+                    audioUri = currentTrackForBar.contentUri,
+                    albumArtUri = currentTrackForBar.albumArtUri,
+                    fallbackColor = baseBarFallback,
+                    albumId = currentTrackForBar.albumId,
+                    album = currentTrackForBar.album,
+                    albumArtist = currentTrackForBar.albumArtist,
+                    artist = currentTrackForBar.artist
+                )?.accentColor
+            } else null
+        )
+    }
     LaunchedEffect(
-        playbackState.currentTrack?.id,
-        playbackState.currentTrack?.albumArtUri,
+        currentTrackForBar?.id,
+        currentTrackForBar?.albumId,
+        currentTrackForBar?.album,
+        currentTrackForBar?.albumArtist,
+        currentTrackForBar?.artist,
+        currentTrackForBar?.albumArtUri,
         appearancePreferences.dynamicArtworkColors,
         themePrimary,
         themeSecondary
@@ -405,7 +432,11 @@ fun SonoraApp(
                 context = context,
                 audioUri = current.contentUri,
                 albumArtUri = current.albumArtUri,
-                fallbackColor = base
+                fallbackColor = base,
+                albumId = current.albumId,
+                album = current.album,
+                albumArtist = current.albumArtist,
+                artist = current.artist
             )
         } else null
     }
@@ -2106,6 +2137,9 @@ fun SonoraApp(
             val target = shareSnippetTargetTrack ?: lastShareSnippetTrack
             if (target != null) {
                 val isCurrentTrack = playbackState.currentTrack?.id == target.id
+                val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+                val preferLandscapeShare = landscapeLyricsEnabled &&
+                    configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
                 LyricsShareSheet(
                     track = target,
                     lyrics = shareSnippetLyrics,
@@ -2148,7 +2182,17 @@ fun SonoraApp(
                     isSavingToDevice = isSavingShareClip,
                     savedToDeviceNotice = savedShareClipNotice,
                     onSaveToDevice = viewModel::saveShareClipToDevice,
-                    onResetExport = viewModel::resetShareExportState
+                    onResetExport = viewModel::resetShareExportState,
+                    initialOrientation = if (preferLandscapeShare) {
+                        com.example.share.ShareOrientation.LANDSCAPE
+                    } else {
+                        com.example.share.ShareOrientation.PORTRAIT
+                    },
+                    initialTemplate = if (preferLandscapeShare) {
+                        com.example.share.ShareCardTemplate.LANDSCAPE_PLAYER
+                    } else {
+                        com.example.share.ShareCardTemplate.LYRICS_MENU
+                    }
                 )
             }
         }

@@ -52,11 +52,14 @@ import com.example.share.LyricsShareCardRenderer
 import com.example.share.LyricsShareClipCalculator
 import com.example.share.LyricsShareClipSpec
 import com.example.share.ShareCardStyle
+import com.example.share.ShareCardTemplate
 import com.example.share.ShareLyricVerse
 import com.example.share.ShareLyricsAlignment
 import com.example.share.ShareLyricsContentMode
 import com.example.share.ShareLyricsFont
+import com.example.share.ShareOrientation
 import com.example.share.ShareOutputFormat
+import com.example.share.ShareVideoResolution
 import com.example.ui.components.LyricsBottomSheet
 import com.example.ui.components.LyricsShareSheet
 import com.example.ui.screens.AlbumsScreen
@@ -536,5 +539,172 @@ class Features221Test {
         composeTestRule.waitForIdle()
         composeTestRule.onAllNodesWithTag("landscape_lyrics_split_layout").assertCountEquals(0)
         composeTestRule.onNodeWithTag("spotify_lyrics_list").assertIsDisplayed()
+    }
+
+    @Test
+    fun `share renderer supports landscape 16-9 player split, portrait lyrics menu, render session cache, and edge cases`() {
+        assertEquals(720, ShareVideoResolution.HD_720P.widthFor(ShareOrientation.PORTRAIT))
+        assertEquals(1280, ShareVideoResolution.HD_720P.heightFor(ShareOrientation.PORTRAIT))
+        assertEquals(1280, ShareVideoResolution.HD_720P.widthFor(ShareOrientation.LANDSCAPE))
+        assertEquals(720, ShareVideoResolution.HD_720P.heightFor(ShareOrientation.LANDSCAPE))
+        assertEquals(1920, ShareVideoResolution.FHD_1080P.widthFor(ShareOrientation.LANDSCAPE))
+        assertEquals(1080, ShareVideoResolution.FHD_1080P.heightFor(ShareOrientation.LANDSCAPE))
+        assertEquals(1920, LyricsShareCardRenderer.pngWidthFor(ShareOrientation.LANDSCAPE))
+        assertEquals(1080, LyricsShareCardRenderer.pngHeightFor(ShareOrientation.LANDSCAPE))
+
+        val verses = listOf(
+            ShareLyricVerse(startMs = 5_000L, endMs = 9_000L, text = "First amber verse", secondaryText = "Primer verso ámbar"),
+            ShareLyricVerse(startMs = 9_000L, endMs = 14_000L, text = "Second verse resonates", secondaryText = "El segundo verso resuena"),
+            ShareLyricVerse(startMs = 14_000L, endMs = 19_000L, text = "Closing chorus line", secondaryText = "Línea final del estribillo")
+        )
+        val landscapeSpec = LyricsShareClipSpec(
+            track = sampleTrack,
+            startMs = 4_000L, // starts slightly before first verse
+            endMs = 20_000L, // extends past last verse
+            isSyncedLyrics = true,
+            verses = verses,
+            style = ShareCardStyle.DYNAMIC_ARTWORK,
+            format = ShareOutputFormat.VIDEO_MP4,
+            contentMode = ShareLyricsContentMode.BILINGUAL,
+            fontChoice = ShareLyricsFont.PLUS_JAKARTA,
+            alignment = ShareLyricsAlignment.LEFT,
+            lyricsOnlyMode = false,
+            showWatermark = true,
+            orientation = ShareOrientation.LANDSCAPE,
+            template = ShareCardTemplate.LANDSCAPE_PLAYER,
+            dynamicAccentColorInt = 0xFFD98A3A.toInt(),
+            dynamicBackdropColorInt = 0xFF19120B.toInt()
+        )
+
+        val landscapeBmp = Bitmap.createBitmap(640, 360, Bitmap.Config.ARGB_8888)
+        val landscapeSession = LyricsShareCardRenderer.createRenderSession(
+            context = context,
+            width = 640,
+            height = 360,
+            spec = landscapeSpec,
+            isStaticImage = false
+        )
+        // Render frame at start (before first verse), mid transition, and tail (past last verse)
+        listOf(0L, 5_150L, 15_500L).forEach { elapsed ->
+            LyricsShareCardRenderer.drawShareCardFrame(
+                canvas = Canvas(landscapeBmp),
+                width = 640,
+                height = 360,
+                spec = landscapeSpec,
+                artworkBitmap = null,
+                blurredBgBitmap = null,
+                frameElapsedMs = elapsed,
+                isStaticImage = false,
+                customPhotoBitmap = null,
+                context = context,
+                renderSession = landscapeSession
+            )
+        }
+        assertEquals(640, landscapeBmp.width)
+        assertEquals(360, landscapeBmp.height)
+        landscapeBmp.recycle()
+
+        // Portrait Lyrics Menu + static PNG + Unsynced landscape lyrics-only fallback
+        val portraitSpec = landscapeSpec.copy(
+            orientation = ShareOrientation.PORTRAIT,
+            template = ShareCardTemplate.LYRICS_MENU,
+            format = ShareOutputFormat.IMAGE_PNG
+        )
+        val portraitBmp = Bitmap.createBitmap(360, 640, Bitmap.Config.ARGB_8888)
+        LyricsShareCardRenderer.drawShareCardFrame(
+            canvas = Canvas(portraitBmp),
+            width = 360,
+            height = 640,
+            spec = portraitSpec,
+            artworkBitmap = null,
+            blurredBgBitmap = null,
+            frameElapsedMs = 0L,
+            isStaticImage = true,
+            context = context
+        )
+        portraitBmp.recycle()
+
+        val unsyncedLandscapeOnlySpec = LyricsShareClipSpec(
+            track = sampleTrack,
+            startMs = 0L,
+            endMs = 15_000L,
+            isSyncedLyrics = false,
+            verses = emptyList(),
+            plainExcerpt = "Line one without timestamps\nLine two without timestamps",
+            lyricsOnlyMode = true,
+            orientation = ShareOrientation.LANDSCAPE,
+            template = ShareCardTemplate.LANDSCAPE_PLAYER,
+            showWatermark = false
+        )
+        val unsyncedBmp = Bitmap.createBitmap(640, 360, Bitmap.Config.ARGB_8888)
+        LyricsShareCardRenderer.drawShareCardFrame(
+            canvas = Canvas(unsyncedBmp),
+            width = 640,
+            height = 360,
+            spec = unsyncedLandscapeOnlySpec,
+            artworkBitmap = null,
+            blurredBgBitmap = null,
+            frameElapsedMs = 4_000L,
+            isStaticImage = false,
+            context = context
+        )
+        unsyncedBmp.recycle()
+    }
+
+    @Test
+    fun `lyrics share sheet switches between landscape player template and portrait lyrics menu and emits matching export spec`() {
+        val lyrics = LyricsData(
+            lines = listOf(
+                LyricLine(timestampMs = 10_000L, text = "First line", secondaryText = "Primera línea"),
+                LyricLine(timestampMs = 14_000L, text = "Second line", secondaryText = "Segunda línea"),
+                LyricLine(timestampMs = 19_000L, text = "Third line", secondaryText = "Tercera línea")
+            ),
+            isSynced = true,
+            sourceLabel = "NetEase",
+            hasEmbeddedTranslation = true
+        )
+        var capturedSpec: LyricsShareClipSpec? = null
+
+        composeTestRule.setContent {
+            SonoraTheme {
+                LyricsShareSheet(
+                    track = sampleTrack,
+                    lyrics = lyrics,
+                    translatedLyrics = null,
+                    initialPositionMs = 10_500L,
+                    onStartExport = { capturedSpec = it },
+                    onCancelExport = {},
+                    onExportReady = {},
+                    onDismiss = {}
+                )
+            }
+        }
+
+        // Select Reproductor horizontal template -> switches orientation to LANDSCAPE and shows preview + watermark
+        composeTestRule.onNodeWithTag("share_lazy_column")
+            .performScrollToNode(hasTestTag("share_template_landscape_player"))
+        composeTestRule.onNodeWithTag("share_template_landscape_player").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("share_export_button").performClick()
+        composeTestRule.waitForIdle()
+
+        assertNotNull(capturedSpec)
+        assertEquals(ShareCardTemplate.LANDSCAPE_PLAYER, capturedSpec!!.template)
+        assertEquals(ShareOrientation.LANDSCAPE, capturedSpec!!.orientation)
+        assertTrue(capturedSpec!!.showWatermark)
+        assertFalse(capturedSpec!!.lyricsOnlyMode)
+
+        // Switch orientation back to PORTRAIT while keeping LANDSCAPE_PLAYER template, and pick Outfit font
+        composeTestRule.onNodeWithTag("share_orientation_portrait").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("share_lazy_column")
+            .performScrollToNode(hasTestTag("share_font_outfit"))
+        composeTestRule.onNodeWithTag("share_font_outfit").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("share_export_button").performClick()
+        composeTestRule.waitForIdle()
+
+        assertEquals(ShareOrientation.PORTRAIT, capturedSpec!!.orientation)
+        assertEquals(ShareCardTemplate.LANDSCAPE_PLAYER, capturedSpec!!.template)
+        assertEquals(ShareLyricsFont.OUTFIT, capturedSpec!!.fontChoice)
     }
 }

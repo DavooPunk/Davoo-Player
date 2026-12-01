@@ -10,6 +10,7 @@ import android.os.Build
 import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.provider.OpenableColumns
+import com.example.data.remote.SharedHttpClients
 import com.example.model.AudioFormat
 import com.example.model.AudioTrack
 import kotlinx.coroutines.Dispatchers
@@ -23,7 +24,6 @@ import java.io.FileOutputStream
 import java.io.InputStream
 import java.io.OutputStream
 import java.nio.charset.StandardCharsets
-import java.util.concurrent.TimeUnit
 
 data class TrackFileNameParts(
     val baseName: String,
@@ -336,43 +336,276 @@ object AudioTagWriter {
             }.getOrDefault(false)
             if (!copiedSource || tempSource.length() <= 0L) return EmbedWriteResult.UnsupportedOrFailed
 
+            val requiredTempBytes = tempSource.length() + (payload.artworkBytes?.size?.toLong() ?: 0L) + 1024L * 1024L
+            if (context.cacheDir.usableSpace in 1L until requiredTempBytes) {
+                return EmbedWriteResult.UnsupportedOrFailed
+            }
+
             val written = when (format) {
                 AudioFormat.MP3 -> writeId3v2TagsToFile(tempSource, tempDest, payload)
                 AudioFormat.FLAC -> writeFlacTagsToFile(tempSource, tempDest, payload)
                 else -> false
             }
             if (!written || tempDest.length() <= 0L) return EmbedWriteResult.UnsupportedOrFailed
+            if (!verifyWrittenAudioFile(tempSource, tempDest, format, payload)) {
+                return EmbedWriteResult.UnsupportedOrFailed
+            }
 
+            val expectedSize = tempDest.length()
+            var startedOverwrite = false
             try {
-                context.contentResolver.openFileDescriptor(uri, "rwt")?.use { pfd ->
-                    FileInputStream(tempDest).use { input ->
-                        FileOutputStream(pfd.fileDescriptor).use { out ->
-                            input.copyTo(out, 64 * 1024)
-                            out.flush()
+                context.contentResolver.openFileDescriptor(uri, "rw")?.use { pfd ->
+                    startedOverwrite = true
+                    FileOutputStream(pfd.fileDescriptor).use { out ->
+                        out.channel.position(0L)
+                        var totalWritten = 0L
+                        FileInputStream(tempDest).use { input ->
+                            val buf = ByteArray(64 * 1024)
+                            while (true) {
+                                val n = input.read(buf)
+                                if (n <= 0) break
+                                out.write(buf, 0, n)
+                                totalWritten += n.toLong()
+                            }
                         }
+                        if (totalWritten != expectedSize) {
+                            throw IllegalStateException("Byte count mismatch: wrote $totalWritten of $expectedSize")
+                        }
+                        out.channel.truncate(expectedSize)
+                        out.flush()
+                        runCatching { pfd.fileDescriptor.sync() }
+                    }
+                    val actualStatSize = pfd.statSize
+                    if (actualStatSize >= 0L && actualStatSize != expectedSize) {
+                        throw IllegalStateException("Stat size mismatch: $actualStatSize != $expectedSize")
                     }
                     EmbedWriteResult.Written
-                } ?: run {
-                    // Fallback to "rw" with explicit truncation
-                    context.contentResolver.openFileDescriptor(uri, "rw")?.use { pfd ->
-                        FileOutputStream(pfd.fileDescriptor).use { out ->
-                            out.channel.truncate(0L)
-                            FileInputStream(tempDest).use { input -> input.copyTo(out, 64 * 1024) }
-                            out.flush()
-                        }
-                        EmbedWriteResult.Written
-                    } ?: EmbedWriteResult.UnsupportedOrFailed
-                }
+                } ?: EmbedWriteResult.UnsupportedOrFailed
             } catch (sec: SecurityException) {
                 extractWritePermissionSender(context, uri, sec)?.let { sender ->
                     EmbedWriteResult.PermissionRequired(sender)
                 } ?: EmbedWriteResult.UnsupportedOrFailed
             } catch (_: Throwable) {
+                if (startedOverwrite) {
+                    restoreOriginalFromTempSource(context, uri, tempSource)
+                }
                 EmbedWriteResult.UnsupportedOrFailed
             }
         } finally {
             runCatching { tempSource.delete() }
             runCatching { tempDest.delete() }
+        }
+    }
+
+    private fun restoreOriginalFromTempSource(
+        context: Context,
+        uri: Uri,
+        tempSource: File
+    ) {
+        if (!tempSource.exists() || tempSource.length() <= 0L) return
+        runCatching {
+            context.contentResolver.openFileDescriptor(uri, "rw")?.use { pfd ->
+                FileOutputStream(pfd.fileDescriptor).use { out ->
+                    out.channel.position(0L)
+                    FileInputStream(tempSource).use { input -> input.copyTo(out, 64 * 1024) }
+                    out.channel.truncate(tempSource.length())
+                    out.flush()
+                    runCatching { pfd.fileDescriptor.sync() }
+                }
+            }
+        }
+    }
+
+    internal fun verifyWrittenAudioFile(
+        sourceFile: File,
+        destFile: File,
+        format: AudioFormat,
+        payload: TagMetadataPayload
+    ): Boolean {
+        if (!sourceFile.exists() || !destFile.exists()) return false
+        val srcLen = sourceFile.length()
+        val dstLen = destFile.length()
+        if (srcLen <= 0L || dstLen <= 0L) return false
+
+        return runCatching {
+            when (format) {
+                AudioFormat.MP3 -> verifyWrittenMp3File(sourceFile, srcLen, destFile, dstLen, payload)
+                AudioFormat.FLAC -> verifyWrittenFlacFile(sourceFile, srcLen, destFile, dstLen, payload)
+                else -> false
+            }
+        }.getOrDefault(false)
+    }
+
+    private fun verifyWrittenMp3File(
+        sourceFile: File,
+        srcLen: Long,
+        destFile: File,
+        dstLen: Long,
+        payload: TagMetadataPayload
+    ): Boolean {
+        val srcAudioOffset = FileInputStream(sourceFile).use { input ->
+            val h = ByteArray(10)
+            if (readFully(input, h) == 10 &&
+                h[0] == 'I'.code.toByte() &&
+                h[1] == 'D'.code.toByte() &&
+                h[2] == '3'.code.toByte()
+            ) {
+                val ver = h[3].toInt() and 0xFF
+                val flags = h[5].toInt() and 0xFF
+                val bodySize = decodeSynchsafeInt(h, 6)
+                val hasFooter = (flags and 0x10) != 0
+                if (ver in 3..4 && bodySize in 0..(16 * 1024 * 1024)) {
+                    (10L + bodySize.toLong() + (if (hasFooter) 10L else 0L)).coerceAtMost(srcLen)
+                } else 0L
+            } else {
+                0L
+            }
+        }
+
+        return FileInputStream(destFile).use { input ->
+            val h = ByteArray(10)
+            if (readFully(input, h) != 10) return false
+            if (h[0] != 'I'.code.toByte() || h[1] != 'D'.code.toByte() || h[2] != '3'.code.toByte()) return false
+            val ver = h[3].toInt() and 0xFF
+            val bodySize = decodeSynchsafeInt(h, 6)
+            if (ver != 3 || bodySize <= 0 || bodySize > 32 * 1024 * 1024) return false
+
+            val destAudioOffset = 10L + bodySize.toLong()
+            if (destAudioOffset > dstLen) return false
+            val expectedAudioLen = (srcLen - srcAudioOffset).coerceAtLeast(0L)
+            val actualAudioLen = dstLen - destAudioOffset
+            if (actualAudioLen != expectedAudioLen) return false
+
+            val tagBytes = ByteArray(bodySize)
+            if (readFully(input, tagBytes) != bodySize) return false
+            val foundTextFrames = mutableMapOf<String, String>()
+            var cursor = 0
+            while (cursor + 10 <= tagBytes.size) {
+                if (tagBytes[cursor].toInt() == 0) break
+                val id = String(tagBytes, cursor, 4, StandardCharsets.ISO_8859_1)
+                if (!id.all { it in 'A'..'Z' || it in '0'..'9' }) return false
+                val frameSize = decodeBigEndianInt(tagBytes, cursor + 4)
+                if (frameSize <= 0 || cursor + 10 + frameSize > tagBytes.size) return false
+                if (id in setOf("TIT2", "TPE1", "TALB") && frameSize >= 3) {
+                    val encoding = tagBytes[cursor + 10].toInt() and 0xFF
+                    if (encoding == 1 && frameSize >= 3) {
+                        val strBytes = tagBytes.copyOfRange(cursor + 13, cursor + 10 + frameSize)
+                        foundTextFrames[id] = String(strBytes, Charsets.UTF_16LE)
+                    }
+                }
+                cursor += 10 + frameSize
+            }
+            if (payload.title.isNotEmpty() && foundTextFrames["TIT2"] != payload.title) return false
+            if (payload.artist.isNotEmpty() && foundTextFrames["TPE1"] != payload.artist) return false
+            if (payload.album.isNotEmpty() && foundTextFrames["TALB"] != payload.album) return false
+            true
+        }
+    }
+
+    private fun verifyWrittenFlacFile(
+        sourceFile: File,
+        srcLen: Long,
+        destFile: File,
+        dstLen: Long,
+        payload: TagMetadataPayload
+    ): Boolean {
+        val srcAudioOffset = parseFlacAudioOffset(sourceFile) ?: return false
+        var hasStreamInfo = false
+        var hasVorbisComment = false
+        val comments = mutableListOf<String>()
+
+        val dstAudioOffset = FileInputStream(destFile).use { input ->
+            val magic = ByteArray(4)
+            if (readFully(input, magic) != 4 ||
+                magic[0] != 'f'.code.toByte() ||
+                magic[1] != 'L'.code.toByte() ||
+                magic[2] != 'a'.code.toByte() ||
+                magic[3] != 'C'.code.toByte()
+            ) {
+                return@use null
+            }
+            var offset = 4L
+            var isLast = false
+            var blockIndex = 0
+            while (!isLast) {
+                val blockHeader = ByteArray(4)
+                if (readFully(input, blockHeader) != 4) return@use null
+                val h0 = blockHeader[0].toInt() and 0xFF
+                isLast = (h0 and 0x80) != 0
+                val blockType = h0 and 0x7F
+                val blockLen = ((blockHeader[1].toInt() and 0xFF) shl 16) or
+                    ((blockHeader[2].toInt() and 0xFF) shl 8) or
+                    (blockHeader[3].toInt() and 0xFF)
+                offset += 4L + blockLen.toLong()
+                if (blockLen < 0 || offset > dstLen || blockLen > 16 * 1024 * 1024) return@use null
+                val data = ByteArray(blockLen)
+                if (readFully(input, data) != blockLen) return@use null
+                if (blockIndex == 0 && blockType != 0) return@use null
+                if (blockType == 0) {
+                    if (blockLen != 34) return@use null
+                    hasStreamInfo = true
+                } else if (blockType == 4) {
+                    hasVorbisComment = true
+                    if (data.size < 8) return@use null
+                    val vendorLen = decodeLittleEndianInt(data, 0)
+                    if (vendorLen < 0 || 4 + vendorLen + 4 > data.size) return@use null
+                    var cursor = 4 + vendorLen
+                    val count = decodeLittleEndianInt(data, cursor)
+                    cursor += 4
+                    if (count < 0 || count > 4096) return@use null
+                    for (i in 0 until count) {
+                        if (cursor + 4 > data.size) return@use null
+                        val len = decodeLittleEndianInt(data, cursor)
+                        cursor += 4
+                        if (len < 0 || cursor + len > data.size) return@use null
+                        comments.add(String(data, cursor, len, StandardCharsets.UTF_8))
+                        cursor += len
+                    }
+                }
+                blockIndex++
+            }
+            offset
+        } ?: return false
+
+        if (!hasStreamInfo || !hasVorbisComment) return false
+        val expectedAudioLen = (srcLen - srcAudioOffset).coerceAtLeast(0L)
+        if (dstLen - dstAudioOffset != expectedAudioLen) return false
+
+        val byKey = comments.associate {
+            it.substringBefore('=').uppercase() to it.substringAfter('=', "")
+        }
+        if (byKey["TITLE"] != payload.title) return false
+        if (byKey["ARTIST"] != payload.artist) return false
+        if (byKey["ALBUM"] != payload.album) return false
+        return true
+    }
+
+    private fun parseFlacAudioOffset(file: File): Long? {
+        return FileInputStream(file).use { input ->
+            val magic = ByteArray(4)
+            if (readFully(input, magic) != 4 ||
+                magic[0] != 'f'.code.toByte() ||
+                magic[1] != 'L'.code.toByte() ||
+                magic[2] != 'a'.code.toByte() ||
+                magic[3] != 'C'.code.toByte()
+            ) {
+                return@use null
+            }
+            var offset = 4L
+            var isLast = false
+            while (!isLast) {
+                val blockHeader = ByteArray(4)
+                if (readFully(input, blockHeader) != 4) return@use null
+                val h0 = blockHeader[0].toInt() and 0xFF
+                isLast = (h0 and 0x80) != 0
+                val blockLen = ((blockHeader[1].toInt() and 0xFF) shl 16) or
+                    ((blockHeader[2].toInt() and 0xFF) shl 8) or
+                    (blockHeader[3].toInt() and 0xFF)
+                offset += 4L + blockLen.toLong()
+                if (blockLen > 16 * 1024 * 1024) return@use null
+                skipFully(input, blockLen.toLong())
+            }
+            offset
         }
     }
 
@@ -461,10 +694,7 @@ object AudioTagWriter {
     }
 
     private val defaultArtworkClient: OkHttpClient by lazy {
-        OkHttpClient.Builder()
-            .connectTimeout(10, TimeUnit.SECONDS)
-            .readTimeout(15, TimeUnit.SECONDS)
-            .build()
+        SharedHttpClients.noCacheClient(10L, 15L)
     }
 
     fun createBatchWritePermissionSender(context: Context, tracks: List<AudioTrack>): IntentSender? {

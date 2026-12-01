@@ -17,6 +17,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.data.remote.SharedHttpClients
 import com.example.data.repository.DeviceMusicScanner
 import com.example.data.repository.LastFmRepository
 import com.example.ui.SonoraApp
@@ -29,6 +30,7 @@ import com.example.ui.viewmodel.SonoraViewModel
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        SharedHttpClients.init(applicationContext)
         configureAdaptiveHighRefreshRate()
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT),

@@ -2,6 +2,7 @@ package com.example.data.local
 
 import android.content.Context
 import android.net.Uri
+import androidx.annotation.VisibleForTesting
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
@@ -73,6 +74,16 @@ data class ExactPlaybackSession(
     val lastPositionMs: Long = 0L,
     val shuffleEnabled: Boolean = false,
     val repeatMode: Int = Player.REPEAT_MODE_OFF
+)
+
+@Serializable
+private data class ExactPositionStateDto(
+    val trackId: String,
+    val queueIndex: Int = 0,
+    val positionMs: Long = 0L,
+    val shuffleEnabled: Boolean = false,
+    val repeatMode: Int = Player.REPEAT_MODE_OFF,
+    val savedIndex: Int = -1
 )
 
 data class RestoredQueuePlan(
@@ -183,8 +194,64 @@ private data class ArtistSplitSettingsDto(
 
 class PlaybackPreferencesStore(context: Context) {
 
-    private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val appContext = context.applicationContext
+    private val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val secretsPrefs = appContext.getSharedPreferences(SECRETS_PREFS_NAME, Context.MODE_PRIVATE)
     private val json = Json { ignoreUnknownKeys = true }
+
+    @VisibleForTesting
+    @Volatile
+    var queueSerializationCount: Int = 0
+        private set
+
+    @VisibleForTesting
+    @Volatile
+    var positionWriteCount: Int = 0
+        private set
+
+    @VisibleForTesting
+    fun resetTestCounters() {
+        queueSerializationCount = 0
+        positionWriteCount = 0
+    }
+
+    init {
+        migrateLegacySecretsIfNeeded()
+    }
+
+    private fun migrateLegacySecretsIfNeeded() {
+        val secretKeys = listOf(
+            KEY_DEEPSEEK_API_KEY,
+            KEY_LFM_SESSION_KEY,
+            KEY_LFM_USERNAME,
+            KEY_LFM_AVATAR_URL,
+            KEY_LFM_API_KEY,
+            KEY_LFM_SHARED_SECRET
+        )
+        val hasLegacy = secretKeys.any { prefs.contains(it) }
+        if (!hasLegacy) return
+
+        synchronized(secretsMigrationLock) {
+            if (secretKeys.none { prefs.contains(it) }) return
+            val secretsEditor = secretsPrefs.edit()
+            var copiedAny = false
+            for (key in secretKeys) {
+                if (prefs.contains(key)) {
+                    val value = prefs.getString(key, null)
+                    if (value != null && !secretsPrefs.contains(key)) {
+                        secretsEditor.putString(key, value)
+                        copiedAny = true
+                    }
+                }
+            }
+            val committed = if (copiedAny) secretsEditor.commit() else true
+            if (committed) {
+                prefs.edit().apply {
+                    secretKeys.forEach { remove(it) }
+                }.commit()
+            }
+        }
+    }
 
     fun loadAudioSettings(): AudioSettings {
         val raw = prefs.getString(KEY_AUDIO_SETTINGS, null) ?: return AudioSettings()
@@ -333,12 +400,17 @@ class PlaybackPreferencesStore(context: Context) {
     @Volatile
     private var cachedExactSession: ExactPlaybackSession? = null
 
-    fun savePlaybackSession(session: SavedPlaybackSession) {
+    fun savePlaybackSession(
+        session: SavedPlaybackSession,
+        synchronous: Boolean = false
+    ) {
         if (session.items.isEmpty()) return
         synchronized(sessionCacheLock) {
             cachedSavedSession = session
+            queueSerializationCount++
             runCatching {
-                prefs.edit().putString(KEY_SAVED_SESSION, json.encodeToString(session)).apply()
+                val editor = prefs.edit().putString(KEY_SAVED_SESSION, json.encodeToString(session))
+                if (synchronous) editor.commit() else editor.apply()
             }
         }
     }
@@ -346,23 +418,33 @@ class PlaybackPreferencesStore(context: Context) {
     fun loadPlaybackSession(): SavedPlaybackSession? {
         cachedSavedSession?.let { return it }
         return synchronized(sessionCacheLock) {
-            cachedSavedSession?.let { return@synchronized it }
-            val raw = prefs.getString(KEY_SAVED_SESSION, null) ?: return@synchronized null
-            runCatching {
-                json.decodeFromString<SavedPlaybackSession>(raw)
-            }.getOrNull()?.takeIf { it.items.isNotEmpty() }?.also {
-                cachedSavedSession = it
-            }
+            loadPlaybackSessionUnlocked()
         }
     }
 
-    fun saveExactPlaybackSession(session: ExactPlaybackSession) {
+    fun saveExactPlaybackSession(
+        session: ExactPlaybackSession,
+        synchronous: Boolean = false
+    ) {
         if (session.lastTrackId.isBlank()) return
         synchronized(sessionCacheLock) {
             val capped = capExactSessionQueue(session)
             cachedExactSession = capped
+            queueSerializationCount++
+            val savedIdx = cachedSavedSession?.items?.indexOfFirst { it.id == capped.lastTrackId } ?: -1
+            val posDto = ExactPositionStateDto(
+                trackId = capped.lastTrackId,
+                queueIndex = capped.lastQueueIndex,
+                positionMs = capped.lastPositionMs,
+                shuffleEnabled = capped.shuffleEnabled,
+                repeatMode = capped.repeatMode,
+                savedIndex = savedIdx
+            )
             runCatching {
-                prefs.edit().putString(KEY_EXACT_SESSION, json.encodeToString(capped)).apply()
+                val editor = prefs.edit()
+                    .putString(KEY_EXACT_SESSION, json.encodeToString(capped))
+                    .putString(KEY_EXACT_POSITION_STATE, json.encodeToString(posDto))
+                if (synchronous) editor.commit() else editor.apply()
             }
         }
     }
@@ -370,27 +452,22 @@ class PlaybackPreferencesStore(context: Context) {
     fun loadExactPlaybackSession(): ExactPlaybackSession? {
         cachedExactSession?.let { return it }
         return synchronized(sessionCacheLock) {
-            cachedExactSession?.let { return@synchronized it }
-            val raw = prefs.getString(KEY_EXACT_SESSION, null) ?: return@synchronized null
-            runCatching {
-                json.decodeFromString<ExactPlaybackSession>(raw)
-            }.getOrNull()?.takeIf { it.lastTrackId.isNotBlank() }?.also {
-                cachedExactSession = it
-            }
+            loadExactPlaybackSessionUnlocked()
         }
     }
 
     /**
      * Fast path for periodic position ticks, pauses, and seeks when the queue structure has not
-     * changed: updates cached exact & fallback session metadata in memory and avoids rebuilding
-     * full MediaItem snapshots or re-decoding Preferences JSON.
+     * changed: updates cached exact & fallback session metadata in memory and persists ONLY the
+     * tiny [ExactPositionStateDto] record without re-serializing queue JSON.
      */
     fun updateExactPosition(
         trackId: String,
         queueIndex: Int,
         positionMs: Long,
         shuffleEnabled: Boolean,
-        repeatMode: Int
+        repeatMode: Int,
+        synchronous: Boolean = false
     ): Boolean {
         if (trackId.isBlank()) return false
         val safePos = positionMs.coerceAtLeast(0L)
@@ -418,50 +495,105 @@ class PlaybackPreferencesStore(context: Context) {
             cachedExactSession = updatedExact
 
             val existingSaved = loadPlaybackSessionUnlocked()
-            val updatedSaved = existingSaved?.let { saved ->
-                val savedIdx = saved.items.indexOfFirst { it.id == trackId }
-                if (savedIdx >= 0) {
-                    saved.copy(
-                        currentIndex = savedIdx,
-                        positionMs = safePos,
-                        shuffleEnabled = shuffleEnabled,
-                        repeatMode = repeatMode
-                    )
-                } else null
-            }
-            if (updatedSaved != null) {
-                cachedSavedSession = updatedSaved
+            val savedIdx = existingSaved?.items?.indexOfFirst { it.id == trackId } ?: -1
+            if (existingSaved != null && savedIdx >= 0) {
+                cachedSavedSession = existingSaved.copy(
+                    currentIndex = savedIdx,
+                    positionMs = safePos,
+                    shuffleEnabled = shuffleEnabled,
+                    repeatMode = repeatMode
+                )
             }
 
+            val posDto = ExactPositionStateDto(
+                trackId = trackId,
+                queueIndex = resolvedIdx,
+                positionMs = safePos,
+                shuffleEnabled = shuffleEnabled,
+                repeatMode = repeatMode,
+                savedIndex = savedIdx
+            )
+            positionWriteCount++
             runCatching {
-                val editor = prefs.edit().putString(KEY_EXACT_SESSION, json.encodeToString(updatedExact))
-                if (updatedSaved != null) {
-                    editor.putString(KEY_SAVED_SESSION, json.encodeToString(updatedSaved))
-                }
-                editor.apply()
+                val editor = prefs.edit().putString(KEY_EXACT_POSITION_STATE, json.encodeToString(posDto))
+                if (synchronous) editor.commit() else editor.apply()
             }
             true
         }
     }
 
+    private fun loadExactPositionStateUnlocked(): ExactPositionStateDto? {
+        val raw = prefs.getString(KEY_EXACT_POSITION_STATE, null) ?: return null
+        return runCatching {
+            json.decodeFromString<ExactPositionStateDto>(raw)
+        }.getOrNull()?.takeIf { it.trackId.isNotBlank() }
+    }
+
     private fun loadPlaybackSessionUnlocked(): SavedPlaybackSession? {
         cachedSavedSession?.let { return it }
         val raw = prefs.getString(KEY_SAVED_SESSION, null) ?: return null
-        return runCatching {
+        val base = runCatching {
             json.decodeFromString<SavedPlaybackSession>(raw)
-        }.getOrNull()?.takeIf { it.items.isNotEmpty() }?.also {
-            cachedSavedSession = it
+        }.getOrNull()?.takeIf { it.items.isNotEmpty() } ?: return null
+        val posOverride = loadExactPositionStateUnlocked()
+        val merged = if (posOverride != null) {
+            val idx = if (posOverride.savedIndex in base.items.indices && base.items[posOverride.savedIndex].id == posOverride.trackId) {
+                posOverride.savedIndex
+            } else {
+                base.items.indexOfFirst { it.id == posOverride.trackId }
+            }
+            if (idx >= 0) {
+                base.copy(
+                    currentIndex = idx,
+                    positionMs = posOverride.positionMs.coerceAtLeast(0L),
+                    shuffleEnabled = posOverride.shuffleEnabled,
+                    repeatMode = posOverride.repeatMode
+                )
+            } else {
+                base
+            }
+        } else {
+            base
         }
+        cachedSavedSession = merged
+        return merged
     }
 
     private fun loadExactPlaybackSessionUnlocked(): ExactPlaybackSession? {
         cachedExactSession?.let { return it }
         val raw = prefs.getString(KEY_EXACT_SESSION, null) ?: return null
-        return runCatching {
+        val base = runCatching {
             json.decodeFromString<ExactPlaybackSession>(raw)
-        }.getOrNull()?.takeIf { it.lastTrackId.isNotBlank() }?.also {
-            cachedExactSession = it
+        }.getOrNull()?.takeIf { it.lastTrackId.isNotBlank() } ?: return null
+        val posOverride = loadExactPositionStateUnlocked()
+        val merged = if (posOverride != null && base.lastQueueTrackIds.isNotEmpty()) {
+            val clampedIdx = posOverride.queueIndex.coerceIn(0, base.lastQueueTrackIds.lastIndex)
+            val resolvedIdx = when {
+                base.lastQueueTrackIds[clampedIdx] == posOverride.trackId -> clampedIdx
+                posOverride.trackId in base.lastQueueTrackIds -> {
+                    base.lastQueueTrackIds.indices
+                        .filter { base.lastQueueTrackIds[it] == posOverride.trackId }
+                        .minByOrNull { abs(it - base.lastQueueIndex) }
+                        ?: -1
+                }
+                else -> -1
+            }
+            if (resolvedIdx >= 0) {
+                base.copy(
+                    lastTrackId = posOverride.trackId,
+                    lastQueueIndex = resolvedIdx,
+                    lastPositionMs = posOverride.positionMs.coerceAtLeast(0L),
+                    shuffleEnabled = posOverride.shuffleEnabled,
+                    repeatMode = posOverride.repeatMode
+                )
+            } else {
+                base
+            }
+        } else {
+            base
         }
+        cachedExactSession = merged
+        return merged
     }
 
     fun updateExactFromService(
@@ -470,40 +602,77 @@ class PlaybackPreferencesStore(context: Context) {
         windowIndex: Int,
         positionMs: Long,
         shuffleEnabled: Boolean,
-        repeatMode: Int
+        repeatMode: Int,
+        synchronous: Boolean = false
     ) {
         if (trackId.isBlank()) return
+        val safePos = positionMs.coerceAtLeast(0L)
         synchronized(sessionCacheLock) {
             val existing = loadExactPlaybackSessionUnlocked()
-            val nextSession = if (existing != null &&
+            val canReuseExistingQueue = existing != null &&
                 existing.lastQueueTrackIds.size >= windowTrackIds.size &&
                 trackId in existing.lastQueueTrackIds
-            ) {
+            if (canReuseExistingQueue && existing != null) {
                 val matching = existing.lastQueueTrackIds.indices.filter { existing.lastQueueTrackIds[it] == trackId }
                 val bestIdx = matching.minByOrNull { abs(it - existing.lastQueueIndex) } ?: matching.first()
-                existing.copy(
+                cachedExactSession = existing.copy(
                     lastTrackId = trackId,
                     lastQueueIndex = bestIdx,
-                    lastPositionMs = positionMs.coerceAtLeast(0L),
+                    lastPositionMs = safePos,
                     shuffleEnabled = shuffleEnabled,
                     repeatMode = repeatMode
                 )
+                val existingSaved = loadPlaybackSessionUnlocked()
+                val savedIdx = existingSaved?.items?.indexOfFirst { it.id == trackId } ?: -1
+                if (existingSaved != null && savedIdx >= 0) {
+                    cachedSavedSession = existingSaved.copy(
+                        currentIndex = savedIdx,
+                        positionMs = safePos,
+                        shuffleEnabled = shuffleEnabled,
+                        repeatMode = repeatMode
+                    )
+                }
+                val posDto = ExactPositionStateDto(
+                    trackId = trackId,
+                    queueIndex = bestIdx,
+                    positionMs = safePos,
+                    shuffleEnabled = shuffleEnabled,
+                    repeatMode = repeatMode,
+                    savedIndex = savedIdx
+                )
+                positionWriteCount++
+                runCatching {
+                    val editor = prefs.edit().putString(KEY_EXACT_POSITION_STATE, json.encodeToString(posDto))
+                    if (synchronous) editor.commit() else editor.apply()
+                }
             } else {
                 val safeIds = if (windowTrackIds.isNotEmpty()) windowTrackIds else listOf(trackId)
                 val safeIdx = windowIndex.coerceIn(0, safeIds.lastIndex)
-                ExactPlaybackSession(
-                    lastTrackId = trackId,
-                    lastQueueTrackIds = safeIds,
-                    lastQueueIndex = safeIdx,
-                    lastPositionMs = positionMs.coerceAtLeast(0L),
-                    shuffleEnabled = shuffleEnabled,
-                    repeatMode = repeatMode
+                val capped = capExactSessionQueue(
+                    ExactPlaybackSession(
+                        lastTrackId = trackId,
+                        lastQueueTrackIds = safeIds,
+                        lastQueueIndex = safeIdx,
+                        lastPositionMs = safePos,
+                        shuffleEnabled = shuffleEnabled,
+                        repeatMode = repeatMode
+                    )
                 )
-            }
-            val capped = capExactSessionQueue(nextSession)
-            cachedExactSession = capped
-            runCatching {
-                prefs.edit().putString(KEY_EXACT_SESSION, json.encodeToString(capped)).apply()
+                cachedExactSession = capped
+                queueSerializationCount++
+                val posDto = ExactPositionStateDto(
+                    trackId = capped.lastTrackId,
+                    queueIndex = capped.lastQueueIndex,
+                    positionMs = capped.lastPositionMs,
+                    shuffleEnabled = capped.shuffleEnabled,
+                    repeatMode = capped.repeatMode
+                )
+                runCatching {
+                    val editor = prefs.edit()
+                        .putString(KEY_EXACT_SESSION, json.encodeToString(capped))
+                        .putString(KEY_EXACT_POSITION_STATE, json.encodeToString(posDto))
+                    if (synchronous) editor.commit() else editor.apply()
+                }
             }
         }
     }
@@ -601,12 +770,13 @@ class PlaybackPreferencesStore(context: Context) {
         }
     }
 
-    fun loadDeepSeekApiKey(): String = prefs.getString(KEY_DEEPSEEK_API_KEY, null)?.trim().orEmpty()
+    fun loadDeepSeekApiKey(): String =
+        secretsPrefs.getString(KEY_DEEPSEEK_API_KEY, null)?.trim().orEmpty()
 
     fun saveDeepSeekApiKey(apiKey: String) {
         val trimmed = apiKey.trim()
         runCatching {
-            prefs.edit().apply {
+            secretsPrefs.edit().apply {
                 if (trimmed.isEmpty()) remove(KEY_DEEPSEEK_API_KEY)
                 else putString(KEY_DEEPSEEK_API_KEY, trimmed)
             }.apply()
@@ -649,7 +819,7 @@ class PlaybackPreferencesStore(context: Context) {
 
     fun saveLastFmSession(session: LastFmSession) {
         runCatching {
-            prefs.edit()
+            secretsPrefs.edit()
                 .putString(KEY_LFM_SESSION_KEY, session.sessionKey.trim())
                 .putString(KEY_LFM_USERNAME, session.username.trim())
                 .putString(KEY_LFM_AVATAR_URL, session.avatarUrl.orEmpty().trim())
@@ -658,22 +828,22 @@ class PlaybackPreferencesStore(context: Context) {
     }
 
     fun loadLastFmSession(): LastFmSession? {
-        val key = prefs.getString(KEY_LFM_SESSION_KEY, null)?.trim().orEmpty()
-        val username = prefs.getString(KEY_LFM_USERNAME, null)?.trim().orEmpty()
+        val key = secretsPrefs.getString(KEY_LFM_SESSION_KEY, null)?.trim().orEmpty()
+        val username = secretsPrefs.getString(KEY_LFM_USERNAME, null)?.trim().orEmpty()
         if (key.isEmpty() || username.isEmpty()) return null
-        val avatar = prefs.getString(KEY_LFM_AVATAR_URL, null)?.trim()?.takeIf { it.isNotEmpty() }
+        val avatar = secretsPrefs.getString(KEY_LFM_AVATAR_URL, null)?.trim()?.takeIf { it.isNotEmpty() }
         return LastFmSession(sessionKey = key, username = username, avatarUrl = avatar)
     }
 
     fun updateLastFmAvatar(avatarUrl: String?) {
         runCatching {
-            prefs.edit().putString(KEY_LFM_AVATAR_URL, avatarUrl.orEmpty().trim()).apply()
+            secretsPrefs.edit().putString(KEY_LFM_AVATAR_URL, avatarUrl.orEmpty().trim()).apply()
         }
     }
 
     fun clearLastFmSession() {
         runCatching {
-            prefs.edit()
+            secretsPrefs.edit()
                 .remove(KEY_LFM_SESSION_KEY)
                 .remove(KEY_LFM_USERNAME)
                 .remove(KEY_LFM_AVATAR_URL)
@@ -683,7 +853,7 @@ class PlaybackPreferencesStore(context: Context) {
 
     fun saveLastFmCredentialsOverride(apiKey: String, sharedSecret: String) {
         runCatching {
-            prefs.edit()
+            secretsPrefs.edit()
                 .putString(KEY_LFM_API_KEY, apiKey.trim())
                 .putString(KEY_LFM_SHARED_SECRET, sharedSecret.trim())
                 .apply()
@@ -692,16 +862,33 @@ class PlaybackPreferencesStore(context: Context) {
 
     fun clearLastFmCredentialsOverride() {
         runCatching {
-            prefs.edit()
+            secretsPrefs.edit()
                 .remove(KEY_LFM_API_KEY)
                 .remove(KEY_LFM_SHARED_SECRET)
                 .apply()
         }
     }
 
-    fun loadLastFmApiKeyOverride(): String = prefs.getString(KEY_LFM_API_KEY, null)?.trim().orEmpty()
+    fun loadLastFmApiKeyOverride(): String =
+        secretsPrefs.getString(KEY_LFM_API_KEY, null)?.trim().orEmpty()
 
-    fun loadLastFmSharedSecretOverride(): String = prefs.getString(KEY_LFM_SHARED_SECRET, null)?.trim().orEmpty()
+    fun loadLastFmSharedSecretOverride(): String =
+        secretsPrefs.getString(KEY_LFM_SHARED_SECRET, null)?.trim().orEmpty()
+
+    fun markLastFmAuthPending(timestampMs: Long = System.currentTimeMillis()) {
+        runCatching {
+            secretsPrefs.edit().putLong(KEY_LFM_AUTH_PENDING_AT_MS, timestampMs).apply()
+        }
+    }
+
+    fun loadLastFmAuthPendingTimestampMs(): Long =
+        secretsPrefs.getLong(KEY_LFM_AUTH_PENDING_AT_MS, 0L)
+
+    fun clearLastFmAuthPending() {
+        runCatching {
+            secretsPrefs.edit().remove(KEY_LFM_AUTH_PENDING_AT_MS).apply()
+        }
+    }
 
     fun loadLibrarySortOrder(): com.example.model.SortOrder {
         val raw = prefs.getString(KEY_LIBRARY_SORT_ORDER, null) ?: return com.example.model.SortOrder.RECENT
@@ -844,11 +1031,14 @@ class PlaybackPreferencesStore(context: Context) {
     }
 
     companion object {
+        private val secretsMigrationLock = Any()
         private const val PREFS_NAME = "sonora_audio_prefs"
+        const val SECRETS_PREFS_NAME = "sonora_secrets_prefs"
         private const val KEY_AUDIO_SETTINGS = "audio_settings_json"
         private const val KEY_CUSTOM_EQ_PROFILES = "custom_eq_profiles_json"
         private const val KEY_SAVED_SESSION = "saved_playback_session_json"
         private const val KEY_EXACT_SESSION = "exact_playback_session_json"
+        private const val KEY_EXACT_POSITION_STATE = "exact_position_state_json"
         private const val MAX_EXACT_QUEUE_IDS = 2500
         private const val KEY_SD_TREE_FOLDERS = "sd_tree_folders_json"
         private const val KEY_TRANSLATION_ENGINE = "preferred_translation_engine"
@@ -861,6 +1051,7 @@ class PlaybackPreferencesStore(context: Context) {
         private const val KEY_LFM_AVATAR_URL = "lfm_avatar_url"
         private const val KEY_LFM_API_KEY = "lfm_api_key_override"
         private const val KEY_LFM_SHARED_SECRET = "lfm_shared_secret_override"
+        private const val KEY_LFM_AUTH_PENDING_AT_MS = "lfm_auth_pending_at_ms"
         private const val KEY_APPEARANCE_PREFS = "appearance_preferences_json"
         private const val KEY_LIBRARY_SORT_ORDER = "library_sort_order"
         private const val KEY_COMPUTED_REPLAY_GAIN_MAP = "computed_replay_gain_map_json"

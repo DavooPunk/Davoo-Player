@@ -166,6 +166,8 @@ data class LastFmUiState(
 
 class SonoraViewModel(application: Application) : AndroidViewModel(application) {
 
+    @Suppress("unused")
+    private val httpClientsInitialized = com.example.data.remote.SharedHttpClients.init(application)
     private val database = SonoraDatabase.getInstance(application)
     private val scanner = DeviceMusicScanner(application)
     private val repository = MusicRepository(
@@ -1879,6 +1881,18 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
         }
         val token = uri.getQueryParameter("token")?.trim().orEmpty()
         if (token.isEmpty() || token == lastHandledOAuthToken) return
+        if (!lastFmRepository.hasValidPendingAuth()) {
+            lastFmRepository.clearPendingAuth()
+            _lastFmUiState.update {
+                it.copy(
+                    isAuthenticating = false,
+                    pendingAuthUrl = null,
+                    errorMessage = "La sesión de autorización de Last.fm expiró o no fue iniciada desde la app."
+                )
+            }
+            snackbarFlow.value = "Autorización de Last.fm expirada o inválida. Inténtalo de nuevo."
+            return
+        }
         lastHandledOAuthToken = token
 
         _lastFmUiState.update { it.copy(isAuthenticating = true, errorMessage = null) }

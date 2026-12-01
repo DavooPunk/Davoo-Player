@@ -26,7 +26,6 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.net.URLEncoder
 import java.security.MessageDigest
-import java.util.concurrent.TimeUnit
 
 // Constantes configurables para credenciales de Last.fm (también configurables vía Secrets o diálogo en Opciones)
 const val LASTFM_API_KEY = ""
@@ -62,11 +61,18 @@ fun generateLastFmApiSignature(
 }
 
 class MusicApiService(
-    private val client: OkHttpClient = defaultClient,
+    private val client: OkHttpClient? = null,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val lastFmBaseUrl: String = LASTFM_API_BASE_URL,
     private val deezerBaseUrl: String = DEEZER_API_BASE_URL
 ) {
+    private val lastFmClient: OkHttpClient by lazy {
+        client ?: SharedHttpClients.noCacheClient(10L, 12L)
+    }
+
+    private val deezerClient: OkHttpClient by lazy {
+        client ?: SharedHttpClients.publicMetadataClient(10L, 12L)
+    }
 
     suspend fun getSession(
         apiKey: String,
@@ -421,7 +427,7 @@ class MusicApiService(
                 .get()
                 .build()
 
-            client.newCall(request).execute().use { response ->
+            deezerClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return@runCatching null
                 response.body?.string()?.takeIf { it.isNotBlank() }
             }
@@ -449,7 +455,7 @@ class MusicApiService(
             .get()
             .build()
 
-        client.newCall(request).execute().use { response ->
+        lastFmClient.newCall(request).execute().use { response ->
             val raw = response.body?.string().orEmpty()
             if (!response.isSuccessful && raw.isBlank()) {
                 throw IllegalStateException("Last.fm respondió HTTP ${response.code}")
@@ -471,7 +477,7 @@ class MusicApiService(
             .post(formBody)
             .build()
 
-        client.newCall(request).execute().use { response ->
+        lastFmClient.newCall(request).execute().use { response ->
             val raw = response.body?.string().orEmpty()
             if (!response.isSuccessful && raw.isBlank()) {
                 throw IllegalStateException("Last.fm respondió HTTP ${response.code}")
@@ -555,13 +561,6 @@ class MusicApiService(
         private val PAREN_BRACKET_REGEX = Regex("""\s*[\(\[][^\)\]]*[\)\]]""")
 
         private val json = Json { ignoreUnknownKeys = true }
-
-        private val defaultClient: OkHttpClient by lazy {
-            OkHttpClient.Builder()
-                .connectTimeout(10, TimeUnit.SECONDS)
-                .readTimeout(12, TimeUnit.SECONDS)
-                .build()
-        }
 
         /**
          * Extrae el artista principal antes de la primera coma `,`, `&`, `feat.` o `ft.`

@@ -172,7 +172,7 @@ class PlaybackController(
             }
             mediaController?.let {
                 syncFromPlayer(it)
-                persistExactSessionSnapshot(it, queueStructureChanged = false)
+                persistExactSessionSnapshot(it, queueStructureChanged = false, synchronous = true)
             }
         }
 
@@ -206,7 +206,9 @@ class PlaybackController(
             } else {
                 stopPositionTicker()
                 cancelScrobbleTimer()
-                controller?.let { persistExactSessionSnapshot(it, queueStructureChanged = false) }
+                controller?.let {
+                    persistExactSessionSnapshot(it, queueStructureChanged = false, synchronous = true)
+                }
             }
         }
 
@@ -491,7 +493,7 @@ class PlaybackController(
     fun pause() {
         val controller = mediaController ?: return
         controller.pause()
-        persistExactSessionSnapshot(controller, queueStructureChanged = false)
+        persistExactSessionSnapshot(controller, queueStructureChanged = false, synchronous = true)
     }
 
     fun togglePlayPause() {
@@ -514,7 +516,12 @@ class PlaybackController(
             durationMs = dur.coerceAtLeast(0L)
         )
         _uiState.update { it.copy(positionMs = clamped) }
-        persistExactSessionSnapshot(controller, overridePositionMs = clamped, queueStructureChanged = false)
+        persistExactSessionSnapshot(
+            controller,
+            overridePositionMs = clamped,
+            queueStructureChanged = false,
+            synchronous = true
+        )
         if (controller.isPlaying) {
             scheduleLastFmScrobbleIfNeeded(positionMs = clamped, durationMs = dur.coerceAtLeast(0L))
         }
@@ -871,7 +878,8 @@ class PlaybackController(
     private fun persistExactSessionSnapshot(
         controller: Player,
         overridePositionMs: Long? = null,
-        queueStructureChanged: Boolean = false
+        queueStructureChanged: Boolean = false,
+        synchronous: Boolean = false
     ) {
         if (isRestoringSession) return
         val count = controller.mediaItemCount
@@ -909,7 +917,8 @@ class PlaybackController(
                     queueIndex = resolvedIndex,
                     positionMs = pos,
                     shuffleEnabled = shuffle,
-                    repeatMode = repeat
+                    repeatMode = repeat,
+                    synchronous = synchronous
                 )
                 if (!updated) {
                     val snapshots = buildSnapshotsAroundIndex(queue, rawIndex)

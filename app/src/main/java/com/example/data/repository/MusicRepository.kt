@@ -360,6 +360,23 @@ class MusicRepository(
                 customArtworkUri = customArtworkUri
             )
         )
+        val matchingUri = (mediaStoreTracksFlow.value + sdTracksFlow.value)
+            .firstOrNull { it.id == trackId }
+            ?.contentUri
+            .orEmpty()
+        if (matchingUri.isNotBlank()) {
+            com.example.ui.components.AudioArtImageLoaderProvider.invalidateTrackArtwork(
+                audioUri = matchingUri,
+                fallbackAlbumArtUri = customArtworkUri
+            )
+        }
+        com.example.ui.theme.ArtworkColorExtractor.invalidateTrack(
+            audioUri = matchingUri,
+            albumArtUri = customArtworkUri,
+            album = album,
+            albumArtist = albumArtist,
+            artist = artist
+        )
     }
 
     suspend fun applyEditedTrackInLibrary(
@@ -406,6 +423,33 @@ class MusicRepository(
                 current.map { item -> if (item.id == originalTrack.id) updatedTrack else item }
             }
         }
+
+        com.example.ui.components.AudioArtImageLoaderProvider.invalidateTrackArtwork(
+            audioUri = originalTrack.contentUri,
+            fallbackAlbumArtUri = originalTrack.albumArtUri
+        )
+        if (updatedTrack.contentUri != originalTrack.contentUri) {
+            com.example.ui.components.AudioArtImageLoaderProvider.invalidateTrackArtwork(
+                audioUri = updatedTrack.contentUri,
+                fallbackAlbumArtUri = updatedTrack.albumArtUri
+            )
+        }
+        com.example.ui.theme.ArtworkColorExtractor.invalidateTrack(
+            audioUri = originalTrack.contentUri,
+            albumArtUri = originalTrack.albumArtUri,
+            albumId = originalTrack.albumId,
+            album = originalTrack.album,
+            albumArtist = originalTrack.albumArtist,
+            artist = originalTrack.artist
+        )
+        com.example.ui.theme.ArtworkColorExtractor.invalidateTrack(
+            audioUri = updatedTrack.contentUri,
+            albumArtUri = updatedTrack.albumArtUri,
+            albumId = updatedTrack.albumId,
+            album = updatedTrack.album,
+            albumArtist = updatedTrack.albumArtist,
+            artist = updatedTrack.artist
+        )
     }
 
     suspend fun excludeFolder(folderName: String) {

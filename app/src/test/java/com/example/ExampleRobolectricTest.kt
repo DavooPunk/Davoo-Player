@@ -1311,13 +1311,17 @@ class ExampleRobolectricTest {
         }
     }
 
+    @OptIn(coil.annotation.ExperimentalCoilApi::class)
     @Test
     fun `audioArtImageLoaderProvider bounds memory cache disables disk cache and trims cleanly`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val loader = AudioArtImageLoaderProvider.get(context)
         assertTrue(loader.memoryCache != null)
         assertTrue((loader.memoryCache?.maxSize ?: 0) > 0)
-        assertEquals(null, loader.diskCache)
+        val diskCache = loader.diskCache
+        assertTrue(diskCache != null)
+        val maxDiskBytes = diskCache?.maxSize ?: 0L
+        assertTrue(maxDiskBytes in (50L * 1024L * 1024L)..(96L * 1024L * 1024L))
         AudioArtImageLoaderProvider.trimMemory(android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND)
     }
 

@@ -87,7 +87,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -179,14 +179,50 @@ fun NowPlayingScreen(
     val themeAccentColor = MaterialTheme.colorScheme.primary
     val baseAccent = if (isLossless) MaterialTheme.colorScheme.secondary else themeAccentColor
 
-    var dynamicColors by remember(track?.id) { mutableStateOf<ArtworkDynamicColors?>(null) }
-    LaunchedEffect(track?.id, track?.albumArtUri, audioSettings.dynamicArtworkColors, baseAccent) {
+    var dynamicColors by remember(
+        track?.id,
+        track?.albumId,
+        track?.album,
+        track?.albumArtUri,
+        audioSettings.dynamicArtworkColors,
+        baseAccent
+    ) {
+        mutableStateOf(
+            if (track != null && audioSettings.dynamicArtworkColors) {
+                ArtworkColorExtractor.peekCachedDynamicColors(
+                    audioUri = track.contentUri,
+                    albumArtUri = track.albumArtUri,
+                    fallbackColor = baseAccent,
+                    albumId = track.albumId,
+                    album = track.album,
+                    albumArtist = track.albumArtist,
+                    artist = track.artist
+                )
+            } else {
+                null
+            }
+        )
+    }
+    LaunchedEffect(
+        track?.id,
+        track?.albumId,
+        track?.album,
+        track?.albumArtist,
+        track?.artist,
+        track?.albumArtUri,
+        audioSettings.dynamicArtworkColors,
+        baseAccent
+    ) {
         dynamicColors = if (track != null && audioSettings.dynamicArtworkColors) {
             ArtworkColorExtractor.extractDynamicColors(
                 context = context,
                 audioUri = track.contentUri,
                 albumArtUri = track.albumArtUri,
-                fallbackColor = baseAccent
+                fallbackColor = baseAccent,
+                albumId = track.albumId,
+                album = track.album,
+                albumArtist = track.albumArtist,
+                artist = track.artist
             )
         } else {
             null
@@ -205,7 +241,7 @@ fun NowPlayingScreen(
         isDarkThemeBg -> currentDynamicColors.backdropBaseColor
         else -> lerp(MaterialTheme.colorScheme.background, accentColor, 0.14f)
     }
-    val backdropColor by animateColorAsState(
+    val backdropColorState = animateColorAsState(
         targetValue = targetBackdrop,
         animationSpec = tween(durationMillis = 550),
         label = "now_playing_backdrop"
@@ -219,15 +255,17 @@ fun NowPlayingScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .drawWithCache {
-                val brush = Brush.verticalGradient(
-                    colors = listOf(
-                        backdropColor,
-                        lerp(backdropColor, screenBackground, 0.55f),
-                        screenBackground
+            .drawBehind {
+                val backdropColor = backdropColorState.value
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            backdropColor,
+                            lerp(backdropColor, screenBackground, 0.55f),
+                            screenBackground
+                        )
                     )
                 )
-                onDrawBehind { drawRect(brush) }
             }
             .statusBarsPadding()
             .navigationBarsPadding()

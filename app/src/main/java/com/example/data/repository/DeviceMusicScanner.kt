@@ -200,14 +200,12 @@ class DeviceMusicScanner(private val context: Context) {
 
                             val cleanArtist = when {
                                 rawArtist.isNotEmpty() && rawArtist != "<unknown>" -> rawArtist
-                                !fallbackTags?.artist.isNullOrBlank() -> fallbackTags!!.artist!!
-                                else -> unknownArtist
+                                else -> fallbackTags?.artist?.takeIf { it.isNotBlank() } ?: unknownArtist
                             }
 
                             val cleanAlbum = when {
                                 rawAlbum.isNotEmpty() && rawAlbum != "<unknown>" -> rawAlbum
-                                !fallbackTags?.album.isNullOrBlank() -> fallbackTags!!.album!!
-                                else -> unknownAlbum
+                                else -> fallbackTags?.album?.takeIf { it.isNotBlank() } ?: unknownAlbum
                             }
 
                             val rawAlbumArtist = if (albumArtistCol >= 0) cursor.getString(albumArtistCol)?.trim().orEmpty() else ""
@@ -223,16 +221,15 @@ class DeviceMusicScanner(private val context: Context) {
                             val rawYear = if (yearCol >= 0) cursor.getInt(yearCol) else 0
                             val cleanYear = when {
                                 rawYear > 0 -> rawYear
-                                (fallbackTags?.year ?: 0) > 0 -> fallbackTags!!.year
-                                (albumSnapshot?.year ?: 0) > 0 -> albumSnapshot!!.year
-                                else -> 0
+                                else -> fallbackTags?.year?.takeIf { it > 0 }
+                                    ?: albumSnapshot?.year?.takeIf { it > 0 }
+                                    ?: 0
                             }
 
                             val rawTrack = if (trackCol >= 0) cursor.getInt(trackCol) else 0
                             val cleanTrackNumber = when {
                                 rawTrack > 0 -> rawTrack % 1000
-                                (fallbackTags?.trackNumber ?: 0) > 0 -> fallbackTags!!.trackNumber
-                                else -> 0
+                                else -> fallbackTags?.trackNumber?.takeIf { it > 0 } ?: 0
                             }
 
                             val rawPath = if (pathCol >= 0) cursor.getString(pathCol).orEmpty() else ""

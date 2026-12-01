@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import coil.ImageLoader
 import coil.compose.AsyncImage
 import coil.decode.DataSource
+import coil.disk.DiskCache
 import coil.fetch.DrawableResult
 import coil.fetch.FetchResult
 import coil.fetch.Fetcher
@@ -30,6 +31,7 @@ import coil.request.ImageRequest
 import coil.request.Options
 import coil.size.pxOrElse
 import com.example.R
+import com.example.data.remote.SharedHttpClients
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -38,6 +40,9 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
+import java.util.Collections
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Model passed to Coil's [ImageLoader] to extract embedded album art directly from an
@@ -51,13 +56,22 @@ data class EmbeddedAudioArtRequest(
 
 class EmbeddedAudioArtKeyer : Keyer<EmbeddedAudioArtRequest> {
     override fun key(data: EmbeddedAudioArtRequest, options: Options): String {
-        return "audio_art:${data.audioUri}:${options.size.width}:${options.size.height}"
+        return buildKey(data.audioUri, options)
+    }
+
+    companion object {
+        fun buildKey(audioUri: String, options: Options): String {
+            val ver = AudioArtImageLoaderProvider.versionFor(audioUri)
+            val base = "audio_art:$audioUri:${options.size.width}:${options.size.height}"
+            return if (ver > 0L) "$base:v$ver" else base
+        }
     }
 }
 
 class EmbeddedAudioArtFetcher(
     private val data: EmbeddedAudioArtRequest,
-    private val options: Options
+    private val options: Options,
+    private val imageLoader: ImageLoader
 ) : Fetcher {
 
     override suspend fun fetch(): FetchResult? = withContext(Dispatchers.IO) {
@@ -65,6 +79,15 @@ class EmbeddedAudioArtFetcher(
         val context = options.context
         val targetWidth = options.size.width.pxOrElse { DEFAULT_THUMBNAIL_PX }.coerceIn(32, 1024)
         val targetHeight = options.size.height.pxOrElse { DEFAULT_THUMBNAIL_PX }.coerceIn(32, 1024)
+        val diskKey = EmbeddedAudioArtKeyer.buildKey(data.audioUri, options)
+
+        readBitmapFromDiskCache(diskKey)?.let { cachedBitmap ->
+            return@withContext DrawableResult(
+                drawable = BitmapDrawable(context.resources, cachedBitmap),
+                isSampled = true,
+                dataSource = DataSource.DISK
+            )
+        }
 
         if (data.audioUri.isNotBlank()) {
             val audioUri = runCatching { Uri.parse(data.audioUri) }.getOrNull()
@@ -76,6 +99,7 @@ class EmbeddedAudioArtFetcher(
                     currentCoroutineContext().ensureActive()
                     val bitmap = decodeSampledBitmap(embeddedBytes, targetWidth, targetHeight)
                     if (bitmap != null) {
+                        writeBitmapToDiskCache(diskKey, data.audioUri, bitmap)
                         return@withContext DrawableResult(
                             drawable = BitmapDrawable(context.resources, bitmap),
                             isSampled = true,
@@ -94,6 +118,7 @@ class EmbeddedAudioArtFetcher(
                         )
                     }.getOrNull()
                     if (sysThumb != null) {
+                        writeBitmapToDiskCache(diskKey, data.audioUri, sysThumb)
                         return@withContext DrawableResult(
                             drawable = BitmapDrawable(context.resources, sysThumb),
                             isSampled = true,
@@ -116,6 +141,7 @@ class EmbeddedAudioArtFetcher(
             if (fallbackBytes != null) {
                 val bitmap = decodeSampledBitmap(fallbackBytes, targetWidth, targetHeight)
                 if (bitmap != null) {
+                    writeBitmapToDiskCache(diskKey, data.audioUri, bitmap)
                     return@withContext DrawableResult(
                         drawable = BitmapDrawable(context.resources, bitmap),
                         isSampled = true,
@@ -126,6 +152,41 @@ class EmbeddedAudioArtFetcher(
         }
 
         null
+    }
+
+    @OptIn(coil.annotation.ExperimentalCoilApi::class)
+    private fun readBitmapFromDiskCache(diskKey: String): Bitmap? {
+        val diskCache = imageLoader.diskCache ?: return null
+        return runCatching {
+            diskCache.openSnapshot(diskKey)?.use { snapshot ->
+                val file = snapshot.data.toFile()
+                if (!file.exists() || file.length() <= 0L) return@use null
+                BitmapFactory.decodeFile(
+                    file.absolutePath,
+                    BitmapFactory.Options().apply {
+                        inPreferredConfig = Bitmap.Config.RGB_565
+                    }
+                )
+            }
+        }.getOrNull()
+    }
+
+    @OptIn(coil.annotation.ExperimentalCoilApi::class)
+    private fun writeBitmapToDiskCache(diskKey: String, audioUri: String, bitmap: Bitmap) {
+        val diskCache = imageLoader.diskCache ?: return
+        var editor: DiskCache.Editor? = null
+        try {
+            editor = diskCache.openEditor(diskKey) ?: return
+            val targetFile = editor.data.toFile()
+            val format = if (bitmap.hasAlpha()) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG
+            targetFile.outputStream().use { out ->
+                bitmap.compress(format, 88, out)
+            }
+            editor.commit()
+            AudioArtImageLoaderProvider.recordDiskKey(audioUri, diskKey)
+        } catch (_: Throwable) {
+            runCatching { editor?.abort() }
+        }
     }
 
     private fun isLikelyAudioUri(context: Context, uri: Uri): Boolean {
@@ -203,7 +264,7 @@ class EmbeddedAudioArtFetcher(
             data: EmbeddedAudioArtRequest,
             options: Options,
             imageLoader: ImageLoader
-        ): Fetcher = EmbeddedAudioArtFetcher(data, options)
+        ): Fetcher = EmbeddedAudioArtFetcher(data, options, imageLoader)
     }
 
     companion object {
@@ -216,22 +277,41 @@ object AudioArtImageLoaderProvider {
     @Volatile
     private var instance: ImageLoader? = null
 
+    private val artVersionByUri = ConcurrentHashMap<String, Long>()
+    private val diskKeysByAudioUri = ConcurrentHashMap<String, MutableSet<String>>()
+
+    fun versionFor(audioUri: String): Long = artVersionByUri[audioUri] ?: 0L
+
+    internal fun recordDiskKey(audioUri: String, diskKey: String) {
+        if (audioUri.isBlank()) return
+        val keys = diskKeysByAudioUri.getOrPut(audioUri) {
+            Collections.synchronizedSet(HashSet())
+        }
+        keys.add(diskKey)
+    }
+
     @OptIn(ExperimentalCoroutinesApi::class)
     fun get(context: Context): ImageLoader {
         return instance ?: synchronized(this) {
             val appContext = context.applicationContext
             val isLowRam = (appContext.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)
                 ?.isLowRamDevice == true
+            val maxDiskBytes = if (isLowRam) 50L * 1024L * 1024L else 96L * 1024L * 1024L
             instance ?: ImageLoader.Builder(appContext)
                 .memoryCache {
                     coil.memory.MemoryCache.Builder(appContext)
                         .maxSizePercent(if (isLowRam) 0.06 else 0.10)
                         .build()
                 }
+                .diskCache {
+                    DiskCache.Builder()
+                        .directory(File(appContext.cacheDir, "album_art_thumb_cache"))
+                        .maxSizeBytes(maxDiskBytes)
+                        .build()
+                }
                 .fetcherDispatcher(Dispatchers.IO.limitedParallelism(3))
                 .decoderDispatcher(Dispatchers.IO.limitedParallelism(2))
-                .diskCache(null)
-                .diskCachePolicy(coil.request.CachePolicy.DISABLED)
+                .diskCachePolicy(coil.request.CachePolicy.ENABLED)
                 .networkCachePolicy(coil.request.CachePolicy.DISABLED)
                 .components {
                     add(EmbeddedAudioArtKeyer())
@@ -255,21 +335,50 @@ object AudioArtImageLoaderProvider {
     }
 
     /**
+     * Invalidates memory and bounded disk thumbnail cache for an edited track cover without
+     * blocking the main thread.
+     */
+    fun invalidateTrackArtwork(audioUri: String, fallbackAlbumArtUri: String? = null) {
+        if (audioUri.isNotBlank()) {
+            artVersionByUri.compute(audioUri) { _, prev -> (prev ?: 0L) + 1L }
+        }
+        val urisToEvict = buildList {
+            if (audioUri.isNotBlank()) add(audioUri)
+            if (!fallbackAlbumArtUri.isNullOrBlank()) add(fallbackAlbumArtUri)
+        }
+        if (urisToEvict.isNotEmpty()) {
+            evictUrisAsync(urisToEvict)
+        }
+    }
+
+    /**
      * Evicts cached thumbnails for removed audio URIs asynchronously on a background thread
      * so deleting large folders never stalls the UI thread.
      */
+    @OptIn(coil.annotation.ExperimentalCoilApi::class)
     fun evictUrisAsync(uris: Collection<String>) {
         if (uris.isEmpty()) return
-        val cache = instance?.memoryCache ?: return
+        val loader = instance ?: return
+        val memCache = loader.memoryCache
+        val diskCache = loader.diskCache
         val uriSet = uris.toHashSet()
         cleanupScope.launch {
-            val keysToRemove = cache.keys.filter { key ->
-                val raw = key.key
-                if (!raw.startsWith("audio_art:")) return@filter false
-                // Key format: "audio_art:<audioUri>:<w>:<h>"
-                uriSet.any { uri -> raw.startsWith("audio_art:$uri:") }
+            if (memCache != null) {
+                val keysToRemove = memCache.keys.filter { key ->
+                    val raw = key.key
+                    if (!raw.startsWith("audio_art:")) return@filter false
+                    uriSet.any { uri -> raw.startsWith("audio_art:$uri:") }
+                }
+                keysToRemove.forEach { key -> memCache.remove(key) }
             }
-            keysToRemove.forEach { key -> cache.remove(key) }
+            if (diskCache != null) {
+                uriSet.forEach { uri ->
+                    val tracked = diskKeysByAudioUri.remove(uri)
+                    tracked?.forEach { diskKey ->
+                        runCatching { diskCache.remove(diskKey) }
+                    }
+                }
+            }
         }
     }
 }
@@ -282,9 +391,10 @@ object RemoteArtImageLoaderProvider {
     fun get(context: Context): ImageLoader {
         return instance ?: synchronized(this) {
             val appContext = context.applicationContext
-            val okHttp = okhttp3.OkHttpClient.Builder()
-                .followRedirects(true)
-                .followSslRedirects(true)
+            val okHttp = SharedHttpClients.noCacheClient(
+                connectTimeoutSeconds = 10L,
+                readTimeoutSeconds = 12L
+            ).newBuilder()
                 .addInterceptor { chain ->
                     val req = chain.request().newBuilder()
                         .header("User-Agent", "DavooPlayer/${com.example.BuildConfig.VERSION_NAME}")

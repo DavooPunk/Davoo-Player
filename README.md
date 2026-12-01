@@ -50,5 +50,5 @@ Si deseas compilar el proyecto manualmente desde la terminal:
 
 1. **Clona el repositorio:**
    ```bash
-   git clone [https://github.com/DavooPunk/Davoo-Player.git](https://github.com/DavooPunk/Davoo-Player.git)
+   git clone https://github.com/DavooPunk/Davoo-Player.git
    cd Davoo-Player

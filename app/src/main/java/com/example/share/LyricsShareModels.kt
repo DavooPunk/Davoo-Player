@@ -23,6 +23,7 @@ import androidx.compose.runtime.Immutable
 import androidx.core.content.res.ResourcesCompat
 import androidx.core.graphics.ColorUtils
 import com.example.R
+import com.example.data.remote.SharedHttpClients
 import com.example.model.AudioFormat
 import com.example.model.AudioTrack
 import com.example.model.LyricsData
@@ -30,7 +31,6 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import java.util.concurrent.TimeUnit
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -113,6 +113,22 @@ enum class ShareLyricsAlignment(
     CENTER("Centrado")
 }
 
+enum class ShareOrientation(
+    val label: String,
+    val shortLabel: String
+) {
+    PORTRAIT("Vertical (9:16)", "Vertical 9:16"),
+    LANDSCAPE("Horizontal (16:9)", "Horizontal 16:9")
+}
+
+enum class ShareCardTemplate(
+    val label: String,
+    val shortLabel: String
+) {
+    LYRICS_MENU("Menú de letras", "Menú letras"),
+    LANDSCAPE_PLAYER("Reproductor horizontal", "Repr. horizontal")
+}
+
 enum class ShareVideoResolution(
     val label: String,
     val shortLabel: String,
@@ -121,7 +137,13 @@ enum class ShareVideoResolution(
     val bitrateBps: Int
 ) {
     HD_720P("720p HD (Ligero)", "720p", 720, 1280, 3_500_000),
-    FHD_1080P("1080p Full HD", "1080p", 1080, 1920, 6_500_000)
+    FHD_1080P("1080p Full HD", "1080p", 1080, 1920, 6_500_000);
+
+    fun widthFor(orientation: ShareOrientation): Int =
+        if (orientation == ShareOrientation.LANDSCAPE) height else width
+
+    fun heightFor(orientation: ShareOrientation): Int =
+        if (orientation == ShareOrientation.LANDSCAPE) width else height
 }
 
 @Immutable
@@ -156,7 +178,10 @@ data class LyricsShareClipSpec(
     val lyricsOnlyMode: Boolean = false,
     val customPhotoUri: String? = null,
     val backgroundBrightness: Float = 0.65f,
-    val showWatermark: Boolean = true
+    val showWatermark: Boolean = true,
+    val orientation: ShareOrientation = ShareOrientation.PORTRAIT,
+    val template: ShareCardTemplate = ShareCardTemplate.LYRICS_MENU,
+    val dynamicBackdropColorInt: Int? = null
 ) {
     val clipDurationMs: Long get() = (endMs - startMs).coerceAtLeast(1_000L)
 }
@@ -609,7 +634,7 @@ object LyricsShareAudioProcessor {
 }
 
 /**
- * Shared 9:16 card renderer used for both static PNG card generation,
+ * Shared 9:16 & 16:9 card renderer used for both static PNG card generation,
  * H.264 video frame synthesis, and fast API-24+ compatible blurred artwork backgrounds.
  */
 object LyricsShareCardRenderer {
@@ -618,12 +643,61 @@ object LyricsShareCardRenderer {
     const val PNG_WIDTH = 1080
     const val PNG_HEIGHT = 1920
 
-    private val httpClient by lazy {
-        OkHttpClient.Builder()
-            .connectTimeout(8, TimeUnit.SECONDS)
-            .readTimeout(10, TimeUnit.SECONDS)
-            .followRedirects(true)
-            .build()
+    fun pngWidthFor(orientation: ShareOrientation): Int =
+        if (orientation == ShareOrientation.LANDSCAPE) PNG_HEIGHT else PNG_WIDTH
+
+    fun pngHeightFor(orientation: ShareOrientation): Int =
+        if (orientation == ShareOrientation.LANDSCAPE) PNG_WIDTH else PNG_HEIGHT
+
+    class ShareRenderSession internal constructor(
+        val primaryBoldTypeface: Typeface,
+        val primaryMediumTypeface: Typeface,
+        val secondaryBoldTypeface: Typeface,
+        val secondaryRegularTypeface: Typeface,
+        val uiBoldTypeface: Typeface,
+        val uiRegularTypeface: Typeface,
+        val bgPaint: Paint,
+        val glowPaint: Paint?,
+        val scrimPaint: Paint?,
+        val bmpPaint: Paint,
+        val trackBarPaint: Paint,
+        val activeBarPaint: Paint,
+        val dividerPaint: Paint,
+        internal val cachedSyncedBody: CachedSyncedBody?
+    )
+
+    internal class CachedSyncedBody(
+        val contentLeft: Float,
+        val contentWidth: Int,
+        val bodyTop: Float,
+        val bodyHeight: Float,
+        val scale: Float,
+        val brightAccentInt: Int,
+        val primaryLayouts: List<StaticLayout>,
+        val secondaryLayouts: List<StaticLayout?>,
+        val blockTops: FloatArray,
+        val blockHeights: FloatArray,
+        val blockCenters: FloatArray,
+        val drawStartX: Float,
+        val pivotX: Float,
+        val secondaryGap: Float
+    )
+
+    private data class BodyGeometry(
+        val contentLeft: Float,
+        val contentWidth: Int,
+        val bodyTop: Float,
+        val bodyHeight: Float,
+        val scale: Float,
+        val isSplitMode: Boolean
+    )
+
+    private val httpClient: OkHttpClient by lazy {
+        SharedHttpClients.noCacheClient(
+            connectTimeoutSeconds = 8L,
+            readTimeoutSeconds = 10L,
+            followRedirects = true
+        )
     }
 
     fun loadArtworkBitmap(
@@ -687,8 +761,9 @@ object LyricsShareCardRenderer {
         val raw = uriString?.trim()?.takeIf { it.isNotBlank() } ?: return null
         val uri = runCatching { Uri.parse(raw) }.getOrNull() ?: return null
         val bytes = runCatching {
-            if (uri.scheme.equals("file", ignoreCase = true) && !uri.path.isNullOrBlank()) {
-                java.io.File(uri.path!!).takeIf { it.exists() }?.readBytes()
+            val filePath = uri.path
+            if (uri.scheme.equals("file", ignoreCase = true) && !filePath.isNullOrBlank()) {
+                java.io.File(filePath).takeIf { it.exists() }?.readBytes()
             } else {
                 context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
             }
@@ -818,34 +893,131 @@ object LyricsShareCardRenderer {
         return Bitmap.createBitmap(current, w, h, Bitmap.Config.ARGB_8888)
     }
 
-    fun drawShareCardFrame(
-        canvas: Canvas,
-        width: Int,
-        height: Int,
-        spec: LyricsShareClipSpec,
-        artworkBitmap: Bitmap?,
-        blurredBgBitmap: Bitmap?,
-        frameElapsedMs: Long,
-        isStaticImage: Boolean = false,
-        customPhotoBitmap: Bitmap? = null,
-        context: Context? = null
-    ) {
-        val w = width.toFloat()
-        val h = height.toFloat()
-        val scale = w / 720f
-
+    private fun resolvePaletteColors(spec: LyricsShareClipSpec): Triple<Int, Int, IntArray> {
         val copperAmberInt = 0xFFD98A3A.toInt()
         val accentInt = when (spec.style) {
             ShareCardStyle.COPPER_AMBER_DARK -> copperAmberInt
             ShareCardStyle.DYNAMIC_ARTWORK, ShareCardStyle.BLURRED_ARTWORK -> spec.dynamicAccentColorInt
         }
+        val brightAccentInt = ColorUtils.blendARGB(accentInt, 0xFFFFFFFF.toInt(), 0.28f)
+        val backdropBase = spec.dynamicBackdropColorInt
+            ?: ColorUtils.blendARGB(0xFF0C0E13.toInt(), accentInt, 0.22f)
+        val sheetTopGlow = ColorUtils.blendARGB(backdropBase, accentInt, 0.24f)
+        val sheetBaseBg = backdropBase
+        val sheetBottomBg = ColorUtils.blendARGB(0xFF080A0F.toInt(), backdropBase, 0.55f)
+        return Triple(accentInt, brightAccentInt, intArrayOf(sheetTopGlow, sheetBaseBg, sheetBottomBg))
+    }
+
+    private fun resolveBodyGeometry(
+        width: Int,
+        height: Int,
+        spec: LyricsShareClipSpec
+    ): BodyGeometry {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        val isLandscapeCanvas = w > h
+        val scale = minOf(w, h) / 720f
+
+        if (spec.lyricsOnlyMode) {
+            val padX = (if (isLandscapeCanvas) 88f else 60f) * scale
+            val padY = (if (isLandscapeCanvas) 64f else 116f) * scale
+            return BodyGeometry(
+                contentLeft = padX,
+                contentWidth = (w - padX * 2f).toInt().coerceAtLeast(120),
+                bodyTop = padY,
+                bodyHeight = (h - padY * 2f).coerceAtLeast(200f * scale),
+                scale = scale,
+                isSplitMode = false
+            )
+        }
+
+        val useSplit = isLandscapeCanvas || spec.template == ShareCardTemplate.LANDSCAPE_PLAYER
+        if (useSplit) {
+            if (isLandscapeCanvas) {
+                val outerPadX = 56f * scale
+                val outerPadY = 44f * scale
+                val paneGap = 44f * scale
+                val usableW = w - outerPadX * 2f - paneGap
+                val leftPaneW = usableW * 0.39f
+                val rightLeft = outerPadX + leftPaneW + paneGap
+                val rightWidth = (w - outerPadX - rightLeft).toInt().coerceAtLeast(160)
+                return BodyGeometry(
+                    contentLeft = rightLeft,
+                    contentWidth = rightWidth,
+                    bodyTop = outerPadY,
+                    bodyHeight = (h - outerPadY * 2f).coerceAtLeast(200f * scale),
+                    scale = scale,
+                    isSplitMode = true
+                )
+            } else {
+                // Portrait 9:16 with LANDSCAPE_PLAYER split card centered vertically
+                val cardMarginX = 34f * scale
+                val cardTop = (h - w * 0.72f).coerceAtLeast(150f * scale) / 2f
+                val cardBottom = h - cardTop
+                val innerPad = 26f * scale
+                val paneGap = 24f * scale
+                val cardInnerW = (w - cardMarginX * 2f) - innerPad * 2f - paneGap
+                val leftPaneW = cardInnerW * 0.39f
+                val rightLeft = cardMarginX + innerPad + leftPaneW + paneGap
+                val rightWidth = (w - cardMarginX - innerPad - rightLeft).toInt().coerceAtLeast(140)
+                val bodyTop = cardTop + innerPad
+                val bodyHeight = (cardBottom - innerPad - bodyTop).coerceAtLeast(180f * scale)
+                return BodyGeometry(
+                    contentLeft = rightLeft,
+                    contentWidth = rightWidth,
+                    bodyTop = bodyTop,
+                    bodyHeight = bodyHeight,
+                    scale = scale * 0.88f,
+                    isSplitMode = true
+                )
+            }
+        }
+
+        // Portrait LYRICS_MENU (faithful to LyricsBottomSheet)
+        val marginX = 48f * scale
+        val headerTop = 64f * scale
+        val artSize = 86f * scale
+        val headerBottom = headerTop + artSize + 24f * scale
+        val footerHeight = 140f * scale
+        val bodyTop = headerBottom + 24f * scale
+        val bodyBottom = h - footerHeight
+        return BodyGeometry(
+            contentLeft = marginX,
+            contentWidth = (w - marginX * 2f).toInt().coerceAtLeast(120),
+            bodyTop = bodyTop,
+            bodyHeight = (bodyBottom - bodyTop).coerceAtLeast(200f * scale),
+            scale = scale,
+            isSplitMode = false
+        )
+    }
+
+    fun createRenderSession(
+        context: Context?,
+        width: Int,
+        height: Int,
+        spec: LyricsShareClipSpec,
+        isStaticImage: Boolean = false
+    ): ShareRenderSession {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        val geom = resolveBodyGeometry(width, height, spec)
+        val (accentInt, brightAccentInt, sheetGradient) = resolvePaletteColors(spec)
         val brightness = spec.backgroundBrightness.coerceIn(0.25f, 1.0f)
 
-        // 1. Background fill (Custom Gallery Photo takes precedence when chosen)
-        if (customPhotoBitmap != null && !customPhotoBitmap.isRecycled) {
-            drawCenterCroppedBitmap(canvas, customPhotoBitmap, RectF(0f, 0f, w, h))
+        val primaryBold = resolveTypeface(context, spec.fontChoice, bold = true)
+        val primaryMedium = resolveTypeface(context, spec.fontChoice, bold = false)
+        val secondaryBold = resolveTypeface(context, spec.fontChoice, bold = true)
+        val secondaryRegular = resolveTypeface(context, spec.fontChoice, bold = false)
+        val uiBold = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        val uiRegular = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
+
+        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        var glowPaint: Paint? = null
+        var scrimPaint: Paint? = null
+
+        if (!spec.customPhotoUri.isNullOrBlank()) {
             val scrimAlpha = (((1f - brightness) * 0.72f + 0.16f).coerceIn(0.16f, 0.86f) * 255f).roundToInt()
-            val scrimPaint = Paint().apply {
+            scrimPaint = Paint().apply {
                 shader = LinearGradient(
                     0f, 0f, 0f, h,
                     intArrayOf(
@@ -857,25 +1029,240 @@ object LyricsShareCardRenderer {
                     Shader.TileMode.CLAMP
                 )
             }
+        } else {
+            when (spec.style) {
+                ShareCardStyle.DYNAMIC_ARTWORK -> {
+                    bgPaint.shader = LinearGradient(
+                        0f, 0f, 0f, h,
+                        sheetGradient,
+                        floatArrayOf(0f, 0.50f, 1f),
+                        Shader.TileMode.CLAMP
+                    )
+                }
+                ShareCardStyle.COPPER_AMBER_DARK -> {
+                    bgPaint.shader = LinearGradient(
+                        0f, 0f, 0f, h,
+                        intArrayOf(0xFF171310.toInt(), 0xFF0E0F14.toInt(), 0xFF08090C.toInt()),
+                        floatArrayOf(0f, 0.5f, 1f),
+                        Shader.TileMode.CLAMP
+                    )
+                    glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        val cx = if (w > h) w * 0.30f else w * 0.5f
+                        val cy = if (w > h) h * 0.45f else h * 0.25f
+                        shader = RadialGradient(
+                            cx, cy, minOf(w, h) * 0.72f,
+                            intArrayOf(ColorUtils.setAlphaComponent(0xFFD98A3A.toInt(), 58), 0x00000000),
+                            null,
+                            Shader.TileMode.CLAMP
+                        )
+                    }
+                }
+                ShareCardStyle.BLURRED_ARTWORK -> {
+                    scrimPaint = Paint().apply {
+                        shader = LinearGradient(
+                            0f, 0f, 0f, h,
+                            intArrayOf(0x88080A0F.toInt(), 0xA4080A0F.toInt(), 0xCC06070B.toInt()),
+                            floatArrayOf(0f, 0.55f, 1f),
+                            Shader.TileMode.CLAMP
+                        )
+                    }
+                }
+            }
+        }
+
+        val cachedBody = if (!isStaticImage && spec.isSyncedLyrics && spec.verses.isNotEmpty()) {
+            buildCachedSyncedBody(
+                spec = spec,
+                geom = geom,
+                brightAccentInt = brightAccentInt,
+                primaryTypeface = primaryBold,
+                secondaryTypeface = secondaryBold,
+                hasTextShadow = spec.lyricsOnlyMode || !spec.customPhotoUri.isNullOrBlank()
+            )
+        } else {
+            null
+        }
+
+        return ShareRenderSession(
+            primaryBoldTypeface = primaryBold,
+            primaryMediumTypeface = primaryMedium,
+            secondaryBoldTypeface = secondaryBold,
+            secondaryRegularTypeface = secondaryRegular,
+            uiBoldTypeface = uiBold,
+            uiRegularTypeface = uiRegular,
+            bgPaint = bgPaint,
+            glowPaint = glowPaint,
+            scrimPaint = scrimPaint,
+            bmpPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG),
+            trackBarPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = 0x33FFFFFF.toInt()
+                style = Paint.Style.FILL
+            },
+            activeBarPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = ColorUtils.blendARGB(accentInt, 0xFFFFFFFF.toInt(), 0.28f)
+                style = Paint.Style.FILL
+            },
+            dividerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = 0x1EFFFFFF.toInt()
+                strokeWidth = 1.2f * geom.scale
+            },
+            cachedSyncedBody = cachedBody
+        )
+    }
+
+    private fun buildCachedSyncedBody(
+        spec: LyricsShareClipSpec,
+        geom: BodyGeometry,
+        brightAccentInt: Int,
+        primaryTypeface: Typeface,
+        secondaryTypeface: Typeface,
+        hasTextShadow: Boolean
+    ): CachedSyncedBody {
+        val verses = spec.verses
+        val scale = geom.scale
+        val count = verses.size
+        val mode = spec.contentMode
+        val showTranslationLine = mode == ShareLyricsContentMode.BILINGUAL &&
+            verses.any { !it.secondaryText.isNullOrBlank() }
+        val textAlignment = if (spec.alignment == ShareLyricsAlignment.CENTER) {
+            Layout.Alignment.ALIGN_CENTER
+        } else {
+            Layout.Alignment.ALIGN_NORMAL
+        }
+        val splitBoost = if (geom.isSplitMode) 0.90f else 1.0f
+        val primarySizeSp = (if (showTranslationLine) 30f else 35f) * spec.textSize.multiplier * scale * splitBoost
+        val secSizeSp = (primarySizeSp * 0.72f).coerceAtLeast(14f * scale)
+        val verseGap = (if (showTranslationLine) 28f else 24f) * scale * splitBoost
+        val secondaryGap = 6f * scale
+        val maxActiveWidth = geom.contentWidth.coerceAtLeast(120)
+
+        val pLayouts = ArrayList<StaticLayout>(count)
+        val sLayouts = ArrayList<StaticLayout?>(count)
+        val blockTops = FloatArray(count)
+        val blockHeights = FloatArray(count)
+        val blockCenters = FloatArray(count)
+        var virtualY = 0f
+
+        for (idx in verses.indices) {
+            val verse = verses[idx]
+            val pText = if (mode == ShareLyricsContentMode.TRANSLATION_ONLY) {
+                verse.secondaryText?.takeIf { it.isNotBlank() } ?: verse.text
+            } else {
+                verse.text
+            }
+            val pPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = 0xFFFFFFFF.toInt()
+                textSize = primarySizeSp
+                typeface = primaryTypeface
+                if (hasTextShadow) {
+                    setShadowLayer(8f * scale, 0f, 2f * scale, 0x88000000.toInt())
+                }
+            }
+            val pLayout = buildBoundedStaticLayout(
+                pText,
+                pPaint,
+                maxActiveWidth,
+                maxLines = 4,
+                alignment = textAlignment
+            )
+            pLayouts += pLayout
+
+            val sec = if (showTranslationLine) verse.secondaryText?.takeIf { it.isNotBlank() } else null
+            val sLayout = if (sec != null) {
+                val sPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = brightAccentInt
+                    textSize = secSizeSp
+                    typeface = secondaryTypeface
+                    if (hasTextShadow) {
+                        setShadowLayer(6f * scale, 0f, 2f * scale, 0x88000000.toInt())
+                    }
+                }
+                buildBoundedStaticLayout(sec, sPaint, maxActiveWidth, maxLines = 3, alignment = textAlignment)
+            } else null
+            sLayouts += sLayout
+
+            val blockH = pLayout.height + (sLayout?.let { secondaryGap + it.height } ?: 0f)
+            blockTops[idx] = virtualY
+            blockHeights[idx] = blockH
+            blockCenters[idx] = virtualY + blockH / 2f
+            virtualY += blockH + verseGap
+        }
+
+        val drawStartX = geom.contentLeft
+        val pivotX = if (spec.alignment == ShareLyricsAlignment.CENTER) maxActiveWidth / 2f else 0f
+
+        return CachedSyncedBody(
+            contentLeft = geom.contentLeft,
+            contentWidth = geom.contentWidth,
+            bodyTop = geom.bodyTop,
+            bodyHeight = geom.bodyHeight,
+            scale = scale,
+            brightAccentInt = brightAccentInt,
+            primaryLayouts = pLayouts,
+            secondaryLayouts = sLayouts,
+            blockTops = blockTops,
+            blockHeights = blockHeights,
+            blockCenters = blockCenters,
+            drawStartX = drawStartX,
+            pivotX = pivotX,
+            secondaryGap = secondaryGap
+        )
+    }
+
+    fun drawShareCardFrame(
+        canvas: Canvas,
+        width: Int,
+        height: Int,
+        spec: LyricsShareClipSpec,
+        artworkBitmap: Bitmap?,
+        blurredBgBitmap: Bitmap?,
+        frameElapsedMs: Long,
+        isStaticImage: Boolean = false,
+        customPhotoBitmap: Bitmap? = null,
+        context: Context? = null,
+        renderSession: ShareRenderSession? = null
+    ) {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        val isLandscapeCanvas = w > h
+        val scale = minOf(w, h) / 720f
+        val (accentInt, brightAccentInt, sheetGradient) = resolvePaletteColors(spec)
+        val brightness = spec.backgroundBrightness.coerceIn(0.25f, 1.0f)
+
+        // 1. Background fill (Custom Gallery Photo takes precedence when chosen)
+        if (customPhotoBitmap != null && !customPhotoBitmap.isRecycled) {
+            drawCenterCroppedBitmap(canvas, customPhotoBitmap, RectF(0f, 0f, w, h), renderSession?.bmpPaint)
+            val scrimPaint = renderSession?.scrimPaint ?: run {
+                val scrimAlpha = (((1f - brightness) * 0.72f + 0.16f).coerceIn(0.16f, 0.86f) * 255f).roundToInt()
+                Paint().apply {
+                    shader = LinearGradient(
+                        0f, 0f, 0f, h,
+                        intArrayOf(
+                            ColorUtils.setAlphaComponent(0x000000, (scrimAlpha * 0.92f).roundToInt().coerceIn(0, 255)),
+                            ColorUtils.setAlphaComponent(0x000000, scrimAlpha),
+                            ColorUtils.setAlphaComponent(0x000000, (scrimAlpha * 1.15f).roundToInt().coerceIn(0, 240))
+                        ),
+                        floatArrayOf(0f, 0.5f, 1f),
+                        Shader.TileMode.CLAMP
+                    )
+                }
+            }
             canvas.drawRect(0f, 0f, w, h, scrimPaint)
         } else {
             when (spec.style) {
                 ShareCardStyle.DYNAMIC_ARTWORK -> {
-                    val topBg = ColorUtils.blendARGB(0xFF0B0D12.toInt(), accentInt, 0.48f)
-                    val midBg = ColorUtils.blendARGB(0xFF0B0D12.toInt(), accentInt, 0.24f)
-                    val botBg = 0xFF080A0E.toInt()
-                    val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    val bgPaint = renderSession?.bgPaint ?: Paint(Paint.ANTI_ALIAS_FLAG).apply {
                         shader = LinearGradient(
                             0f, 0f, 0f, h,
-                            intArrayOf(topBg, midBg, botBg),
-                            floatArrayOf(0f, 0.52f, 1f),
+                            sheetGradient,
+                            floatArrayOf(0f, 0.50f, 1f),
                             Shader.TileMode.CLAMP
                         )
                     }
                     canvas.drawRect(0f, 0f, w, h, bgPaint)
                 }
                 ShareCardStyle.COPPER_AMBER_DARK -> {
-                    val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    val bgPaint = renderSession?.bgPaint ?: Paint(Paint.ANTI_ALIAS_FLAG).apply {
                         shader = LinearGradient(
                             0f, 0f, 0f, h,
                             intArrayOf(0xFF171310.toInt(), 0xFF0E0F14.toInt(), 0xFF08090C.toInt()),
@@ -884,10 +1271,12 @@ object LyricsShareCardRenderer {
                         )
                     }
                     canvas.drawRect(0f, 0f, w, h, bgPaint)
-                    val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    val glowPaint = renderSession?.glowPaint ?: Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        val cx = if (isLandscapeCanvas) w * 0.30f else w * 0.5f
+                        val cy = if (isLandscapeCanvas) h * 0.45f else h * 0.25f
                         shader = RadialGradient(
-                            w * 0.5f, h * 0.25f, w * 0.72f,
-                            intArrayOf(ColorUtils.setAlphaComponent(copperAmberInt, 62), 0x00000000),
+                            cx, cy, minOf(w, h) * 0.72f,
+                            intArrayOf(ColorUtils.setAlphaComponent(0xFFD98A3A.toInt(), 58), 0x00000000),
                             null,
                             Shader.TileMode.CLAMP
                         )
@@ -898,9 +1287,9 @@ object LyricsShareCardRenderer {
                     if (blurredBgBitmap != null && !blurredBgBitmap.isRecycled) {
                         val srcRect = Rect(0, 0, blurredBgBitmap.width, blurredBgBitmap.height)
                         val dstRect = RectF(0f, 0f, w, h)
-                        val bmpPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+                        val bmpPaint = renderSession?.bmpPaint ?: Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
                         canvas.drawBitmap(blurredBgBitmap, srcRect, dstRect, bmpPaint)
-                        val scrimPaint = Paint().apply {
+                        val scrimPaint = renderSession?.scrimPaint ?: Paint().apply {
                             shader = LinearGradient(
                                 0f, 0f, 0f, h,
                                 intArrayOf(0x88080A0F.toInt(), 0xA4080A0F.toInt(), 0xCC06070B.toInt()),
@@ -910,7 +1299,7 @@ object LyricsShareCardRenderer {
                         }
                         canvas.drawRect(0f, 0f, w, h, scrimPaint)
                     } else {
-                        val fallbackBg = ColorUtils.blendARGB(0xFF0B0D12.toInt(), accentInt, 0.30f)
+                        val fallbackBg = ColorUtils.blendARGB(0xFF0B0D12.toInt(), accentInt, 0.26f)
                         canvas.drawColor(fallbackBg)
                     }
                 }
@@ -923,91 +1312,336 @@ object LyricsShareCardRenderer {
             }
         }
 
+        val geom = resolveBodyGeometry(width, height, spec)
+
         // 2. "Solo letra" pure canvas mode (hides card frame, artwork, title/artist, badge, progress bar & watermark)
         if (spec.lyricsOnlyMode) {
-            val contentLeft = 64f * scale
-            val contentWidth = (w - 128f * scale).toInt().coerceAtLeast(120)
-            val bodyTop = 128f * scale
-            val bodyHeight = (h - 256f * scale).coerceAtLeast(240f * scale)
             if (spec.isSyncedLyrics && spec.verses.isNotEmpty()) {
                 drawSyncedVersesBody(
                     canvas = canvas,
-                    contentLeft = contentLeft,
-                    contentWidth = contentWidth,
-                    bodyTop = bodyTop,
-                    bodyHeight = bodyHeight,
+                    geom = geom,
                     spec = spec,
-                    accentInt = accentInt,
+                    brightAccentInt = brightAccentInt,
                     absoluteTimeMs = spec.startMs + frameElapsedMs,
                     isStaticImage = isStaticImage,
-                    scale = scale,
                     context = context,
-                    hasTextShadow = true
+                    hasTextShadow = true,
+                    renderSession = renderSession
                 )
             } else {
                 drawLyricsOnlyPlainExcerptBody(
                     canvas = canvas,
-                    contentLeft = contentLeft,
-                    contentWidth = contentWidth,
-                    bodyTop = bodyTop,
-                    bodyHeight = bodyHeight,
+                    contentLeft = geom.contentLeft,
+                    contentWidth = geom.contentWidth,
+                    bodyTop = geom.bodyTop,
+                    bodyHeight = geom.bodyHeight,
                     spec = spec,
-                    accentInt = accentInt,
-                    scale = scale,
-                    context = context
+                    scale = geom.scale,
+                    context = context,
+                    renderSession = renderSession
                 )
             }
             return
         }
 
-        // 3. Main Glass/Elevated Card Container
-        val cardMarginX = 48f * scale
-        val cardTop = 124f * scale
-        val cardBottom = h - 124f * scale
-        val cardRect = RectF(cardMarginX, cardTop, w - cardMarginX, cardBottom)
-        val cardCorner = 36f * scale
-
-        val cardAlpha = if (customPhotoBitmap != null && !customPhotoBitmap.isRecycled) 196 else 215
-        val cardBgColor = when (spec.style) {
-            ShareCardStyle.DYNAMIC_ARTWORK -> ColorUtils.setAlphaComponent(
-                ColorUtils.blendARGB(0xFF10131C.toInt(), accentInt, 0.20f),
-                cardAlpha
+        // 3. Dispatch between Horizontal 2-Pane Split Layout & Portrait Lyrics Menu Layout
+        if (isLandscapeCanvas || spec.template == ShareCardTemplate.LANDSCAPE_PLAYER) {
+            drawLandscapeSplitLayout(
+                canvas = canvas,
+                w = w,
+                h = h,
+                isLandscapeCanvas = isLandscapeCanvas,
+                geom = geom,
+                spec = spec,
+                artworkBitmap = artworkBitmap,
+                customPhotoBitmap = customPhotoBitmap,
+                accentInt = accentInt,
+                brightAccentInt = brightAccentInt,
+                frameElapsedMs = frameElapsedMs,
+                isStaticImage = isStaticImage,
+                context = context,
+                renderSession = renderSession
             )
-            ShareCardStyle.COPPER_AMBER_DARK -> ColorUtils.setAlphaComponent(0x14151B, if (customPhotoBitmap != null) 204 else 230)
-            ShareCardStyle.BLURRED_ARTWORK -> ColorUtils.setAlphaComponent(0x0F1219, 186)
+            return
         }
-        val cardFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = cardBgColor
-            style = Paint.Style.FILL
+
+        drawPortraitLyricsMenuLayout(
+            canvas = canvas,
+            w = w,
+            h = h,
+            geom = geom,
+            spec = spec,
+            artworkBitmap = artworkBitmap,
+            customPhotoBitmap = customPhotoBitmap,
+            accentInt = accentInt,
+            brightAccentInt = brightAccentInt,
+            frameElapsedMs = frameElapsedMs,
+            isStaticImage = isStaticImage,
+            context = context,
+            renderSession = renderSession
+        )
+    }
+
+    private fun drawLandscapeSplitLayout(
+        canvas: Canvas,
+        w: Float,
+        h: Float,
+        isLandscapeCanvas: Boolean,
+        geom: BodyGeometry,
+        spec: LyricsShareClipSpec,
+        artworkBitmap: Bitmap?,
+        customPhotoBitmap: Bitmap?,
+        accentInt: Int,
+        brightAccentInt: Int,
+        frameElapsedMs: Long,
+        isStaticImage: Boolean,
+        context: Context?,
+        renderSession: ShareRenderSession?
+    ) {
+        val rawScale = minOf(w, h) / 720f
+        val uiBold = renderSession?.uiBoldTypeface ?: Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        val uiRegular = renderSession?.uiRegularTypeface ?: Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
+        val hasCustomPhoto = customPhotoBitmap != null && !customPhotoBitmap.isRecycled
+
+        val leftPaneLeft: Float
+        val leftPaneWidth: Float
+        val paneTop: Float
+        val paneBottom: Float
+        val s: Float
+
+        if (isLandscapeCanvas) {
+            val outerPadX = 56f * rawScale
+            val outerPadY = 44f * rawScale
+            val paneGap = 44f * rawScale
+            val usableW = w - outerPadX * 2f - paneGap
+            leftPaneLeft = outerPadX
+            leftPaneWidth = usableW * 0.39f
+            paneTop = outerPadY
+            paneBottom = h - outerPadY
+            s = rawScale
+        } else {
+            val cardMarginX = 34f * rawScale
+            val cardTop = (h - w * 0.72f).coerceAtLeast(150f * rawScale) / 2f
+            val cardBottom = h - cardTop
+            val cardRect = RectF(cardMarginX, cardTop, w - cardMarginX, cardBottom)
+            val cardCorner = 30f * rawScale
+            val cardFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = when (spec.style) {
+                    ShareCardStyle.DYNAMIC_ARTWORK -> ColorUtils.setAlphaComponent(
+                        ColorUtils.blendARGB(0xFF0E121B.toInt(), accentInt, 0.22f),
+                        if (hasCustomPhoto) 186 else 168
+                    )
+                    ShareCardStyle.COPPER_AMBER_DARK -> ColorUtils.setAlphaComponent(0x14151B, 212)
+                    ShareCardStyle.BLURRED_ARTWORK -> ColorUtils.setAlphaComponent(0x0F1219, 178)
+                }
+            }
+            canvas.drawRoundRect(cardRect, cardCorner, cardCorner, cardFillPaint)
+            val cardStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = ColorUtils.setAlphaComponent(accentInt, 92)
+                style = Paint.Style.STROKE
+                strokeWidth = 2f * rawScale
+            }
+            canvas.drawRoundRect(cardRect, cardCorner, cardCorner, cardStrokePaint)
+
+            val innerPad = 26f * rawScale
+            val paneGap = 24f * rawScale
+            val cardInnerW = cardRect.width() - innerPad * 2f - paneGap
+            leftPaneLeft = cardRect.left + innerPad
+            leftPaneWidth = cardInnerW * 0.39f
+            paneTop = cardRect.top + innerPad
+            paneBottom = cardRect.bottom - innerPad
+            s = rawScale * 0.88f
         }
-        canvas.drawRoundRect(cardRect, cardCorner, cardCorner, cardFillPaint)
 
-        val borderColor = ColorUtils.setAlphaComponent(accentInt, if (spec.style == ShareCardStyle.COPPER_AMBER_DARK) 115 else 92)
-        val cardStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = borderColor
-            style = Paint.Style.STROKE
-            strokeWidth = 2.2f * scale
-        }
-        canvas.drawRoundRect(cardRect, cardCorner, cardCorner, cardStrokePaint)
+        val leftCenterX = leftPaneLeft + leftPaneWidth / 2f
+        val leftPaneHeight = (paneBottom - paneTop).coerceAtLeast(240f * s)
 
-        val innerPad = 34f * scale
-        val contentLeft = cardRect.left + innerPad
-        val contentRight = cardRect.right - innerPad
-        val contentWidth = (contentRight - contentLeft).toInt().coerceAtLeast(100)
-
-        // 4. Header: Artwork + Title + Artist + Format Badge
-        val artSize = 112f * scale
-        val artTop = cardRect.top + innerPad
-        val artRect = RectF(contentLeft, artTop, contentLeft + artSize, artTop + artSize)
-        drawRoundedArtwork(canvas, artworkBitmap, artRect, 20f * scale, accentInt, scale)
-
-        val textStart = artRect.right + 22f * scale
-        val headerTextWidth = (contentRight - textStart).toInt().coerceAtLeast(80)
-
+        // Left pane matches landscape_lyrics_split_layout: Cover -> Title + Artist + Badge -> Scrubber + Watermark
+        val artSize = minOf(leftPaneWidth * 0.82f, leftPaneHeight * 0.44f).coerceAtLeast(110f * s)
         val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = 0xFFFFFFFF.toInt()
-            textSize = 31f * scale
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            textSize = (if (isLandscapeCanvas) 28f else 23f) * s
+            typeface = uiBold
+        }
+        val titleLayout = buildBoundedStaticLayout(
+            text = spec.track.title.ifBlank { "Sin título" },
+            paint = titlePaint,
+            width = leftPaneWidth.toInt().coerceAtLeast(80),
+            maxLines = 2,
+            alignment = Layout.Alignment.ALIGN_CENTER
+        )
+        val artistPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xB8FFFFFF.toInt()
+            textSize = (if (isLandscapeCanvas) 21f else 17.5f) * s
+            typeface = uiRegular
+        }
+        val artistLayout = buildBoundedStaticLayout(
+            text = spec.track.artist.ifBlank { "Artista desconocido" },
+            paint = artistPaint,
+            width = leftPaneWidth.toInt().coerceAtLeast(80),
+            maxLines = 1,
+            alignment = Layout.Alignment.ALIGN_CENTER
+        )
+
+        val isLossless = spec.track.format == AudioFormat.FLAC || spec.track.format == AudioFormat.WAV
+        val badgeText = if (isLossless) "${spec.track.format.label} LOSSLESS" else spec.track.format.label
+        val badgeTextPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = brightAccentInt
+            textSize = 14.5f * s
+            typeface = uiBold
+        }
+        val badgeW = badgeTextPaint.measureText(badgeText) + 18f * s
+        val badgeH = 24f * s
+
+        val footerBlockH = 54f * s
+        val stackHeight = artSize + 20f * s + titleLayout.height + 6f * s + artistLayout.height +
+            12f * s + badgeH + 22f * s + footerBlockH
+        var cursorY = paneTop + ((leftPaneHeight - stackHeight) / 2f).coerceAtLeast(0f)
+
+        val artRect = RectF(
+            leftCenterX - artSize / 2f,
+            cursorY,
+            leftCenterX + artSize / 2f,
+            cursorY + artSize
+        )
+        drawRoundedArtwork(canvas, artworkBitmap, artRect, 22f * s, accentInt, s, renderSession?.bmpPaint)
+        val artBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0x26FFFFFF.toInt()
+            style = Paint.Style.STROKE
+            strokeWidth = 1.6f * s
+        }
+        canvas.drawRoundRect(artRect, 22f * s, 22f * s, artBorderPaint)
+        cursorY = artRect.bottom + 20f * s
+
+        canvas.save()
+        canvas.translate(leftPaneLeft, cursorY)
+        titleLayout.draw(canvas)
+        canvas.restore()
+        cursorY += titleLayout.height + 6f * s
+
+        canvas.save()
+        canvas.translate(leftPaneLeft, cursorY)
+        artistLayout.draw(canvas)
+        canvas.restore()
+        cursorY += artistLayout.height + 12f * s
+
+        val badgeRect = RectF(
+            leftCenterX - badgeW / 2f,
+            cursorY,
+            leftCenterX + badgeW / 2f,
+            cursorY + badgeH
+        )
+        val badgeBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = ColorUtils.setAlphaComponent(accentInt, 46)
+        }
+        canvas.drawRoundRect(badgeRect, badgeH / 2f, badgeH / 2f, badgeBgPaint)
+        canvas.drawText(
+            badgeText,
+            badgeRect.left + 9f * s,
+            badgeRect.centerY() + badgeTextPaint.textSize * 0.34f,
+            badgeTextPaint
+        )
+        cursorY = badgeRect.bottom + 22f * s
+
+        // Scrubber + time + optional Davoo Player watermark
+        drawFooterScrubberAndWatermark(
+            canvas = canvas,
+            left = leftPaneLeft,
+            right = leftPaneLeft + leftPaneWidth,
+            topY = cursorY,
+            scale = s,
+            spec = spec,
+            accentInt = accentInt,
+            frameElapsedMs = frameElapsedMs,
+            isStaticImage = isStaticImage,
+            uiBold = uiBold,
+            uiRegular = uiRegular,
+            renderSession = renderSession
+        )
+
+        // Subtle divider between left player pane and right lyrics pane
+        val dividerX = leftPaneLeft + leftPaneWidth + (geom.contentLeft - (leftPaneLeft + leftPaneWidth)) * 0.5f
+        val divPaint = renderSession?.dividerPaint ?: Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0x1EFFFFFF.toInt()
+            strokeWidth = 1.2f * s
+        }
+        canvas.drawLine(dividerX, paneTop + 18f * s, dividerX, paneBottom - 18f * s, divPaint)
+
+        // Right Pane: SyncedLyricsList-faithful lyrics OR Unsynced Spectrum Visualizer
+        if (spec.isSyncedLyrics && spec.verses.isNotEmpty()) {
+            drawSyncedVersesBody(
+                canvas = canvas,
+                geom = geom,
+                spec = spec,
+                brightAccentInt = brightAccentInt,
+                absoluteTimeMs = spec.startMs + frameElapsedMs,
+                isStaticImage = isStaticImage,
+                context = context,
+                hasTextShadow = hasCustomPhoto,
+                renderSession = renderSession
+            )
+        } else {
+            drawUnsyncedVisualizerBody(
+                canvas = canvas,
+                cardCenterX = geom.contentLeft + geom.contentWidth / 2f,
+                contentLeft = geom.contentLeft,
+                contentWidth = geom.contentWidth,
+                bodyTop = geom.bodyTop,
+                bodyHeight = geom.bodyHeight,
+                spec = spec,
+                artworkBitmap = null, // Artwork is already prominently shown in the left pane
+                accentInt = accentInt,
+                frameElapsedMs = frameElapsedMs,
+                scale = s,
+                context = context
+            )
+        }
+    }
+
+    private fun drawPortraitLyricsMenuLayout(
+        canvas: Canvas,
+        w: Float,
+        h: Float,
+        geom: BodyGeometry,
+        spec: LyricsShareClipSpec,
+        artworkBitmap: Bitmap?,
+        customPhotoBitmap: Bitmap?,
+        accentInt: Int,
+        brightAccentInt: Int,
+        frameElapsedMs: Long,
+        isStaticImage: Boolean,
+        context: Context?,
+        renderSession: ShareRenderSession?
+    ) {
+        val scale = geom.scale
+        val uiBold = renderSession?.uiBoldTypeface ?: Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        val uiRegular = renderSession?.uiRegularTypeface ?: Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
+        val hasCustomPhoto = customPhotoBitmap != null && !customPhotoBitmap.isRecycled
+
+        val marginX = 48f * scale
+        val contentRight = w - marginX
+        val headerTop = 64f * scale
+        val artSize = 86f * scale
+
+        // Optional subtle translucent surface if a user photo or blurred artwork sits behind lyrics
+        if (hasCustomPhoto || spec.style == ShareCardStyle.BLURRED_ARTWORK) {
+            val scrimRect = RectF(26f * scale, 40f * scale, w - 26f * scale, h - 40f * scale)
+            val scrimOverlay = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = ColorUtils.setAlphaComponent(0x0B0D14, if (hasCustomPhoto) 152 else 128)
+            }
+            canvas.drawRoundRect(scrimRect, 30f * scale, 30f * scale, scrimOverlay)
+        }
+
+        // Top Track Header matching LyricsBottomSheet
+        val artRect = RectF(marginX, headerTop, marginX + artSize, headerTop + artSize)
+        drawRoundedArtwork(canvas, artworkBitmap, artRect, 16f * scale, accentInt, scale, renderSession?.bmpPaint)
+
+        val textStart = artRect.right + 18f * scale
+        val headerTextWidth = (contentRight - textStart).toInt().coerceAtLeast(80)
+        val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFFFFFFFF.toInt()
+            textSize = 28f * scale
+            typeface = uiBold
         }
         val titleLayout = buildBoundedStaticLayout(
             text = spec.track.title.ifBlank { "Sin título" },
@@ -1015,11 +1649,10 @@ object LyricsShareCardRenderer {
             width = headerTextWidth,
             maxLines = 2
         )
-
         val artistPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xC8FFFFFF.toInt()
-            textSize = 23f * scale
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
+            color = 0xB8FFFFFF.toInt()
+            textSize = 21f * scale
+            typeface = uiRegular
         }
         val artistLayout = buildBoundedStaticLayout(
             text = spec.track.artist.ifBlank { "Artista desconocido" },
@@ -1027,83 +1660,48 @@ object LyricsShareCardRenderer {
             width = headerTextWidth,
             maxLines = 1
         )
-
-        val totalHeaderTextHeight = titleLayout.height + 6f * scale + artistLayout.height + 28f * scale
-        var textY = artRect.centerY() - totalHeaderTextHeight / 2f
-        if (textY < artRect.top - 4f * scale) textY = artRect.top - 4f * scale
-
+        val totalTextH = titleLayout.height + 4f * scale + artistLayout.height
+        val textY = (artRect.centerY() - totalTextH / 2f).coerceAtLeast(artRect.top)
         canvas.save()
         canvas.translate(textStart, textY)
         titleLayout.draw(canvas)
         canvas.restore()
 
-        val artistY = textY + titleLayout.height + 6f * scale
+        val artistY = textY + titleLayout.height + 4f * scale
         canvas.save()
         canvas.translate(textStart, artistY)
         artistLayout.draw(canvas)
         canvas.restore()
 
-        // Audio format badge pill
-        val isLossless = spec.track.format == AudioFormat.FLAC || spec.track.format == AudioFormat.WAV
-        val badgeText = if (isLossless) "${spec.track.format.label} LOSSLESS" else spec.track.format.label
-        val badgeTextPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = ColorUtils.blendARGB(accentInt, 0xFFFFFFFF.toInt(), 0.35f)
-            textSize = 15.5f * scale
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        }
-        val badgeW = badgeTextPaint.measureText(badgeText) + 20f * scale
-        val badgeH = 26f * scale
-        val badgeTop = artistY + artistLayout.height + 8f * scale
-        val badgeRect = RectF(textStart, badgeTop, textStart + badgeW, badgeTop + badgeH)
-        val badgeBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = ColorUtils.setAlphaComponent(accentInt, 48)
-        }
-        canvas.drawRoundRect(badgeRect, 13f * scale, 13f * scale, badgeBgPaint)
-        canvas.drawText(
-            badgeText,
-            badgeRect.left + 10f * scale,
-            badgeRect.centerY() + badgeTextPaint.textSize * 0.34f,
-            badgeTextPaint
-        )
-
-        // Subtle divider line below header
-        val headerBottom = maxOf(artRect.bottom, badgeRect.bottom) + 26f * scale
-        val dividerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0x24FFFFFF.toInt()
+        // Hairline divider matching LyricsBottomSheet
+        val headerBottom = artRect.bottom + 24f * scale
+        val divPaint = renderSession?.dividerPaint ?: Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0x1EFFFFFF.toInt()
             strokeWidth = 1.2f * scale
         }
-        canvas.drawLine(contentLeft, headerBottom, contentRight, headerBottom, dividerPaint)
+        canvas.drawLine(marginX, headerBottom, contentRight, headerBottom, divPaint)
 
-        // Footer zone: progress bar + optional Davoo Player watermark
-        val footerAreaHeight = 96f * scale
-        val bodyTop = headerBottom + 24f * scale
-        val bodyBottom = cardRect.bottom - innerPad - footerAreaHeight
-        val bodyHeight = (bodyBottom - bodyTop).coerceAtLeast(120f * scale)
-
-        // 5. Body: Synced Verses OR Unsynced Cover + Spectrum Visualizer
+        // Main Lyrics Body
         if (spec.isSyncedLyrics && spec.verses.isNotEmpty()) {
             drawSyncedVersesBody(
                 canvas = canvas,
-                contentLeft = contentLeft,
-                contentWidth = contentWidth,
-                bodyTop = bodyTop,
-                bodyHeight = bodyHeight,
+                geom = geom,
                 spec = spec,
-                accentInt = accentInt,
+                brightAccentInt = brightAccentInt,
                 absoluteTimeMs = spec.startMs + frameElapsedMs,
                 isStaticImage = isStaticImage,
-                scale = scale,
                 context = context,
-                hasTextShadow = customPhotoBitmap != null && !customPhotoBitmap.isRecycled
+                hasTextShadow = hasCustomPhoto,
+                renderSession = renderSession
             )
         } else {
             drawUnsyncedVisualizerBody(
                 canvas = canvas,
-                cardCenterX = cardRect.centerX(),
-                contentLeft = contentLeft,
-                contentWidth = contentWidth,
-                bodyTop = bodyTop,
-                bodyHeight = bodyHeight,
+                cardCenterX = w / 2f,
+                contentLeft = geom.contentLeft,
+                contentWidth = geom.contentWidth,
+                bodyTop = geom.bodyTop,
+                bodyHeight = geom.bodyHeight,
                 spec = spec,
                 artworkBitmap = artworkBitmap,
                 accentInt = accentInt,
@@ -1113,37 +1711,64 @@ object LyricsShareCardRenderer {
             )
         }
 
-        // 6. Progress bar & optional Davoo Player watermark
-        val progressY = cardRect.bottom - innerPad - 60f * scale
+        // Bottom Scrubber + Time + Optional Davoo Player Watermark
+        drawFooterScrubberAndWatermark(
+            canvas = canvas,
+            left = marginX,
+            right = contentRight,
+            topY = h - 108f * scale,
+            scale = scale,
+            spec = spec,
+            accentInt = accentInt,
+            frameElapsedMs = frameElapsedMs,
+            isStaticImage = isStaticImage,
+            uiBold = uiBold,
+            uiRegular = uiRegular,
+            renderSession = renderSession
+        )
+    }
+
+    private fun drawFooterScrubberAndWatermark(
+        canvas: Canvas,
+        left: Float,
+        right: Float,
+        topY: Float,
+        scale: Float,
+        spec: LyricsShareClipSpec,
+        accentInt: Int,
+        frameElapsedMs: Long,
+        isStaticImage: Boolean,
+        uiBold: Typeface,
+        uiRegular: Typeface,
+        renderSession: ShareRenderSession?
+    ) {
         val progressFraction = if (isStaticImage) {
             0.55f
         } else {
             (frameElapsedMs.toFloat() / spec.clipDurationMs.toFloat()).coerceIn(0f, 1f)
         }
-
-        val trackBarPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        val trackBarPaint = renderSession?.trackBarPaint ?: Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = 0x33FFFFFF.toInt()
             style = Paint.Style.FILL
         }
         val barHeight = 5f * scale
-        val barRect = RectF(contentLeft, progressY, contentRight, progressY + barHeight)
+        val barRect = RectF(left, topY, right, topY + barHeight)
         canvas.drawRoundRect(barRect, barHeight / 2f, barHeight / 2f, trackBarPaint)
 
-        val activeBarPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = ColorUtils.blendARGB(accentInt, 0xFFFFFFFF.toInt(), 0.25f)
+        val activeBarPaint = renderSession?.activeBarPaint ?: Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = ColorUtils.blendARGB(accentInt, 0xFFFFFFFF.toInt(), 0.28f)
             style = Paint.Style.FILL
         }
-        val fillRight = contentLeft + (contentRight - contentLeft) * progressFraction
-        if (fillRight > contentLeft) {
-            val fillRect = RectF(contentLeft, progressY, fillRight, progressY + barHeight)
-            canvas.drawRoundRect(fillRect, barHeight / 2f, barHeight / 2f, activeBarPaint)
+        val fillRight = left + (right - left) * progressFraction
+        if (fillRight > left) {
+            canvas.drawRoundRect(RectF(left, topY, fillRight, topY + barHeight), barHeight / 2f, barHeight / 2f, activeBarPaint)
         }
 
-        val footerY = cardRect.bottom - innerPad - 12f * scale
+        val textBaselineY = topY + barHeight + 30f * scale
         val timePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             color = 0x99FFFFFF.toInt()
-            textSize = 18f * scale
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
+            textSize = 17.5f * scale
+            typeface = uiRegular
         }
         val timeLabel = if (isStaticImage) {
             if (spec.isSyncedLyrics) {
@@ -1154,22 +1779,22 @@ object LyricsShareCardRenderer {
         } else {
             "${formatShareTime(frameElapsedMs)} / ${formatShareTime(spec.clipDurationMs)}"
         }
-        canvas.drawText(timeLabel, contentLeft, footerY, timePaint)
+        canvas.drawText(timeLabel, left, textBaselineY, timePaint)
 
         if (spec.showWatermark) {
             val brandText = "Davoo Player"
             val brandPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = 0xCCFFFFFF.toInt()
-                textSize = 20f * scale
-                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                textSize = 19f * scale
+                typeface = uiBold
             }
             val brandWidth = brandPaint.measureText(brandText)
-            val dotRadius = 6.5f * scale
+            val dotRadius = 5.5f * scale
             val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = ColorUtils.blendARGB(accentInt, 0xFFFFFFFF.toInt(), 0.20f)
+                color = ColorUtils.blendARGB(accentInt, 0xFFFFFFFF.toInt(), 0.22f)
             }
-            canvas.drawCircle(contentRight - brandWidth - 14f * scale, footerY - 6.5f * scale, dotRadius, dotPaint)
-            canvas.drawText(brandText, contentRight - brandWidth, footerY, brandPaint)
+            canvas.drawCircle(right - brandWidth - 12f * scale, textBaselineY - 6f * scale, dotRadius, dotPaint)
+            canvas.drawText(brandText, right - brandWidth, textBaselineY, brandPaint)
         }
     }
 
@@ -1180,9 +1805,9 @@ object LyricsShareCardRenderer {
         bodyTop: Float,
         bodyHeight: Float,
         spec: LyricsShareClipSpec,
-        accentInt: Int,
         scale: Float,
-        context: Context?
+        context: Context?,
+        renderSession: ShareRenderSession?
     ) {
         val excerpt = spec.plainExcerpt?.trim()?.takeIf { it.isNotEmpty() }
             ?: "${spec.track.title}\n${spec.track.artist}"
@@ -1191,6 +1816,7 @@ object LyricsShareCardRenderer {
         } else {
             Layout.Alignment.ALIGN_NORMAL
         }
+        val boldFace = renderSession?.primaryBoldTypeface ?: resolveTypeface(context, spec.fontChoice, bold = true)
         var textSize = (36f * spec.textSize.multiplier).coerceAtMost(58f) * scale
         var built: StaticLayout
         var attempt = 0
@@ -1198,8 +1824,8 @@ object LyricsShareCardRenderer {
             val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = 0xFFFFFFFF.toInt()
                 this.textSize = textSize
-                typeface = resolveTypeface(context, spec.fontChoice, bold = true)
-                setShadowLayer(10f * scale, 0f, 3f * scale, ColorUtils.setAlphaComponent(accentInt, 0).let { 0x99000000.toInt() })
+                typeface = boldFace
+                setShadowLayer(10f * scale, 0f, 3f * scale, 0x99000000.toInt())
             }
             built = buildBoundedStaticLayout(excerpt, paint, contentWidth, maxLines = 10, alignment = textAlignment)
             if (built.height <= bodyHeight || attempt >= 10) break
@@ -1215,20 +1841,22 @@ object LyricsShareCardRenderer {
 
     private fun drawSyncedVersesBody(
         canvas: Canvas,
-        contentLeft: Float,
-        contentWidth: Int,
-        bodyTop: Float,
-        bodyHeight: Float,
+        geom: BodyGeometry,
         spec: LyricsShareClipSpec,
-        accentInt: Int,
+        brightAccentInt: Int,
         absoluteTimeMs: Long,
         isStaticImage: Boolean,
-        scale: Float,
         context: Context?,
-        hasTextShadow: Boolean
+        hasTextShadow: Boolean,
+        renderSession: ShareRenderSession?
     ) {
         val verses = spec.verses
         if (verses.isEmpty()) return
+        val scale = geom.scale
+        val contentLeft = geom.contentLeft
+        val contentWidth = geom.contentWidth
+        val bodyTop = geom.bodyTop
+        val bodyHeight = geom.bodyHeight
         val count = verses.size
         val mode = spec.contentMode
         val showTranslationLine = mode == ShareLyricsContentMode.BILINGUAL &&
@@ -1247,6 +1875,7 @@ object LyricsShareCardRenderer {
         }
 
         if (isStaticImage) {
+            val splitBoost = if (geom.isSplitMode) 0.90f else 1.0f
             val baseSize = when {
                 count <= 2 && !showTranslationLine -> 42f
                 count <= 3 && !showTranslationLine -> 37f
@@ -1256,12 +1885,14 @@ object LyricsShareCardRenderer {
                 showTranslationLine && count <= 6 -> 24.5f
                 else -> 21f
             }
-            var primarySizeSp = baseSize * spec.textSize.multiplier * scale
+            var primarySizeSp = baseSize * spec.textSize.multiplier * scale * splitBoost
             var verseGap = (when {
                 count <= 3 -> 22f
                 count <= 6 -> 15f
                 else -> 10f
-            }) * scale
+            }) * scale * splitBoost
+            val boldFace = renderSession?.primaryBoldTypeface ?: resolveTypeface(context, spec.fontChoice, bold = true)
+            val secFace = renderSession?.secondaryBoldTypeface ?: resolveTypeface(context, spec.fontChoice, bold = true)
             var primaryLayouts: List<StaticLayout>
             var secondaryLayouts: List<StaticLayout?>
             var totalHeight: Float
@@ -1277,7 +1908,7 @@ object LyricsShareCardRenderer {
                     val pPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
                         color = 0xFFFFFFFF.toInt()
                         textSize = primarySizeSp
-                        typeface = resolveTypeface(context, spec.fontChoice, bold = true)
+                        typeface = boldFace
                         if (hasTextShadow) {
                             setShadowLayer(8f * scale, 0f, 2f * scale, 0x88000000.toInt())
                         }
@@ -1295,9 +1926,9 @@ object LyricsShareCardRenderer {
                     val sec = if (showTranslationLine) verse.secondaryText?.takeIf { it.isNotBlank() } else null
                     if (sec != null) {
                         val sPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                            color = ColorUtils.blendARGB(accentInt, 0xFFFFFFFF.toInt(), 0.55f)
+                            color = brightAccentInt
                             textSize = secSizeSp
-                            typeface = resolveTypeface(context, spec.fontChoice, italic = true)
+                            typeface = secFace
                             if (hasTextShadow) {
                                 setShadowLayer(6f * scale, 0f, 2f * scale, 0x88000000.toInt())
                             }
@@ -1321,7 +1952,7 @@ object LyricsShareCardRenderer {
             }
 
             canvas.save()
-            canvas.clipRect(contentLeft - 18f * scale, bodyTop, contentLeft + contentWidth + 18f * scale, bodyTop + bodyHeight)
+            canvas.clipRect(contentLeft - 12f * scale, bodyTop, contentLeft + contentWidth + 12f * scale, bodyTop + bodyHeight)
             var cursorY = bodyTop + ((bodyHeight - totalHeight) / 2f).coerceAtLeast(0f)
             for (idx in verses.indices) {
                 val pLayout = primaryLayouts[idx]
@@ -1345,7 +1976,17 @@ object LyricsShareCardRenderer {
             return
         }
 
-        // Animated Spotify-style continuous vertical scroll for MP4 clips (supports any verse count up to 1:30)
+        // SyncedLyricsList-faithful continuous scroll: active line 100% alpha + 1.0x scale,
+        // inactive lines 44% alpha + 0.94x scale, brightAccentText bilingual translation, smooth 380ms scroll
+        val cached = renderSession?.cachedSyncedBody ?: buildCachedSyncedBody(
+            spec = spec,
+            geom = geom,
+            brightAccentInt = brightAccentInt,
+            primaryTypeface = resolveTypeface(context, spec.fontChoice, bold = true),
+            secondaryTypeface = resolveTypeface(context, spec.fontChoice, bold = true),
+            hasTextShadow = hasTextShadow
+        )
+
         val activeIdx = run {
             var idx = verses.indexOfFirst { absoluteTimeMs >= it.startMs && absoluteTimeMs < it.endMs }
             if (idx < 0) {
@@ -1363,98 +2004,30 @@ object LyricsShareCardRenderer {
             1f
         }
 
-        val primarySizeSp = (if (showTranslationLine) 31f else 36f) * spec.textSize.multiplier * scale
-        val secSizeSp = (primarySizeSp * 0.72f).coerceAtLeast(15f * scale)
-        val verseGap = (if (showTranslationLine) 28f else 24f) * scale
-        val maxActiveWidth = (contentWidth / 1.055f).toInt().coerceAtLeast(120)
-
-        val pLayouts = ArrayList<StaticLayout>(count)
-        val sLayouts = ArrayList<StaticLayout?>(count)
-        val blockTops = FloatArray(count)
-        val blockHeights = FloatArray(count)
-        val blockCenters = FloatArray(count)
-        var virtualY = 0f
-
-        for (idx in verses.indices) {
-            val verse = verses[idx]
-            val isCurrent = idx == activeIdx
-            val isPreviousTransitioningOut = activeIdx > 0 && idx == activeIdx - 1 && transitionProgress < 1f
-            val activeWeight = when {
-                isCurrent -> transitionProgress
-                isPreviousTransitioningOut -> 1f - transitionProgress
-                else -> 0f
-            }
-
-            val baseAlpha = (102 + (153f * activeWeight)).roundToInt().coerceIn(95, 255)
-            val pColor = ColorUtils.setAlphaComponent(0xFFFFFF, baseAlpha)
-            val pPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = pColor
-                textSize = primarySizeSp
-                typeface = resolveTypeface(context, spec.fontChoice, bold = isCurrent)
-                if (hasTextShadow) {
-                    setShadowLayer(8f * scale, 0f, 2f * scale, 0x88000000.toInt())
-                }
-            }
-            val pLayout = buildBoundedStaticLayout(
-                resolvedPrimaryText(verse),
-                pPaint,
-                maxActiveWidth,
-                maxLines = 4,
-                alignment = textAlignment
-            )
-            pLayouts += pLayout
-
-            val sec = if (showTranslationLine) verse.secondaryText?.takeIf { it.isNotBlank() } else null
-            val sLayout = if (sec != null) {
-                val secBase = ColorUtils.blendARGB(accentInt, 0xFFFFFFFF.toInt(), 0.55f)
-                val secAlpha = (108 + (132f * activeWeight)).roundToInt().coerceIn(100, 240)
-                val sPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = ColorUtils.setAlphaComponent(secBase, secAlpha)
-                    textSize = secSizeSp
-                    typeface = resolveTypeface(context, spec.fontChoice, italic = true)
-                    if (hasTextShadow) {
-                        setShadowLayer(6f * scale, 0f, 2f * scale, 0x88000000.toInt())
-                    }
-                }
-                buildBoundedStaticLayout(sec, sPaint, maxActiveWidth, maxLines = 3, alignment = textAlignment)
-            } else null
-            sLayouts += sLayout
-
-            val blockH = pLayout.height + (sLayout?.let { 6f * scale + it.height } ?: 0f)
-            blockTops[idx] = virtualY
-            blockHeights[idx] = blockH
-            blockCenters[idx] = virtualY + blockH / 2f
-            virtualY += blockH + verseGap
-        }
-
         val targetTapeCenterY = if (activeIdx > 0 && transitionProgress < 1f) {
-            blockCenters[activeIdx - 1] + (blockCenters[activeIdx] - blockCenters[activeIdx - 1]) * transitionProgress
+            cached.blockCenters[activeIdx - 1] +
+                (cached.blockCenters[activeIdx] - cached.blockCenters[activeIdx - 1]) * transitionProgress
         } else {
-            blockCenters[activeIdx]
+            cached.blockCenters[activeIdx]
         }
 
-        val bodyCenterY = bodyTop + bodyHeight * 0.48f
+        // Upper-mid anchor (~42% of viewport height) matching SyncedLyricsList bottomReadingPad
+        val bodyCenterY = bodyTop + bodyHeight * 0.42f
         val scrollOffsetY = bodyCenterY - targetTapeCenterY
         val bodyBottom = bodyTop + bodyHeight
         val edgeFadeZone = (bodyHeight * 0.14f).coerceAtLeast(24f * scale)
-        val drawStartX = if (spec.alignment == ShareLyricsAlignment.CENTER) {
-            contentLeft + (contentWidth - maxActiveWidth) / 2f
-        } else {
-            contentLeft
-        }
-        val pivotX = if (spec.alignment == ShareLyricsAlignment.CENTER) maxActiveWidth / 2f else 0f
 
         canvas.save()
         canvas.clipRect(
-            contentLeft - 22f * scale,
+            contentLeft - 14f * scale,
             bodyTop,
-            contentLeft + contentWidth + 22f * scale,
+            contentLeft + contentWidth + 14f * scale,
             bodyBottom
         )
 
         for (idx in verses.indices) {
-            val blockTopScreen = blockTops[idx] + scrollOffsetY
-            val blockH = blockHeights[idx]
+            val blockTopScreen = cached.blockTops[idx] + scrollOffsetY
+            val blockH = cached.blockHeights[idx]
             val blockBottomScreen = blockTopScreen + blockH
             if (blockBottomScreen < bodyTop - 24f * scale || blockTopScreen > bodyBottom + 24f * scale) {
                 continue
@@ -1471,49 +2044,27 @@ object LyricsShareCardRenderer {
             val blockCenterScreen = blockTopScreen + blockH / 2f
             val distToTop = (blockCenterScreen - bodyTop).coerceAtLeast(0f)
             val distToBottom = (bodyBottom - blockCenterScreen).coerceAtLeast(0f)
-            val edgeAlphaFactor = (minOf(distToTop, distToBottom) / edgeFadeZone).coerceIn(0.18f, 1f)
+            val edgeAlphaFactor = (minOf(distToTop, distToBottom) / edgeFadeZone).coerceIn(0.16f, 1f)
 
-            val pLayout = pLayouts[idx]
-            val sLayout = sLayouts[idx]
-            val scaleFactor = 1.0f + 0.055f * activeWeight
+            val pLayout = cached.primaryLayouts[idx]
+            val sLayout = cached.secondaryLayouts[idx]
+            // Faithful to StandardLyricLineText: 0.94f inactive -> 1.0f active
+            val scaleFactor = 0.94f + 0.06f * activeWeight
 
-            val pPaint = pLayout.paint
-            val basePrimaryAlpha = (102 + (153f * activeWeight)).roundToInt()
-            pPaint.alpha = (basePrimaryAlpha * edgeAlphaFactor).roundToInt().coerceIn(25, 255)
+            // Faithful to SyncedLyricsList: 44% (112) inactive -> 100% (255) active
+            val basePrimaryAlpha = (112f + 143f * activeWeight).roundToInt()
+            pLayout.paint.alpha = (basePrimaryAlpha * edgeAlphaFactor).roundToInt().coerceIn(22, 255)
             sLayout?.paint?.let { sp ->
-                val baseSecAlpha = (108 + (132f * activeWeight)).roundToInt()
-                sp.alpha = (baseSecAlpha * edgeAlphaFactor).roundToInt().coerceIn(25, 240)
-            }
-
-            if (activeWeight > 0.05f && spec.alignment == ShareLyricsAlignment.LEFT && !spec.lyricsOnlyMode) {
-                val barX = contentLeft - 14f * scale
-                val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = ColorUtils.setAlphaComponent(
-                        ColorUtils.blendARGB(accentInt, 0xFFFFFFFF.toInt(), 0.25f),
-                        (235f * activeWeight * edgeAlphaFactor).roundToInt().coerceIn(0, 255)
-                    )
-                }
-                canvas.drawRoundRect(
-                    RectF(
-                        barX,
-                        blockTopScreen + 4f * scale,
-                        barX + 5f * scale,
-                        blockBottomScreen - 4f * scale
-                    ),
-                    3f * scale,
-                    3f * scale,
-                    barPaint
-                )
+                val baseSecAlpha = (115f + 140f * activeWeight).roundToInt()
+                sp.alpha = (baseSecAlpha * edgeAlphaFactor).roundToInt().coerceIn(22, 255)
             }
 
             canvas.save()
-            canvas.translate(drawStartX, blockTopScreen)
-            if (scaleFactor > 1.001f) {
-                canvas.scale(scaleFactor, scaleFactor, pivotX, blockH / 2f)
-            }
+            canvas.translate(cached.drawStartX, blockTopScreen)
+            canvas.scale(scaleFactor, scaleFactor, cached.pivotX, blockH / 2f)
             pLayout.draw(canvas)
             if (sLayout != null) {
-                canvas.translate(0f, pLayout.height + 6f * scale)
+                canvas.translate(0f, pLayout.height + cached.secondaryGap)
                 sLayout.draw(canvas)
             }
             canvas.restore()
@@ -1537,9 +2088,10 @@ object LyricsShareCardRenderer {
         context: Context?
     ) {
         val excerpt = spec.plainExcerpt?.trim()?.takeIf { it.isNotEmpty() }
-        val heroArtSize = (if (excerpt != null) 196f else 270f) * scale
-        val visualizerH = 92f * scale
-        val gap = 24f * scale
+        val showInlineArtwork = artworkBitmap != null
+        val heroArtSize = if (showInlineArtwork) (if (excerpt != null) 186f else 256f) * scale else 0f
+        val visualizerH = 88f * scale
+        val gap = 22f * scale
         val excerptAlign = if (spec.alignment == ShareLyricsAlignment.LEFT) {
             Layout.Alignment.ALIGN_NORMAL
         } else {
@@ -1556,8 +2108,9 @@ object LyricsShareCardRenderer {
                     textSize = excerptSize
                     typeface = resolveTypeface(context, spec.fontChoice, bold = false)
                 }
-                built = buildBoundedStaticLayout(text, p, contentWidth, maxLines = 5, alignment = excerptAlign)
-                val projectedTotal = heroArtSize + gap + visualizerH + gap + built.height
+                built = buildBoundedStaticLayout(text, p, contentWidth, maxLines = 6, alignment = excerptAlign)
+                val artSpace = if (showInlineArtwork) heroArtSize + gap else 0f
+                val projectedTotal = artSpace + visualizerH + gap + built.height
                 if (projectedTotal <= bodyHeight || attempt >= 6) break
                 excerptSize *= 0.88f
                 attempt++
@@ -1565,18 +2118,20 @@ object LyricsShareCardRenderer {
             built
         }
 
-        val totalBlockH = heroArtSize + gap + visualizerH + (excerptLayout?.let { gap + it.height } ?: 0f)
+        val artTotalH = if (showInlineArtwork) heroArtSize + gap else 0f
+        val totalBlockH = artTotalH + visualizerH + (excerptLayout?.let { gap + it.height } ?: 0f)
         var cursorY = bodyTop + ((bodyHeight - totalBlockH) / 2f).coerceAtLeast(0f)
 
-        // Centered album artwork spotlight
-        val artRect = RectF(
-            cardCenterX - heroArtSize / 2f,
-            cursorY,
-            cardCenterX + heroArtSize / 2f,
-            cursorY + heroArtSize
-        )
-        drawRoundedArtwork(canvas, artworkBitmap, artRect, 26f * scale, accentInt, scale)
-        cursorY += heroArtSize + gap
+        if (showInlineArtwork) {
+            val artRect = RectF(
+                cardCenterX - heroArtSize / 2f,
+                cursorY,
+                cardCenterX + heroArtSize / 2f,
+                cursorY + heroArtSize
+            )
+            drawRoundedArtwork(canvas, artworkBitmap, artRect, 26f * scale, accentInt, scale)
+            cursorY += heroArtSize + gap
+        }
 
         // Animated spectrum visualizer (22 symmetric bars)
         val barCount = 22
@@ -1587,7 +2142,7 @@ object LyricsShareCardRenderer {
         val timeSec = frameElapsedMs / 1000.0
         val centerIdx = (barCount - 1) / 2.0
 
-        val activeBarColor = ColorUtils.blendARGB(accentInt, 0xFFFFFFFF.toInt(), 0.30f)
+        val activeBarColor = ColorUtils.blendARGB(accentInt, 0xFFFFFFFF.toInt(), 0.28f)
         val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.FILL
         }
@@ -1623,7 +2178,8 @@ object LyricsShareCardRenderer {
     private fun drawCenterCroppedBitmap(
         canvas: Canvas,
         bitmap: Bitmap,
-        rect: RectF
+        rect: RectF,
+        paint: Paint? = null
     ) {
         val bmpW = bitmap.width.toFloat().coerceAtLeast(1f)
         val bmpH = bitmap.height.toFloat().coerceAtLeast(1f)
@@ -1638,7 +2194,7 @@ object LyricsShareCardRenderer {
             val top = ((bmpH - cropH) / 2f).toInt().coerceIn(0, (bitmap.height - 1).coerceAtLeast(0))
             Rect(0, top, bitmap.width, (top + cropH).toInt().coerceAtMost(bitmap.height))
         }
-        val bmpPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        val bmpPaint = paint ?: Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         canvas.drawBitmap(bitmap, srcRect, rect, bmpPaint)
     }
 
@@ -1648,7 +2204,8 @@ object LyricsShareCardRenderer {
         rect: RectF,
         cornerRadius: Float,
         accentInt: Int,
-        scale: Float
+        scale: Float,
+        bmpPaint: Paint? = null
     ) {
         canvas.save()
         val clipPath = Path().apply {
@@ -1656,7 +2213,7 @@ object LyricsShareCardRenderer {
         }
         canvas.clipPath(clipPath)
         if (artworkBitmap != null && !artworkBitmap.isRecycled) {
-            drawCenterCroppedBitmap(canvas, artworkBitmap, rect)
+            drawCenterCroppedBitmap(canvas, artworkBitmap, rect, bmpPaint)
         } else {
             val fallbackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 shader = LinearGradient(

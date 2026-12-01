@@ -2,6 +2,7 @@ package com.example.ai
 
 import android.util.Log
 import com.example.BuildConfig
+import com.example.data.remote.SharedHttpClients
 import com.example.model.LyricLine
 import com.example.model.LyricsData
 import kotlinx.coroutines.CancellationException
@@ -30,7 +31,6 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
 import java.net.URLEncoder
-import java.util.concurrent.TimeUnit
 
 private const val TAG = "LyricsTranslator"
 
@@ -230,11 +230,11 @@ private data class DeepLTranslateResponse(
 )
 
 private val sharedHttpClient: OkHttpClient by lazy {
-    OkHttpClient.Builder()
-        .connectTimeout(12, TimeUnit.SECONDS)
-        .readTimeout(20, TimeUnit.SECONDS)
-        .writeTimeout(12, TimeUnit.SECONDS)
-        .build()
+    SharedHttpClients.noCacheClient(
+        connectTimeoutSeconds = 12L,
+        readTimeoutSeconds = 20L,
+        writeTimeoutSeconds = 12L
+    )
 }
 
 private val sharedJson: Json by lazy {

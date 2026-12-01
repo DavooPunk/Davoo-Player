@@ -35,6 +35,7 @@ import com.example.data.local.PlaybackPreferencesStore
 import com.example.data.local.SavedMediaItemSnapshot
 import com.example.data.local.SavedPlaybackSession
 import com.example.data.local.SonoraDatabase
+import com.example.data.remote.SharedHttpClients
 import com.example.data.repository.AudioTagParsers
 import com.example.data.repository.DeviceMusicScanner
 import com.example.model.AudioSettings
@@ -158,6 +159,7 @@ class PlaybackService : MediaLibraryService() {
     override fun onCreate() {
         super.onCreate()
         isServiceDestroyed = false
+        SharedHttpClients.init(applicationContext)
         ensurePlaybackNotificationChannel()
         prefsStore = PlaybackPreferencesStore(this)
         currentSettings = prefsStore.loadAudioSettings()
@@ -215,7 +217,10 @@ class PlaybackService : MediaLibraryService() {
                 if (currentSettings.crossfadeSeconds > 0 && player.isPlaying) {
                     startCrossfadeMonitor(player)
                 } else if (shouldInsertTrackGap(reason, mediaItem, player)) {
-                    scheduleTrackGapPause(player, mediaItem!!.mediaId)
+                    val gapTrackId = mediaItem?.mediaId
+                    if (!gapTrackId.isNullOrBlank()) {
+                        scheduleTrackGapPause(player, gapTrackId)
+                    }
                 }
             }
 
@@ -255,7 +260,11 @@ class PlaybackService : MediaLibraryService() {
                 reason: Int
             ) {
                 sessionPersistedOnStop = false
-                persistCurrentSession(player)
+                persistCurrentSession(
+                    player = player,
+                    synchronous = false,
+                    bypassThrottle = (reason == Player.DISCONTINUITY_REASON_SEEK)
+                )
                 val targetId = newPosition.mediaItem?.mediaId ?: player.currentMediaItem?.mediaId
                 val isFadeSeek = reason == Player.DISCONTINUITY_REASON_SEEK &&
                     consumeCrossfadeDiscontinuity(targetId)
@@ -1111,9 +1120,13 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
-    private fun persistCurrentSession(player: Player, synchronous: Boolean = false) {
+    private fun persistCurrentSession(
+        player: Player,
+        synchronous: Boolean = false,
+        bypassThrottle: Boolean = false
+    ) {
         val now = System.currentTimeMillis()
-        if (!synchronous && now - lastPersistedAtMs < 400L && player.isPlaying) return
+        if (!synchronous && !bypassThrottle && now - lastPersistedAtMs < 400L && player.isPlaying) return
         lastPersistedAtMs = now
         val count = player.mediaItemCount
         if (count == 0) return
@@ -1137,7 +1150,8 @@ class PlaybackService : MediaLibraryService() {
                         queueIndex = rawIndex,
                         positionMs = posMs,
                         shuffleEnabled = shuffle,
-                        repeatMode = repeat
+                        repeatMode = repeat,
+                        synchronous = synchronous
                     )
                     if (!updated) {
                         prefsStore.updateExactFromService(
@@ -1146,7 +1160,8 @@ class PlaybackService : MediaLibraryService() {
                             windowIndex = rawIndex,
                             positionMs = posMs,
                             shuffleEnabled = shuffle,
-                            repeatMode = repeat
+                            repeatMode = repeat,
+                            synchronous = synchronous
                         )
                     }
                 }
@@ -1208,7 +1223,7 @@ class PlaybackService : MediaLibraryService() {
             repeatMode = repeat
         )
         if (synchronous) {
-            prefsStore.savePlaybackSession(session)
+            prefsStore.savePlaybackSession(session, synchronous = true)
             if (currentMediaId.isNotBlank()) {
                 prefsStore.updateExactFromService(
                     trackId = currentMediaId,
@@ -1216,7 +1231,8 @@ class PlaybackService : MediaLibraryService() {
                     windowIndex = rawIndex,
                     positionMs = posMs,
                     shuffleEnabled = shuffle,
-                    repeatMode = repeat
+                    repeatMode = repeat,
+                    synchronous = true
                 )
             }
         } else {

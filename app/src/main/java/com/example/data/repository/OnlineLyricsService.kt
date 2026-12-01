@@ -1,6 +1,8 @@
 package com.example.data.repository
 
 import androidx.annotation.Keep
+import com.example.BuildConfig
+import com.example.data.remote.SharedHttpClients
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
@@ -9,7 +11,6 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.IOException
-import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -104,7 +105,7 @@ interface OnlineLyricsFetcher {
 }
 
 class NetEaseLyricsProvider(
-    private val client: OkHttpClient = defaultProviderClient(),
+    private val client: OkHttpClient = SharedHttpClients.noCacheClient(10L, 12L),
     private val baseUrl: String = DEFAULT_BASE_URL
 ) {
     private val json = sharedLenientJson
@@ -236,7 +237,7 @@ class NetEaseLyricsProvider(
 }
 
 class LrcLibLyricsFetcher(
-    private val client: OkHttpClient = defaultClient(),
+    private val client: OkHttpClient = SharedHttpClients.publicMetadataClient(10L, 12L),
     private val baseUrl: String = DEFAULT_BASE_URL
 ) : OnlineLyricsFetcher {
 
@@ -368,9 +369,7 @@ class LrcLibLyricsFetcher(
 
     companion object {
         const val DEFAULT_BASE_URL = "https://lrclib.net"
-        private const val USER_AGENT = "DavooPlayer/2.2.1 (https://www.lyricsify.com)"
-
-        private fun defaultClient(): OkHttpClient = defaultProviderClient()
+        private val USER_AGENT = "DavooPlayer/${BuildConfig.VERSION_NAME} (https://www.lyricsify.com)"
 
         fun buildDefaultSearchQuery(title: String, artist: String): String {
             val cleanTitle = cleanMetadataTerm(title)
@@ -506,11 +505,4 @@ private val sharedLenientJson = Json {
     ignoreUnknownKeys = true
     isLenient = true
     coerceInputValues = true
-}
-
-private fun defaultProviderClient(): OkHttpClient {
-    return OkHttpClient.Builder()
-        .connectTimeout(10, TimeUnit.SECONDS)
-        .readTimeout(12, TimeUnit.SECONDS)
-        .build()
 }

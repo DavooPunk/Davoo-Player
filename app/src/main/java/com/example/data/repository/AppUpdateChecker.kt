@@ -1,6 +1,7 @@
 package com.example.data.repository
 
 import com.example.BuildConfig
+import com.example.data.remote.SharedHttpClients
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -10,7 +11,6 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import java.util.concurrent.TimeUnit
 
 data class AppUpdateInfo(
     val latestVersion: String,
@@ -91,10 +91,7 @@ class AppUpdateChecker(
         private val json = Json { ignoreUnknownKeys = true }
 
         private val defaultClient: OkHttpClient by lazy {
-            OkHttpClient.Builder()
-                .connectTimeout(10, TimeUnit.SECONDS)
-                .readTimeout(12, TimeUnit.SECONDS)
-                .build()
+            SharedHttpClients.noCacheClient(10L, 12L)
         }
 
         fun normalizeRepoUrl(rawUrl: String): String {
