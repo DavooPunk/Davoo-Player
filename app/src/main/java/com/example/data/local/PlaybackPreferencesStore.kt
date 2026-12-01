@@ -19,7 +19,6 @@ import com.example.model.CollectionViewStyle
 import com.example.model.CustomThemeColors
 import com.example.model.EqPreset
 import com.example.model.HeadphoneEqProfile
-import com.example.model.LastFmSession
 import com.example.model.SdCardFolder
 import com.example.model.ThemePreset
 import com.example.model.VisualizerColorMode
@@ -217,16 +216,25 @@ class PlaybackPreferencesStore(context: Context) {
 
     init {
         migrateLegacySecretsIfNeeded()
+        clearRetiredAccountData()
+    }
+
+    private fun clearRetiredAccountData() {
+        val keys = listOf(
+            "lfm_session_key",
+            "lfm_username",
+            "lfm_avatar_url",
+            "lfm_api_key_override",
+            "lfm_shared_secret_override",
+            "lfm_auth_pending_at_ms"
+        )
+        prefs.edit().apply { keys.forEach { remove(it) } }.apply()
+        secretsPrefs.edit().apply { keys.forEach { remove(it) } }.apply()
     }
 
     private fun migrateLegacySecretsIfNeeded() {
         val secretKeys = listOf(
-            KEY_DEEPSEEK_API_KEY,
-            KEY_LFM_SESSION_KEY,
-            KEY_LFM_USERNAME,
-            KEY_LFM_AVATAR_URL,
-            KEY_LFM_API_KEY,
-            KEY_LFM_SHARED_SECRET
+            KEY_DEEPSEEK_API_KEY
         )
         val hasLegacy = secretKeys.any { prefs.contains(it) }
         if (!hasLegacy) return
@@ -817,79 +825,6 @@ class PlaybackPreferencesStore(context: Context) {
         }
     }
 
-    fun saveLastFmSession(session: LastFmSession) {
-        runCatching {
-            secretsPrefs.edit()
-                .putString(KEY_LFM_SESSION_KEY, session.sessionKey.trim())
-                .putString(KEY_LFM_USERNAME, session.username.trim())
-                .putString(KEY_LFM_AVATAR_URL, session.avatarUrl.orEmpty().trim())
-                .apply()
-        }
-    }
-
-    fun loadLastFmSession(): LastFmSession? {
-        val key = secretsPrefs.getString(KEY_LFM_SESSION_KEY, null)?.trim().orEmpty()
-        val username = secretsPrefs.getString(KEY_LFM_USERNAME, null)?.trim().orEmpty()
-        if (key.isEmpty() || username.isEmpty()) return null
-        val avatar = secretsPrefs.getString(KEY_LFM_AVATAR_URL, null)?.trim()?.takeIf { it.isNotEmpty() }
-        return LastFmSession(sessionKey = key, username = username, avatarUrl = avatar)
-    }
-
-    fun updateLastFmAvatar(avatarUrl: String?) {
-        runCatching {
-            secretsPrefs.edit().putString(KEY_LFM_AVATAR_URL, avatarUrl.orEmpty().trim()).apply()
-        }
-    }
-
-    fun clearLastFmSession() {
-        runCatching {
-            secretsPrefs.edit()
-                .remove(KEY_LFM_SESSION_KEY)
-                .remove(KEY_LFM_USERNAME)
-                .remove(KEY_LFM_AVATAR_URL)
-                .apply()
-        }
-    }
-
-    fun saveLastFmCredentialsOverride(apiKey: String, sharedSecret: String) {
-        runCatching {
-            secretsPrefs.edit()
-                .putString(KEY_LFM_API_KEY, apiKey.trim())
-                .putString(KEY_LFM_SHARED_SECRET, sharedSecret.trim())
-                .apply()
-        }
-    }
-
-    fun clearLastFmCredentialsOverride() {
-        runCatching {
-            secretsPrefs.edit()
-                .remove(KEY_LFM_API_KEY)
-                .remove(KEY_LFM_SHARED_SECRET)
-                .apply()
-        }
-    }
-
-    fun loadLastFmApiKeyOverride(): String =
-        secretsPrefs.getString(KEY_LFM_API_KEY, null)?.trim().orEmpty()
-
-    fun loadLastFmSharedSecretOverride(): String =
-        secretsPrefs.getString(KEY_LFM_SHARED_SECRET, null)?.trim().orEmpty()
-
-    fun markLastFmAuthPending(timestampMs: Long = System.currentTimeMillis()) {
-        runCatching {
-            secretsPrefs.edit().putLong(KEY_LFM_AUTH_PENDING_AT_MS, timestampMs).apply()
-        }
-    }
-
-    fun loadLastFmAuthPendingTimestampMs(): Long =
-        secretsPrefs.getLong(KEY_LFM_AUTH_PENDING_AT_MS, 0L)
-
-    fun clearLastFmAuthPending() {
-        runCatching {
-            secretsPrefs.edit().remove(KEY_LFM_AUTH_PENDING_AT_MS).apply()
-        }
-    }
-
     fun loadLibrarySortOrder(): com.example.model.SortOrder {
         val raw = prefs.getString(KEY_LIBRARY_SORT_ORDER, null) ?: return com.example.model.SortOrder.RECENT
         return com.example.model.SortOrder.entries.firstOrNull { it.name == raw } ?: com.example.model.SortOrder.RECENT
@@ -1046,12 +981,6 @@ class PlaybackPreferencesStore(context: Context) {
         private const val KEY_GITHUB_REPO_URL = "github_repo_url"
         private const val KEY_LAST_UPDATE_CHECK_MS = "last_update_check_ms"
         private const val KEY_LAST_NOTIFIED_VERSION = "last_notified_update_version"
-        private const val KEY_LFM_SESSION_KEY = "lfm_session_key"
-        private const val KEY_LFM_USERNAME = "lfm_username"
-        private const val KEY_LFM_AVATAR_URL = "lfm_avatar_url"
-        private const val KEY_LFM_API_KEY = "lfm_api_key_override"
-        private const val KEY_LFM_SHARED_SECRET = "lfm_shared_secret_override"
-        private const val KEY_LFM_AUTH_PENDING_AT_MS = "lfm_auth_pending_at_ms"
         private const val KEY_APPEARANCE_PREFS = "appearance_preferences_json"
         private const val KEY_LIBRARY_SORT_ORDER = "library_sort_order"
         private const val KEY_COMPUTED_REPLAY_GAIN_MAP = "computed_replay_gain_map_json"

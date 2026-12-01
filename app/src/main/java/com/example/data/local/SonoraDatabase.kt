@@ -16,9 +16,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         TrackTagOverrideEntity::class,
         ExcludedFolderEntity::class,
         TrackLyricsEntity::class,
-        TrackLyricsTranslationEntity::class
+        TrackLyricsTranslationEntity::class,
+        PlayHistoryEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 abstract class SonoraDatabase : RoomDatabase() {
@@ -116,6 +117,23 @@ abstract class SonoraDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("DROP INDEX IF EXISTS `index_playlist_tracks_playlistId_trackId`")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `play_history` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `trackId` TEXT NOT NULL,
+                        `playedAt` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_play_history_trackId` ON `play_history` (`trackId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_play_history_playedAt` ON `play_history` (`playedAt`)")
+            }
+        }
+
         fun getInstance(context: Context): SonoraDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -123,7 +141,13 @@ abstract class SonoraDatabase : RoomDatabase() {
                     SonoraDatabase::class.java,
                     "sonora_music.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                    .addMigrations(
+                        MIGRATION_1_2,
+                        MIGRATION_2_3,
+                        MIGRATION_3_4,
+                        MIGRATION_4_5,
+                        MIGRATION_5_6
+                    )
                     .fallbackToDestructiveMigrationOnDowngrade(dropAllTables = true)
                     .build()
                     .also { INSTANCE = it }

@@ -7,14 +7,11 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
-import android.widget.Toast
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.core.util.Consumer
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -54,13 +51,13 @@ import androidx.compose.material.icons.automirrored.outlined.QueueMusic
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.outlined.Album
 import androidx.compose.material.icons.outlined.LibraryMusic
-import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteForever
-import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SystemUpdate
@@ -161,12 +158,12 @@ import com.example.ui.components.formatDuration
 import com.example.ui.screens.AlbumDetailScreen
 import com.example.ui.screens.AlbumsScreen
 import com.example.ui.screens.ArtistDetailScreen
-import com.example.ui.screens.LastFmProfileScreen
 import com.example.ui.screens.LibraryScreen
 import com.example.ui.screens.NowPlayingScreen
 import com.example.ui.screens.PlaylistDetailScreen
 import com.example.ui.screens.PlaylistsScreen
 import com.example.ui.screens.SettingsScreen
+import com.example.ui.screens.StatisticsScreen
 import com.example.ui.screens.SmartPlaylistDetailScreen
 import com.example.ui.theme.ArtworkColorExtractor
 import com.example.ui.viewmodel.SonoraUiState
@@ -187,7 +184,7 @@ sealed interface Route {
     data object Playlists : Route
 
     @Serializable
-    data object LastFm : Route
+    data object Statistics : Route
 
     @Serializable
     data class AlbumDetail(val albumName: String) : Route
@@ -239,11 +236,11 @@ private val topDestinations = listOf(
         testTag = "nav_playlists"
     ),
     TopDestination(
-        route = Route.LastFm,
-        labelRes = R.string.nav_lastfm,
-        selectedIcon = Icons.Rounded.Person,
-        unselectedIcon = Icons.Outlined.Person,
-        testTag = "nav_lastfm"
+        route = Route.Statistics,
+        labelRes = R.string.nav_statistics,
+        selectedIcon = Icons.Rounded.BarChart,
+        unselectedIcon = Icons.Outlined.BarChart,
+        testTag = "nav_statistics"
     )
 )
 
@@ -263,8 +260,7 @@ fun SonoraApp(
     val deepSeekApiKey by viewModel.deepSeekApiKey.collectAsStateWithLifecycle()
     val deepSeekTestState by viewModel.deepSeekConnectionTestState.collectAsStateWithLifecycle()
     val updateUiState by viewModel.updateUiState.collectAsStateWithLifecycle()
-    val lastFmUiState by viewModel.lastFmUiState.collectAsStateWithLifecycle()
-    val scrobbleNotice by viewModel.scrobbleNotice.collectAsStateWithLifecycle()
+    val playHistory by viewModel.playHistory.collectAsStateWithLifecycle()
     val shareExportState by viewModel.shareExportState.collectAsStateWithLifecycle()
     val isSavingShareClip by viewModel.isSavingShareClip.collectAsStateWithLifecycle()
     val savedShareClipNotice by viewModel.savedShareClipNotice.collectAsStateWithLifecycle()
@@ -811,35 +807,6 @@ fun SonoraApp(
         }
     }
 
-    // Last.fm OAuth browser launch + callback deep-link handling (davooplayer://lastfm-callback)
-    val componentActivity = context as? ComponentActivity
-    LaunchedEffect(componentActivity) {
-        viewModel.handleLastFmCallbackUri(componentActivity?.intent?.data)
-    }
-    DisposableEffect(componentActivity) {
-        val listener = Consumer<Intent> { intent ->
-            viewModel.handleLastFmCallbackUri(intent.data)
-        }
-        componentActivity?.addOnNewIntentListener(listener)
-        onDispose {
-            componentActivity?.removeOnNewIntentListener(listener)
-        }
-    }
-    LaunchedEffect(lastFmUiState.pendingAuthUrl) {
-        val url = lastFmUiState.pendingAuthUrl ?: return@LaunchedEffect
-        viewModel.consumePendingLastFmAuthUrl()
-        val opened = runCatching {
-            context.startActivity(
-                Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-            )
-        }.isSuccess
-        if (!opened) {
-            snackbarHostState.showSnackbar("No se encontró un navegador para autenticar con Last.fm")
-        }
-    }
-
     val batchWriteTagsLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartIntentSenderForResult()
     ) { result ->
@@ -864,14 +831,6 @@ fun SonoraApp(
         }
     }
 
-    // Discreet native notice when live scrobble is submitted
-    LaunchedEffect(scrobbleNotice) {
-        val notice = scrobbleNotice
-        if (!notice.isNullOrBlank()) {
-            Toast.makeText(context, notice, Toast.LENGTH_SHORT).show()
-        }
-    }
-
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = navBackStackEntry?.destination
     val isNowPlaying = currentDestination?.hasRoute<Route.NowPlaying>() == true
@@ -879,7 +838,7 @@ fun SonoraApp(
     val isMainTab = currentDestination?.hasRoute<Route.Library>() == true ||
         currentDestination?.hasRoute<Route.Albums>() == true ||
         currentDestination?.hasRoute<Route.Playlists>() == true ||
-        currentDestination?.hasRoute<Route.LastFm>() == true
+        currentDestination?.hasRoute<Route.Statistics>() == true
 
     LaunchedEffect(isNowPlaying, playbackState.currentTrack?.id) {
         if (!isNowPlaying || playbackState.currentTrack == null) {
@@ -910,7 +869,7 @@ fun SonoraApp(
                             Route.Playlists -> currentDestination?.hasRoute<Route.Playlists>() == true ||
                                 currentDestination?.hasRoute<Route.PlaylistDetail>() == true ||
                                 currentDestination?.hasRoute<Route.SmartPlaylistDetail>() == true
-                            Route.LastFm -> currentDestination?.hasRoute<Route.LastFm>() == true
+                            Route.Statistics -> currentDestination?.hasRoute<Route.Statistics>() == true
                             else -> false
                         }
                         NavigationRailItem(
@@ -1002,7 +961,7 @@ fun SonoraApp(
                                             Route.Playlists -> currentDestination?.hasRoute<Route.Playlists>() == true ||
                                                 currentDestination?.hasRoute<Route.PlaylistDetail>() == true ||
                                                 currentDestination?.hasRoute<Route.SmartPlaylistDetail>() == true
-                                            Route.LastFm -> currentDestination?.hasRoute<Route.LastFm>() == true
+                                            Route.Statistics -> currentDestination?.hasRoute<Route.Statistics>() == true
                                             else -> false
                                         }
                                         NavigationBarItem(
@@ -1149,24 +1108,6 @@ fun SonoraApp(
                                     viewModel.setAutoUpdateCheckEnabled(enabled)
                                 },
                                 onConfigureGithubRepo = viewModel::requestConfigureGithubRepo,
-                                lastFmUsername = lastFmUiState.session?.username,
-                                lastFmHasCredentials = lastFmUiState.hasCredentials,
-                                onOpenLastFmProfileOrConnect = {
-                                    if (lastFmUiState.session != null) {
-                                        navController.navigate(Route.LastFm) {
-                                            popUpTo(navController.graph.findStartDestination().id) {
-                                                saveState = true
-                                            }
-                                            launchSingleTop = true
-                                            restoreState = true
-                                        }
-                                    } else {
-                                        viewModel.startLastFmOAuthLogin()
-                                    }
-                                },
-                                onConfigureLastFmCredentials = {
-                                    viewModel.openLastFmCredentialsDialog(connectAfterSave = false)
-                                },
                                 onOpenBatchAutoTag = {
                                     viewModel.openBatchAutoTag(uiState.allTracks, onlyMissingByDefault = true)
                                 },
@@ -1337,8 +1278,6 @@ fun SonoraApp(
                                 playlists = uiState.playlists,
                                 favoriteCount = uiState.favoriteTracks.size,
                                 recentCount = uiState.recentTracks.size,
-                                mostPlayedCount = uiState.mostPlayedTracks.size,
-                                historyCount = uiState.historyTracks.size,
                                 onCreatePlaylist = {
                                     pendingTracksForNewPlaylist = emptyList()
                                     showCreatePlaylistDialog = true
@@ -1366,8 +1305,6 @@ fun SonoraApp(
                             val tracks = when (type) {
                                 SmartPlaylistType.FAVORITES -> uiState.favoriteTracks
                                 SmartPlaylistType.RECENTLY_ADDED -> uiState.recentTracks
-                                SmartPlaylistType.MOST_PLAYED -> uiState.mostPlayedTracks
-                                SmartPlaylistType.HISTORY -> uiState.historyTracks
                             }
                             SmartPlaylistDetailScreen(
                                 type = type,
@@ -1442,35 +1379,28 @@ fun SonoraApp(
                             )
                         }
 
-                        composable<Route.LastFm> {
-                            LaunchedEffect(lastFmUiState.session?.username) {
-                                viewModel.ensureLastFmProfileLoaded()
-                            }
-                            LastFmProfileScreen(
-                                uiState = lastFmUiState,
-                                currentTrackId = playbackState.currentTrack?.id,
-                                isPlaying = playbackState.isPlaying,
-                                bottomContentPadding = bottomContentPadding,
-                                onConnectClick = viewModel::startLastFmOAuthLogin,
-                                onOpenCredentialsDialog = {
-                                    viewModel.openLastFmCredentialsDialog(connectAfterSave = false)
-                                },
-                                onLogoutClick = viewModel::logoutLastFm,
-                                onRefreshClick = { viewModel.refreshLastFmProfile(forceAll = false) },
-                                onOpenSettings = {
-                                    viewModel.closeGlobalSearch()
-                                    navController.navigate(Route.Settings) {
-                                        launchSingleTop = true
-                                    }
-                                },
-                                onSelectTab = viewModel::selectLastFmTab,
-                                onSelectPeriod = viewModel::selectLastFmPeriod,
-                                onEnsureDeezerEnrichment = viewModel::ensureDeezerEnrichment,
-                                onPlayPreview = { item ->
+                        composable<Route.Statistics> {
+                            StatisticsScreen(
+                                allTracks = uiState.allTracks,
+                                favoriteTracks = uiState.favoriteTracks,
+                                playHistory = playHistory,
+                                playbackState = playbackState,
+                                onPlayTracks = { tracks, index ->
                                     ensureNotificationPermissionForPlayback()
-                                    viewModel.playLastFmPreview(item)
+                                    viewModel.playTracks(tracks, index, shuffle = false)
                                 },
-                                onToggleLove = viewModel::toggleLastFmItemLove
+                                onPlayNext = viewModel::playNext,
+                                onAddToQueue = viewModel::enqueueTrack,
+                                onAddToPlaylist = { track -> tracksToAddToPlaylist = listOf(track) },
+                                onToggleFavorite = viewModel::toggleFavorite,
+                                onShowLyrics = { track -> lyricsTargetTrack = track },
+                                onEditTags = { track ->
+                                    pickedCustomCoverUri = null
+                                    tagEditorTargetTrack = track
+                                },
+                                onShowMetadata = { track -> metadataTargetTrack = track },
+                                onClearHistory = viewModel::clearPlayHistory,
+                                bottomContentPadding = bottomContentPadding
                             )
                         }
 
@@ -1501,7 +1431,6 @@ fun SonoraApp(
                                     tagEditorTargetTrack = track
                                 },
                                 onShowMetadata = { track -> metadataTargetTrack = track },
-                                scrobbleStatusNotice = scrobbleNotice,
                                 onOpenAlbum = { albumName ->
                                     safePopBackStack()
                                     navController.navigate(Route.AlbumDetail(albumName))
@@ -2393,64 +2322,6 @@ fun SonoraApp(
         )
     }
 
-    // Last.fm API Credentials Modal Dialog (fallback / manual configuration)
-    if (lastFmUiState.showCredentialsDialog) {
-        var apiKeyDraft by remember(lastFmUiState.currentApiKey) {
-            mutableStateOf(lastFmUiState.currentApiKey)
-        }
-        var sharedSecretDraft by remember(lastFmUiState.currentSharedSecret) {
-            mutableStateOf(lastFmUiState.currentSharedSecret)
-        }
-        AlertDialog(
-            onDismissRequest = viewModel::dismissLastFmCredentialsDialog,
-            icon = {
-                Icon(Icons.Rounded.Key, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-            },
-            title = { Text("Credenciales API de Last.fm") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = "Ingresa tu API Key y Shared Secret de Last.fm (callback: davooplayer://lastfm-callback).",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    OutlinedTextField(
-                        value = apiKeyDraft,
-                        onValueChange = { apiKeyDraft = it },
-                        label = { Text("LASTFM_API_KEY") },
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("lastfm_api_key_input")
-                    )
-                    OutlinedTextField(
-                        value = sharedSecretDraft,
-                        onValueChange = { sharedSecretDraft = it },
-                        label = { Text("LASTFM_SHARED_SECRET") },
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("lastfm_shared_secret_input")
-                    )
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = { viewModel.saveLastFmCredentials(apiKeyDraft, sharedSecretDraft) },
-                    enabled = apiKeyDraft.isNotBlank() && sharedSecretDraft.isNotBlank(),
-                    modifier = Modifier.testTag("lastfm_save_credentials_button")
-                ) {
-                    Text("Guardar")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = viewModel::dismissLastFmCredentialsDialog) {
-                    Text("Cancelar")
-                }
-            },
-            modifier = Modifier.testTag("lastfm_credentials_dialog")
-        )
-    }
 }
 
 @Composable

@@ -32,11 +32,19 @@ enum class CollectionTab(val label: String) {
     FOLDERS("Carpetas")
 }
 
+data class DeezerTrackEnrichment(
+    val deezerTrackId: Long,
+    val title: String,
+    val artist: String,
+    val albumTitle: String,
+    val coverXlUrl: String?,
+    val previewUrl: String?,
+    val durationSec: Int
+)
+
 enum class SmartPlaylistType(val title: String, val subtitle: String) {
     FAVORITES("Favoritas", "Canciones marcadas con corazón"),
-    RECENTLY_ADDED("Añadidas recientemente", "Últimas incorporaciones a tu biblioteca"),
-    MOST_PLAYED("Más reproducidas", "Tus temas más escuchados"),
-    HISTORY("Historial reciente", "Reproducidas últimamente")
+    RECENTLY_ADDED("Añadidas recientemente", "Últimas incorporaciones a tu biblioteca")
 }
 
 @Immutable
@@ -65,7 +73,9 @@ data class AudioTrack(
     val replayGainDb: Float? = null,
     val filePath: String = "",
     val isDocumentTreeTrack: Boolean = false,
-    val sourceTreeUri: String? = null
+    val sourceTreeUri: String? = null,
+    val playlistEntryId: Long? = null,
+    val playlistPosition: Int? = null
 )
 
 @Immutable

@@ -58,9 +58,11 @@ import com.example.ui.theme.SonoraTheme
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
 import com.example.data.repository.ChainedOnlineLyricsFetcher
+import com.example.data.repository.GeniusLyricsFetcher
 import com.example.data.repository.LrcLibLyricsFetcher
 import com.example.data.repository.NetEaseLyricsProvider
 import com.example.data.repository.OnlineLyricsCandidate
+import com.example.data.repository.OnlineLyricsFetcher
 import com.example.data.local.TrackLyricsEntity
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
@@ -610,6 +612,102 @@ class Features220Test {
         val lrcLibWinner = res2.getOrThrow().first()
         assertEquals(OnlineLyricsCandidate.PROVIDER_LRCLIB, lrcLibWinner.sourceProvider)
         assertTrue(lrcLibWinner.isSynced)
+    }
+
+    @Test
+    fun `Genius is queried only after NetEase and LRCLIB return no lyrics`() = runTest {
+        var geniusCalls = 0
+        val emptyClient = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                val request = chain.request()
+                val body = if (request.url.host == "netease.test") {
+                    """{"code":200,"result":{"songs":[]}}"""
+                } else {
+                    "[]"
+                }
+                Response.Builder()
+                    .request(request)
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .body(body.toResponseBody("application/json".toMediaType()))
+                    .build()
+            }
+            .build()
+        val geniusFetcher = object : OnlineLyricsFetcher {
+            override suspend fun searchLyrics(
+                title: String,
+                artist: String,
+                album: String,
+                durationSec: Int?,
+                customQuery: String?
+            ): Result<List<OnlineLyricsCandidate>> {
+                geniusCalls++
+                return Result.success(
+                    listOf(
+                        OnlineLyricsCandidate(
+                            id = 100L,
+                            title = title,
+                            artist = artist,
+                            album = album,
+                            durationSec = durationSec,
+                            rawLyrics = "Genius lyric",
+                            isSynced = false,
+                            sourceProvider = OnlineLyricsCandidate.PROVIDER_GENIUS
+                        )
+                    )
+                )
+            }
+        }
+        val emptyFetcher = ChainedOnlineLyricsFetcher(
+            netEaseProvider = NetEaseLyricsProvider(client = emptyClient, baseUrl = "https://netease.test"),
+            lrcLibFetcher = LrcLibLyricsFetcher(client = emptyClient, baseUrl = "https://lrclib.test"),
+            geniusFetcher = geniusFetcher
+        )
+
+        val fallback = emptyFetcher.searchLyrics("Track", "Artist", "Album", 180).getOrThrow()
+        assertEquals(1, geniusCalls)
+        assertEquals(OnlineLyricsCandidate.PROVIDER_GENIUS, fallback.single().sourceProvider)
+
+        val existingLyricsClient = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                val request = chain.request()
+                val body = when {
+                    request.url.host == "netease.test" -> """{"code":200,"result":{"songs":[]}}"""
+                    request.url.encodedPath.endsWith("/api/get") -> {
+                        """{"id":1,"trackName":"Track","artistName":"Artist","albumName":"Album","duration":180,"syncedLyrics":"[00:01.00]Provider lyric"}"""
+                    }
+                    else -> "[]"
+                }
+                Response.Builder()
+                    .request(request)
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .body(body.toResponseBody("application/json".toMediaType()))
+                    .build()
+            }
+            .build()
+        val primaryFetcher = ChainedOnlineLyricsFetcher(
+            netEaseProvider = NetEaseLyricsProvider(client = existingLyricsClient, baseUrl = "https://netease.test"),
+            lrcLibFetcher = LrcLibLyricsFetcher(client = existingLyricsClient, baseUrl = "https://lrclib.test"),
+            geniusFetcher = geniusFetcher
+        )
+        val primary = primaryFetcher.searchLyrics("Track", "Artist", "Album", 180).getOrThrow()
+        assertEquals(OnlineLyricsCandidate.PROVIDER_LRCLIB, primary.single().sourceProvider)
+        assertEquals(1, geniusCalls)
+    }
+
+    @Test
+    fun `Genius lyrics parser keeps nested lyric text and excludes following page content`() {
+        val parsed = GeniusLyricsFetcher.extractLyricsFromHtml(
+            """<div data-lyrics-container="true">First line<br><div><span>Second &amp; final</span></div>Third line</div><div>Not lyrics</div>"""
+        )
+
+        assertTrue(parsed.contains("First line"))
+        assertTrue(parsed.contains("Second & final"))
+        assertTrue(parsed.contains("Third line"))
+        assertFalse(parsed.contains("Not lyrics"))
     }
 
     @Test

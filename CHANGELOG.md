@@ -4,7 +4,14 @@ Historial completo de versiones, nuevas funciones, optimizaciones y correcciones
 
 ---
 
-## v2.2.2 (Actual — Compilación 16)
+## v2.2.3 (Actual — Compilación 17)
+
+### Estadísticas Locales, Listas y Apariencia
+- **Historial persistente de reproducciones**: pestaña independiente de Estadísticas con periodos de 7 días, 1 mes, 12 meses y siempre, Top canciones, Favoritas y limpieza local sin modificar la cola.
+- **Entradas de playlist independientes**: permite canciones repetidas y distingue cada copia al seleccionar, reordenar y eliminar; el nuevo orden se guarda en Room.
+- **Personalización y letras**: conserva cambios consecutivos de varios colores con contraste reforzado y consulta Genius solo como último respaldo después de NetEase y LRCLIB.
+
+## v2.2.2 (Compilación 16)
 
 ### Paridad Estricta de Colores Adaptables por Álbum
 - **Paleta idéntica en todas las pistas de un mismo álbum**: unifica la clave de extracción y caché por álbum (`albumId`, nombre de álbum y artista principal/del álbum normalizados) en *Reproduciendo ahora*, minireproductor, visor de letras, menú de compartir y badges técnicos (`FLAC · LOSSLESS`, salida de audio), evitando variaciones visuales al cambiar entre canciones del mismo disco o entre distintos formatos (lossless/lossy).
@@ -12,12 +19,12 @@ Historial completo de versiones, nuevas funciones, optimizaciones y correcciones
 
 ### Rendimiento, Caché de Miniaturas y Persistencia Ligera
 - **Caché acotada en disco para carátulas locales (`50–96 MB`)**: almacena miniaturas comprimidas y reescaladas dentro de `cacheDir` con invalidación versionada inmediata al editar etiquetas o portadas, evitando re-decodificar archivos con `MediaMetadataRetriever` tras reinicios.
-- **Cliente HTTP compartido y caché pública aislada**: consolida la red sobre una instancia única de `OkHttpClient` con caché en disco restringida estrictamente a peticiones públicas `GET` de Deezer y LRCLIB, forzando red sin caché (`no-store`) en Last.fm, DeepSeek y solicitudes con claves o encabezados de autorización.
+- **Cliente HTTP compartido y caché pública aislada**: consolida la red sobre una instancia única de `OkHttpClient` con caché en disco restringida estrictamente a peticiones públicas `GET` de Deezer y LRCLIB, forzando red sin caché (`no-store`) en solicitudes con claves o encabezados de autorización.
 - **Persistencia de posición desacoplada y animaciones eficientes**: guarda la posición exacta y estado de reproducción sin re-serializar el JSON completo de la cola en ticks/pausas/búsquedas, y mueve el degradado de fondo y ecualizador animado a fase de dibujo (`drawBehind` / `graphicsLayer`) pausados fuera de ciclo `STARTED`.
 
 ### Seguridad, Integridad de Archivos y Limpieza
-- **Aislamiento de credenciales y exclusión de respaldos**: separa la clave de DeepSeek y sesión/credenciales de Last.fm en `sonora_secrets_prefs` con migración transparente desde versiones previas, excluyéndolas de Auto Backup y transferencia entre dispositivos (`backup_rules.xml` y `data_extraction_rules.xml`).
-- **Verificación OAuth en Last.fm y escritura atómica MP3/FLAC**: exige estado pendiente con ventana de 10 minutos al procesar callbacks de Last.fm; verifica espacio disponible, estructura ID3v2/FLAC y longitud íntegra de audio antes de escribir al archivo original con reversión automática ante fallos, y elimina todos los operadores `!!` del código fuente.
+- **Aislamiento de credenciales y exclusión de respaldos**: separa la clave de DeepSeek en `sonora_secrets_prefs`, excluyéndola de Auto Backup y transferencia entre dispositivos (`backup_rules.xml` y `data_extraction_rules.xml`).
+- **Escritura atómica MP3/FLAC**: verifica espacio disponible, estructura ID3v2/FLAC y longitud íntegra de audio antes de escribir al archivo original con reversión automática ante fallos, y elimina todos los operadores `!!` del código fuente.
 
 ---
 
@@ -145,9 +152,8 @@ Historial completo de versiones, nuevas funciones, optimizaciones y correcciones
 - **Crossfade configurable entre canciones (0 a 12 s)**: reproducción solapada de doble canal mediante curva *equal-power* para mantener el volumen constante, ecualizador/balance DSP aplicados en la mezcla, respeto por etiquetas ReplayGain y control continuo desde *Opciones* y *Ecualizador*.
 - **Colores adaptativos en Letras y Traducción**: el visor de letras, el degradado de fondo, la línea traducida activa, la barra de progreso y los menús flotantes rápidos de traducción (*DeepL / Google*, selector de idioma) y gestión `.lrc` ahora adoptan automáticamente el color dinámico extraído de la carátula de la canción en reproducción.
 
-### Enriquecimiento Deezer y Avatar Last.fm
+### Enriquecimiento Deezer
 - **Búsqueda flexible en Deezer (`buscarEnDeezer`)**: tolerante a múltiples artistas y colaboraciones (comas `,`, `&`, `feat.` / `ft.`) con respaldo automático mediante búsqueda abierta, conversión forzada a `https://`, actualización reactiva inmediata en lista y reproducción de vistas previas de 30 segundos.
-- **Avatar real en Perfil Last.fm**: consulta adicional a `user.getInfo` para mostrar la foto de perfil del usuario en el círculo superior con respaldo del icono de disco si no tiene avatar.
 
 ### Navegación en Biblioteca y Cola Reorganizada
 - **Botón *"Ir a la canción actual"* en Tu Música**: acceso compacto junto al botón de selección múltiple (visible cuando la pista activa está en la lista filtrada) para desplazarse con animación directamente hasta la canción que está sonando.
@@ -161,14 +167,7 @@ Historial completo de versiones, nuevas funciones, optimizaciones y correcciones
 
 ## v2.0.3 (Compilación 8)
 
-### Integración con Last.fm y Scrobbling en Vivo
-- **Autenticación OAuth nativa**: botón *"Conectar con Last.fm"* en *Opciones* y en la nueva pestaña *Last.fm*, con apertura en navegador externo, callback `davooplayer://lastfm-callback`, firma MD5 nativa (`MessageDigest`) sin librerías externas y persistencia segura de sesión (`lfm_session_key`, `lfm_username`).
-- **Configuración flexible de credenciales**: soporte para constantes/Secrets (`LASTFM_API_KEY`, `LASTFM_SHARED_SECRET`) y diálogo modal editable dentro de la app.
-- **Scrobbling automático en tiempo real**: envía `track.updateNowPlaying` al comenzar una pista y ejecuta `track.scrobble` una única vez al superar el 50% de duración (o 15 segundos en previews) con indicador discreto `"Scrobble enviado"`.
-- **Sincronización de Favoritas (`track.love` / `track.unlove`)**: el botón de corazón en el reproductor y en el perfil Last.fm sincroniza tus gustos al instante.
-
-### Perfil Last.fm y Enriquecimiento con Deezer
-- **Nueva pestaña *Last.fm***: muestra **Top Canciones** (con filtros `7 días`, `1 mes`, `12 meses` y `Siempre`), **Favoritas** e **Historial Reciente** destacando las pistas en reproducción actual (`@attr.nowplaying`).
+### Enriquecimiento con Deezer
 - **API pública de Deezer (`buscarEnDeezer`)**: obtiene carátulas en alta resolución (`cover_xl`) y permite escuchar el fragmento de audio (`preview` MP3 de 30s) directamente en Davoo Player con caché LRU limitada en memoria y control de concurrencia para ahorrar batería y datos.
 
 ### Correcciones Críticas y Rendimiento (Buscador Global)

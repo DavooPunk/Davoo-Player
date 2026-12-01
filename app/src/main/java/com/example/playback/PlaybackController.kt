@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.net.Uri
 import android.os.Bundle
+import android.util.Log
 import androidx.compose.runtime.Immutable
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
@@ -18,8 +19,6 @@ import com.example.data.local.PlaybackPreferencesStore
 import com.example.data.local.PlaybackSessionRestorePlanner
 import com.example.data.local.SavedMediaItemSnapshot
 import com.example.data.local.SavedPlaybackSession
-import com.example.data.repository.LastFmRepository
-import com.example.data.repository.LastFmScrobblePolicy
 import com.example.data.repository.MusicRepository
 import com.example.model.AudioFormat
 import com.example.model.AudioSettings
@@ -64,8 +63,7 @@ data class PlaybackUiState(
 class PlaybackController(
     private val context: Context,
     private val repository: MusicRepository,
-    private val scope: CoroutineScope,
-    private val lastFmRepository: LastFmRepository? = null
+    private val scope: CoroutineScope
 ) {
     private val prefsStore = PlaybackPreferencesStore(context)
     private val bandHelper = AudioEffectsController()
@@ -80,11 +78,9 @@ class PlaybackController(
     private var mediaController: MediaController? = null
     private var pendingPlayRequest: PendingPlayRequest? = null
     private var tickerJob: Job? = null
-    private var scrobbleTimerJob: Job? = null
     private var techSpecJob: Job? = null
     private var sleepTimerJob: Job? = null
     private var settingsSyncJob: Job? = null
-    private var scrobbleDismissJob: Job? = null
     private var persistSnapshotJob: Job? = null
     @Volatile
     private var isUiForeground: Boolean = true
@@ -105,14 +101,6 @@ class PlaybackController(
     private var cachedWindowIds: List<String> = emptyList()
     private var queueCacheDirty: Boolean = true
     private var hasPersistedExactStructure: Boolean = false
-
-    private var currentScrobbleTrackId: String? = null
-    private var currentScrobbleStartEpochSec: Long = 0L
-    private var nowPlayingReportedForSession: Boolean = false
-    private var scrobbledCurrentSession: Boolean = false
-
-    private val _scrobbleNotice = MutableStateFlow<String?>(null)
-    val scrobbleNotice: StateFlow<String?> = _scrobbleNotice.asStateFlow()
 
     private val _playerFlow = MutableStateFlow<Player?>(null)
     val playerFlow: StateFlow<Player?> = _playerFlow.asStateFlow()
@@ -165,11 +153,6 @@ class PlaybackController(
                 mediaController?.let { sendStopAfterCurrentToService(it, false) }
                 mediaController?.pause()
             }
-            if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ||
-                reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK
-            ) {
-                resetCurrentScrobbleSession()
-            }
             mediaController?.let {
                 syncFromPlayer(it)
                 persistExactSessionSnapshot(it, queueStructureChanged = false, synchronous = true)
@@ -199,13 +182,8 @@ class PlaybackController(
                     startPositionTicker()
                 }
                 recordCurrentTrackPlayIfNeeded()
-                _uiState.value.currentTrack?.let { current ->
-                    reportLastFmNowPlayingIfNeeded(current)
-                    scheduleLastFmScrobbleIfNeeded(current, pos, dur)
-                }
             } else {
                 stopPositionTicker()
-                cancelScrobbleTimer()
                 controller?.let {
                     persistExactSessionSnapshot(it, queueStructureChanged = false, synchronous = true)
                 }
@@ -256,7 +234,6 @@ class PlaybackController(
                     sendStopAfterCurrentToService(controller, _stopAfterCurrentTrack.value)
                     if (controller.isPlaying) {
                         if (isUiForeground) startPositionTicker()
-                        scheduleLastFmScrobbleIfNeeded()
                     }
                 }.onFailure {
                     controllerFuture = null
@@ -281,7 +258,6 @@ class PlaybackController(
             _uiState.update { it.copy(positionMs = pos, durationMs = dur) }
             if (controller.isPlaying) {
                 startPositionTicker()
-                scheduleLastFmScrobbleIfNeeded(positionMs = pos, durationMs = dur)
             }
         } else {
             stopPositionTicker()
@@ -290,10 +266,8 @@ class PlaybackController(
 
     fun release() {
         stopPositionTicker()
-        cancelScrobbleTimer()
         sleepTimerJob?.cancel()
         techSpecJob?.cancel()
-        scrobbleDismissJob?.cancel()
         persistSnapshotJob?.cancel()
         persistSnapshotJob = null
         if (settingsSyncJob?.isActive == true) {
@@ -312,11 +286,6 @@ class PlaybackController(
         queueCacheDirty = true
         hasPersistedExactStructure = false
         _playerFlow.value = null
-    }
-
-    fun clearScrobbleNotice() {
-        scrobbleDismissJob?.cancel()
-        _scrobbleNotice.value = null
     }
 
     fun clearError() {
@@ -348,9 +317,6 @@ class PlaybackController(
                 prefsStore.saveAudioSettings(sanitized)
                 mediaController?.let { sendAudioSettingsToService(it, sanitized) }
             }
-        }
-        if (previousSpeed != sanitized.playbackSpeed && mediaController?.isPlaying == true) {
-            scheduleLastFmScrobbleIfNeeded()
         }
     }
 
@@ -395,7 +361,6 @@ class PlaybackController(
         val safeIndex = startIndex.coerceIn(0, tracks.lastIndex)
         trackLookup = tracks.associateBy { it.id }
         lastRecordedTrackId = null
-        resetCurrentScrobbleSession()
 
         val controller = mediaController
         if (controller == null) {
@@ -522,9 +487,6 @@ class PlaybackController(
             queueStructureChanged = false,
             synchronous = true
         )
-        if (controller.isPlaying) {
-            scheduleLastFmScrobbleIfNeeded(positionMs = clamped, durationMs = dur.coerceAtLeast(0L))
-        }
     }
 
     fun seekBackward(deltaMs: Long = 10_000L) {
@@ -1076,126 +1038,13 @@ class PlaybackController(
         }
 
         if (currentTrack != null && currentTrack.id != previousTrackId) {
-            resetCurrentScrobbleSession()
             loadTrackMetadataAndSpecs(currentTrack)
             if (player.isPlaying) {
                 recordCurrentTrackPlayIfNeeded()
-                reportLastFmNowPlayingIfNeeded(currentTrack)
-                scheduleLastFmScrobbleIfNeeded(currentTrack, pos, safeDur)
             }
         } else if (currentTrack == null) {
-            resetCurrentScrobbleSession()
             techSpecJob?.cancel()
             _uiState.update { it.copy(techSpecs = null, metadata = null) }
-        }
-    }
-
-    private fun cancelScrobbleTimer() {
-        scrobbleTimerJob?.cancel()
-        scrobbleTimerJob = null
-    }
-
-    private fun resetCurrentScrobbleSession() {
-        cancelScrobbleTimer()
-        currentScrobbleTrackId = null
-        currentScrobbleStartEpochSec = 0L
-        nowPlayingReportedForSession = false
-        scrobbledCurrentSession = false
-    }
-
-    private fun scheduleLastFmScrobbleIfNeeded(
-        track: AudioTrack? = _uiState.value.currentTrack,
-        positionMs: Long? = null,
-        durationMs: Long? = null
-    ) {
-        cancelScrobbleTimer()
-        val lfm = lastFmRepository ?: return
-        if (!lfm.hasActiveSession() || scrobbledCurrentSession) return
-        val controller = mediaController ?: return
-        if (!controller.isPlaying) return
-        val currentTrack = track ?: _uiState.value.currentTrack ?: return
-        val dur = (durationMs ?: controller.duration.takeIf { it > 0L } ?: currentTrack.durationMs)
-            .coerceAtLeast(0L)
-        if (dur <= 0L) return
-        val pos = (positionMs ?: controller.currentPosition).coerceAtLeast(0L)
-        val thresholdMs = LastFmScrobblePolicy.computeThresholdMs(currentTrack.id, dur)
-        if (pos >= thresholdMs) {
-            maybeSendLastFmScrobble(currentTrack, pos, dur)
-            return
-        }
-        val speed = _audioSettings.value.playbackSpeed.coerceAtLeast(0.5f)
-        val delayMs = (((thresholdMs - pos).toDouble() / speed).toLong() + 100L).coerceAtLeast(50L)
-        scrobbleTimerJob = scope.launch {
-            delay(delayMs)
-            val c = mediaController ?: return@launch
-            if (!c.isPlaying) return@launch
-            val active = _uiState.value.currentTrack ?: return@launch
-            if (active.id != currentTrack.id) return@launch
-            val livePos = c.currentPosition.coerceAtLeast(0L)
-            val liveDur = (c.duration.takeIf { it > 0L } ?: active.durationMs).coerceAtLeast(0L)
-            if (liveDur > 0L) {
-                maybeSendLastFmScrobble(active, livePos, liveDur)
-            }
-        }
-    }
-
-    private fun reportLastFmNowPlayingIfNeeded(track: AudioTrack) {
-        if (currentScrobbleTrackId != track.id) {
-            currentScrobbleTrackId = track.id
-            currentScrobbleStartEpochSec = System.currentTimeMillis() / 1000L
-            nowPlayingReportedForSession = false
-            scrobbledCurrentSession = false
-        }
-        if (nowPlayingReportedForSession) return
-        val lfm = lastFmRepository ?: return
-        if (!lfm.hasActiveSession()) return
-        nowPlayingReportedForSession = true
-        scope.launch(Dispatchers.IO) {
-            lfm.updateNowPlaying(
-                artist = track.artist,
-                track = track.title,
-                album = track.album,
-                durationMs = track.durationMs
-            )
-        }
-    }
-
-    private fun maybeSendLastFmScrobble(track: AudioTrack, positionMs: Long, durationMs: Long) {
-        val lfm = lastFmRepository ?: return
-        if (!lfm.hasActiveSession()) return
-        if (currentScrobbleTrackId != track.id) {
-            currentScrobbleTrackId = track.id
-            currentScrobbleStartEpochSec = System.currentTimeMillis() / 1000L
-            nowPlayingReportedForSession = false
-            scrobbledCurrentSession = false
-        }
-        if (!LastFmScrobblePolicy.shouldScrobble(
-                trackId = track.id,
-                positionMs = positionMs,
-                durationMs = durationMs,
-                alreadyScrobbled = scrobbledCurrentSession
-            )
-        ) {
-            return
-        }
-        scrobbledCurrentSession = true
-        val startTimestamp = currentScrobbleStartEpochSec.takeIf { it > 0L }
-            ?: (System.currentTimeMillis() / 1000L)
-        scope.launch(Dispatchers.IO) {
-            lfm.scrobbleTrack(
-                artist = track.artist,
-                track = track.title,
-                timestampSec = startTimestamp,
-                album = track.album,
-                durationMs = durationMs
-            ).onSuccess {
-                _scrobbleNotice.value = "Scrobble enviado"
-                scrobbleDismissJob?.cancel()
-                scrobbleDismissJob = scope.launch {
-                    delay(4_000L)
-                    _scrobbleNotice.value = null
-                }
-            }
         }
     }
 
@@ -1205,6 +1054,9 @@ class PlaybackController(
         lastRecordedTrackId = track.id
         scope.launch(Dispatchers.IO) {
             runCatching { repository.recordPlay(track.id) }
+                .onFailure { error ->
+                    Log.e("PlaybackController", "Failed to save local play history for ${track.id}", error)
+                }
         }
     }
 
@@ -1234,9 +1086,6 @@ class PlaybackController(
                     positionMs = pos,
                     durationMs = dur
                 )
-                if (!scrobbledCurrentSession && currentTrack != null && dur > 0L) {
-                    maybeSendLastFmScrobble(currentTrack, pos, dur)
-                }
                 val now = System.currentTimeMillis()
                 if (now - lastPeriodicExactSaveMs >= 15_000L) {
                     lastPeriodicExactSaveMs = now

@@ -4,7 +4,7 @@
 
 # 🎵 Davoo Player
 
-**Davoo Player** es un reproductor de música local nativo para Android diseñado para gestionar bibliotecas extensas de audio de alta fidelidad (**FLAC** y formatos sin pérdida), con una interfaz inmersiva y libre de fricciones, visor de letras sincronizadas con traducción por IA, integración con Last.fm, telemetría de audio y un motor de ecualización avanzado.
+**Davoo Player** es un reproductor de música local nativo para Android diseñado para gestionar bibliotecas extensas de audio de alta fidelidad (**FLAC** y formatos sin pérdida), con una interfaz inmersiva y libre de fricciones, visor de letras sincronizadas con traducción por IA, estadísticas locales, telemetría de audio y un motor de ecualización avanzado.
 
 ---
 
@@ -27,9 +27,7 @@
   - **Guardado Directo en Galería + Compartir:** Almacena tus clips directamente en `Películas/Davoo Player` o `Imágenes/Davoo Player` mediante `MediaStore` (Scoped Storage) o compártelos al instante en WhatsApp, Telegram o Instagram.
 - **Personalización Total de Apariencia y Temas:** Soporte para **Modo Oscuro, Modo Claro y Automático del sistema**, temas predefinidos y un **Color Picker manual (Hex y espectro)** para acentos, fondos y tarjetas, con opción de alternar entre colores dinámicos de carátula o paleta fija.
 - **Reanudación Exacta y Auto-Etiquetado Deezer:** Restauración silenciosa en pausa de la última pista, cola completa y posición exacta en milisegundos al abrir la app, además de autocompletado legal de metadatos y carátulas HD (`1000x1000`) mediante la API pública de Deezer.
-- **Integración con Last.fm:**
-  - **Scrobbling en Vivo:** Envío automático de *Now Playing*, registro de *scrobbles* en segundo plano y sincronización bidireccional de pistas favoritas (*Loved Tracks*).
-  - **Perfil y Estadísticas:** Consulta de Top Canciones, favoritas e historial reciente directamente desde tu cuenta conectada.
+- **Estadísticas e Historial Locales:** Reproducciones persistentes, canciones más escuchadas e historial filtrado por periodo, sin enviar datos de escucha a servicios externos.
 - **Explorador de Carpetas, Bibliotecas y Respaldos `.json`:** Navegación jerárquica por **Álbumes, Artistas, Géneros y Carpetas** con barra de ruta (*breadcrumbs*), buscador global instantáneo y exportación/importación completa de listas, letras, perfiles AutoEq, configuración ReplayGain y temas en formato `.json`.
 - **Actualizaciones Integradas:** Comprobador conectado a GitHub Releases con alertas activas y descarga directa de nuevas compilaciones.
 
@@ -40,7 +38,7 @@
 - **Lenguaje & UI:** Kotlin + Jetpack Compose (Material 3)
 - **Motor Multimedia y Códecs:** AndroidX Media3 (ExoPlayer) + `MediaCodec` / `MediaMuxer` nativo
 - **Persistencia:** Room Database + DataStore / SharedPreferences + MediaStore (Scoped Storage)
-- **APIs Externas:** DeepSeek AI (`deepseek-chat`), Deezer Public API, Last.fm Web Services (OAuth + Scrobbling), LRCLIB, GitHub Releases
+- **APIs Externas:** DeepSeek AI (`deepseek-chat`), Deezer Public API, Genius, LRCLIB, GitHub Releases
 
 ---
 

@@ -6,8 +6,6 @@ import androidx.media3.common.C
 import androidx.media3.common.audio.AudioProcessor
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.repository.DeviceMusicScanner
-import com.example.data.repository.LastFmScrobblePolicy
-import com.example.model.LastFmTrackItem
 import com.example.playback.TenBandEqualizerAudioProcessor
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -113,23 +111,4 @@ class PerformanceAndAudioTest {
         assertNull(second)
     }
 
-    @Test
-    fun lastFmScrobblePolicy_computeThresholdMatchesLocalAndPreviewCaps() {
-        assertEquals(120_000L, LastFmScrobblePolicy.computeThresholdMs("track_1", 240_000L))
-        assertEquals(
-            15_000L,
-            LastFmScrobblePolicy.computeThresholdMs(
-                "${LastFmTrackItem.PREVIEW_TRACK_ID_PREFIX}999",
-                30_000L
-            )
-        )
-        assertEquals(
-            10_000L,
-            LastFmScrobblePolicy.computeThresholdMs(
-                "${LastFmTrackItem.PREVIEW_TRACK_ID_PREFIX}999",
-                20_000L
-            )
-        )
-        assertEquals(Long.MAX_VALUE, LastFmScrobblePolicy.computeThresholdMs("track_1", 0L))
-    }
 }

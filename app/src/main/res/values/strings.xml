@@ -3,6 +3,7 @@
     <string name="nav_library">Biblioteca</string>
     <string name="nav_albums">Álbumes</string>
     <string name="nav_playlists">Listas</string>
+    <string name="nav_statistics">Estadísticas</string>
     <string name="search_placeholder">Buscar canción, artista o álbum…</string>
     <string name="filter_all">Todas</string>
     <string name="filter_flac">FLAC</string>
@@ -32,5 +33,4 @@
     <string name="widget_play_pause_desc">Reproducir o pausar</string>
     <string name="widget_next_desc">Siguiente canción</string>
     <string name="nav_collection">Colección</string>
-    <string name="nav_lastfm">Last.fm</string>
 </resources>

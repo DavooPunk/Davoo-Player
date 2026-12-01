@@ -152,7 +152,10 @@ class MusicRepository(
             val sortedTracks = item.entries
                 .sortedBy { it.position }
                 .map { entry ->
-                    trackById[entry.trackId] ?: entry.toAudioTrack().let { fallback ->
+                    trackById[entry.trackId]?.copy(
+                        playlistEntryId = entry.entryId,
+                        playlistPosition = entry.position
+                    ) ?: entry.toAudioTrack().let { fallback ->
                         val stats = statsMap[fallback.id]
                         if (stats != null) {
                             fallback.copy(
@@ -172,6 +175,7 @@ class MusicRepository(
             )
         }
     }
+    val playHistoryFlow = trackStatsDao.observePlayHistory()
 
     suspend fun refreshMediaStoreLibrary(includeMediaStore: Boolean = true) {
         scanMutex.withLock {
@@ -331,9 +335,12 @@ class MusicRepository(
 
     suspend fun toggleFavorite(trackId: String): Boolean = trackStatsDao.toggleFavorite(trackId)
 
-    suspend fun recordPlay(trackId: String) {
-        if (trackId.startsWith(com.example.model.LastFmTrackItem.PREVIEW_TRACK_ID_PREFIX)) return
-        trackStatsDao.recordPlay(trackId)
+    suspend fun recordPlay(trackId: String, timestampMs: Long = System.currentTimeMillis()) {
+        trackStatsDao.recordPlay(trackId, timestampMs)
+    }
+
+    suspend fun clearPlayHistory() {
+        trackStatsDao.clearPlayHistory()
     }
 
     suspend fun saveTrackTagOverride(
@@ -982,13 +989,13 @@ class MusicRepository(
         return insertedCount
     }
 
-    suspend fun removeTrackFromPlaylist(playlistId: Long, trackId: String) {
-        playlistDao.deleteTrackFromPlaylist(playlistId, trackId)
+    suspend fun removeTrackFromPlaylist(playlistId: Long, entryId: Long) {
+        playlistDao.deleteTrackFromPlaylist(playlistId, entryId)
     }
 
-    suspend fun removeTracksFromPlaylist(playlistId: Long, trackIds: List<String>): Int {
-        if (trackIds.isEmpty()) return 0
-        val distinct = trackIds.distinct()
+    suspend fun removeTracksFromPlaylist(playlistId: Long, entryIds: List<Long>): Int {
+        if (entryIds.isEmpty()) return 0
+        val distinct = entryIds.distinct()
         distinct.chunked(500).forEach { chunk ->
             playlistDao.deleteTracksFromPlaylist(playlistId, chunk)
         }
@@ -1016,6 +1023,7 @@ class MusicRepository(
             distinctIds.chunked(500).forEach { chunk ->
                 runCatching { playlistDao.deleteTracksFromAllPlaylists(chunk) }
                 runCatching { trackStatsDao.deleteStatsForTracks(chunk) }
+                runCatching { trackStatsDao.deleteHistoryForTracks(chunk) }
                 runCatching { trackTagOverrideDao.deleteOverridesForTracks(chunk) }
                 runCatching { trackLyricsDao.deleteLyricsForTracks(chunk) }
                 runCatching { trackLyricsTranslationDao?.deleteTranslationsForTracks(chunk) }

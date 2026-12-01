@@ -32,14 +32,14 @@ interface PlaylistDao {
     @Query("SELECT COALESCE(MAX(position), -1) FROM playlist_tracks WHERE playlistId = :playlistId")
     suspend fun getMaxPosition(playlistId: Long): Int
 
-    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertPlaylistTrack(entry: PlaylistTrackEntity): Long
 
-    @Query("DELETE FROM playlist_tracks WHERE playlistId = :playlistId AND trackId = :trackId")
-    suspend fun deleteTrackFromPlaylist(playlistId: Long, trackId: String)
+    @Query("DELETE FROM playlist_tracks WHERE playlistId = :playlistId AND entryId = :entryId")
+    suspend fun deleteTrackFromPlaylist(playlistId: Long, entryId: Long)
 
-    @Query("DELETE FROM playlist_tracks WHERE playlistId = :playlistId AND trackId IN (:trackIds)")
-    suspend fun deleteTracksFromPlaylist(playlistId: Long, trackIds: List<String>)
+    @Query("DELETE FROM playlist_tracks WHERE playlistId = :playlistId AND entryId IN (:entryIds)")
+    suspend fun deleteTracksFromPlaylist(playlistId: Long, entryIds: List<Long>)
 
     @Query("DELETE FROM playlist_tracks WHERE trackId IN (:trackIds)")
     suspend fun deleteTracksFromAllPlaylists(trackIds: List<String>)
@@ -93,6 +93,21 @@ interface TrackStatsDao {
     @Query("SELECT * FROM track_stats WHERE trackId = :trackId LIMIT 1")
     suspend fun getStatsForTrack(trackId: String): TrackStatsEntity?
 
+    @Query("SELECT * FROM play_history ORDER BY playedAt DESC, id DESC")
+    fun observePlayHistory(): Flow<List<PlayHistoryEntity>>
+
+    @Query("SELECT * FROM play_history ORDER BY playedAt DESC, id DESC")
+    suspend fun getPlayHistoryOnce(): List<PlayHistoryEntity>
+
+    @Insert
+    suspend fun insertPlayHistory(entry: PlayHistoryEntity)
+
+    @Query("DELETE FROM play_history")
+    suspend fun deleteAllPlayHistory()
+
+    @Query("UPDATE track_stats SET playCount = 0, lastPlayedAt = 0")
+    suspend fun clearPlayCounts()
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(stats: TrackStatsEntity)
 
@@ -139,10 +154,20 @@ interface TrackStatsDao {
                 lastPlayedAt = timestampMs
             )
         )
+        insertPlayHistory(PlayHistoryEntity(trackId = trackId, playedAt = timestampMs))
+    }
+
+    @Transaction
+    suspend fun clearPlayHistory() {
+        deleteAllPlayHistory()
+        clearPlayCounts()
     }
 
     @Query("DELETE FROM track_stats WHERE trackId IN (:trackIds)")
     suspend fun deleteStatsForTracks(trackIds: List<String>)
+
+    @Query("DELETE FROM play_history WHERE trackId IN (:trackIds)")
+    suspend fun deleteHistoryForTracks(trackIds: List<String>)
 }
 
 @Dao
