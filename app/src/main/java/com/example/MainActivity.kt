@@ -19,7 +19,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.data.remote.SharedHttpClients
 import com.example.data.repository.DeviceMusicScanner
-import com.example.data.repository.LastFmRepository
 import com.example.ui.SonoraApp
 import com.example.ui.components.AudioArtImageLoaderProvider
 import com.example.ui.components.RemoteArtImageLoaderProvider
@@ -69,7 +68,6 @@ class MainActivity : ComponentActivity() {
         AudioArtImageLoaderProvider.trimMemory(level)
         RemoteArtImageLoaderProvider.trimMemory(level)
         ArtworkColorExtractor.trimMemory(level)
-        LastFmRepository.trimActiveCaches(level)
         DeviceMusicScanner.trimMemory(level)
     }
 
@@ -110,7 +108,6 @@ class MainActivity : ComponentActivity() {
         AudioArtImageLoaderProvider.trimMemory(level)
         RemoteArtImageLoaderProvider.trimMemory(level)
         ArtworkColorExtractor.trimMemory(level)
-        LastFmRepository.trimActiveCaches(level)
         DeviceMusicScanner.trimMemory(level)
     }
 }

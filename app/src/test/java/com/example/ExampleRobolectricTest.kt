@@ -55,6 +55,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -95,7 +96,7 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `create playlist add mp3 and flac tracks and reorder`() = runTest {
+    fun `create playlist preserves duplicate entries and reorders by unique entry id`() = runTest {
         val dao = db.playlistDao()
         val playlistId = dao.insertPlaylist(PlaylistEntity(name = "Alta Fidelidad"))
 
@@ -130,17 +131,93 @@ class ExampleRobolectricTest {
             folderName = "Download"
         )
 
-        dao.insertPlaylistTrack(PlaylistTrackEntity.fromAudioTrack(playlistId, flacTrack, 0))
+        val firstFlacEntryId = dao.insertPlaylistTrack(PlaylistTrackEntity.fromAudioTrack(playlistId, flacTrack, 0))
         dao.insertPlaylistTrack(PlaylistTrackEntity.fromAudioTrack(playlistId, mp3Track, 1))
+        val secondFlacEntryId = dao.insertPlaylistTrack(PlaylistTrackEntity.fromAudioTrack(playlistId, flacTrack, 2))
+        assertNotEquals(firstFlacEntryId, secondFlacEntryId)
 
-        dao.reorderTrack(playlistId, 0, 1)
+        dao.reorderTrack(playlistId, 0, 2)
 
         val playlists = dao.observePlaylistsWithEntries().first()
         assertEquals(1, playlists.size)
         val ordered = playlists.first().entries.sortedBy { it.position }
         assertEquals("So What", ordered[0].title)
         assertEquals("Clair de Lune", ordered[1].title)
-        assertEquals(AudioFormat.FLAC.name, ordered[1].formatName)
+        assertEquals("Clair de Lune", ordered[2].title)
+        assertEquals(AudioFormat.FLAC.name, ordered[2].formatName)
+        assertNotEquals(ordered[1].entryId, ordered[2].entryId)
+
+        dao.deleteTrackFromPlaylist(playlistId, firstFlacEntryId)
+        val remaining = dao.getEntriesOrdered(playlistId)
+        assertEquals(listOf("So What", "Clair de Lune"), remaining.map { it.title })
+        assertEquals(secondFlacEntryId, remaining.last().entryId)
+    }
+
+    @Test
+    fun `local statistics filter periods rank plays and omit unavailable tracks`() {
+        val now = 2_000_000_000_000L
+        val recentTrack = AudioTrack(
+            id = "stats_recent",
+            contentUri = "content://stats/recent",
+            title = "Recent",
+            artist = "Artist",
+            album = "Album",
+            albumId = 1L,
+            albumArtUri = null,
+            durationMs = 180_000L,
+            format = AudioFormat.MP3,
+            mimeType = "audio/mpeg",
+            sizeBytes = 1_000L,
+            dateAddedSec = 1L,
+            folderName = "Music"
+        )
+        val oldTrack = recentTrack.copy(
+            id = "stats_old",
+            contentUri = "content://stats/old",
+            title = "Old"
+        )
+        val events = listOf(
+            com.example.data.local.PlayHistoryEntity(id = 1L, trackId = recentTrack.id, playedAt = now - 86_400_000L),
+            com.example.data.local.PlayHistoryEntity(id = 2L, trackId = recentTrack.id, playedAt = now - 43_200_000L),
+            com.example.data.local.PlayHistoryEntity(id = 3L, trackId = oldTrack.id, playedAt = now - 10 * 86_400_000L),
+            com.example.data.local.PlayHistoryEntity(id = 4L, trackId = "deleted_track", playedAt = now - 1L),
+            com.example.data.local.PlayHistoryEntity(id = 5L, trackId = recentTrack.id, playedAt = now + 1L)
+        )
+
+        val weeklyTop = com.example.data.local.LocalStatistics.topTracks(
+            history = events,
+            tracks = listOf(recentTrack, oldTrack),
+            period = com.example.data.local.StatisticsPeriod.SEVEN_DAYS,
+            nowMs = now
+        )
+        assertEquals(1, weeklyTop.size)
+        assertEquals(recentTrack.id, weeklyTop.first().track.id)
+        assertEquals(2, weeklyTop.first().playCount)
+
+        val allTimeHistory = com.example.data.local.LocalStatistics.history(
+            history = events,
+            tracks = listOf(recentTrack, oldTrack),
+            period = com.example.data.local.StatisticsPeriod.ALL_TIME,
+            nowMs = now
+        )
+        assertEquals(listOf(2L, 1L, 3L), allTimeHistory.map { it.eventId })
+    }
+
+    @Test
+    fun `clearing local play history preserves favorites and resets play counts`() = runTest {
+        val dao = db.trackStatsDao()
+        dao.setFavorite("history_track", true)
+        dao.recordPlay("history_track", 1_000L)
+        dao.recordPlay("history_track", 2_000L)
+
+        assertEquals(2, dao.getPlayHistoryOnce().size)
+        dao.clearPlayHistory()
+
+        assertTrue(dao.getPlayHistoryOnce().isEmpty())
+        val stats = requireNotNull(dao.getStatsForTrack("history_track"))
+        assertTrue(stats.isFavorite)
+        assertEquals(0, stats.playCount)
+        assertEquals(0L, stats.lastPlayedAt)
     }
 
     @Test
@@ -1356,11 +1433,11 @@ class ExampleRobolectricTest {
                 folderName = "Music"
             )
         }
-        tracks.forEachIndexed { idx, t ->
-            db.playlistDao().insertPlaylistTrack(PlaylistTrackEntity.fromAudioTrack(pid, t, idx))
+        val entryIds = tracks.mapIndexed { idx, track ->
+            db.playlistDao().insertPlaylistTrack(PlaylistTrackEntity.fromAudioTrack(pid, track, idx))
         }
 
-        val removedFromPlaylist = repository.removeTracksFromPlaylist(pid, listOf("b_1", "b_3"))
+        val removedFromPlaylist = repository.removeTracksFromPlaylist(pid, listOf(entryIds[0], entryIds[2]))
         assertEquals(2, removedFromPlaylist)
         val remainingEntries = db.playlistDao().observePlaylistsWithEntries().first().first().entries
         assertEquals(listOf("b_2"), remainingEntries.map { it.trackId })
@@ -1569,7 +1646,8 @@ class ExampleRobolectricTest {
                 mimeType = "audio/flac",
                 sizeBytes = 25_000_000L,
                 dateAddedSec = 200L + idx,
-                folderName = "Music"
+                folderName = "Music",
+                playlistEntryId = 100L + idx
             )
         }
         val playlist = com.example.model.PlaylistSummary(
@@ -1579,7 +1657,7 @@ class ExampleRobolectricTest {
             createdAt = 1000L,
             tracks = playlistTracks
         )
-        var removedIds: List<String> = emptyList()
+        var removedIds: List<Long> = emptyList()
         var addedToOther: List<AudioTrack> = emptyList()
 
         composeTestRule.setContent {
@@ -1614,11 +1692,11 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("playlist_selection_bar").assertIsDisplayed()
 
         composeTestRule.onNodeWithTag("playlist_detail_lazy_column")
-            .performScrollToNode(hasTestTag("track_row_p1"))
-        composeTestRule.onNodeWithTag("track_row_p1").performClick()
+            .performScrollToNode(hasTestTag("track_row_100"))
+        composeTestRule.onNodeWithTag("track_row_100").performClick()
         composeTestRule.onNodeWithTag("playlist_detail_lazy_column")
-            .performScrollToNode(hasTestTag("track_row_p3"))
-        composeTestRule.onNodeWithTag("track_row_p3").performClick()
+            .performScrollToNode(hasTestTag("track_row_102"))
+        composeTestRule.onNodeWithTag("track_row_102").performClick()
         composeTestRule.waitForIdle()
 
         composeTestRule.onNodeWithTag("playlist_selection_add_to_playlist_button").performClick()
@@ -1628,7 +1706,7 @@ class ExampleRobolectricTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("confirm_playlist_batch_remove_button").performClick()
         composeTestRule.waitForIdle()
-        assertEquals(listOf("p1", "p3"), removedIds)
+        assertEquals(listOf(100L, 102L), removedIds)
     }
 
     @Test
@@ -1774,9 +1852,10 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("license_visual_assets_card").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithText("AndroidX Media3 (ExoPlayer & MediaSession)").performScrollTo().assertIsDisplayed()
 
-        // Changelog tab: Version history including v2.2.2, v2.2.1, v2.2.0, v2.1.1, v2.1.0, v2.0.6, v2.0.5, v2.0.4, v2.0.3, v2.0.2, v2.0.1 and v2.0.0
+        // Changelog tab: Version history including v2.2.3 and earlier releases.
         composeTestRule.onNodeWithTag("about_tab_changelog").performScrollTo().performClick()
         composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("v2.2.3").assertIsDisplayed()
         composeTestRule.onNodeWithText("v2.2.2").assertIsDisplayed()
         composeTestRule.onNodeWithText("v2.2.1").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithText("v2.2.0").performScrollTo().assertIsDisplayed()
@@ -2704,324 +2783,6 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `lastFmApiSignature computes exact MD5 with alphabetical sorting and ignores format`() {
-        // Expected raw payload before MD5:
-        // "api_keyk123artistDaft Punkmethodtrack.loveartists? no -> ordered: api_keyk123artistDaft Punkmethodtrack.lovesksess9trackAerodynamicsecretABC"
-        val params = mapOf(
-            "method" to "track.love",
-            "format" to "json",
-            "track" to "Aerodynamic",
-            "api_key" to "k123",
-            "sk" to "sess9",
-            "artist" to "Daft Punk"
-        )
-        val sig = com.example.data.remote.generateLastFmApiSignature(params, "secretABC")
-
-        val expectedPayload = "api_keyk123artistDaft Punkmethodtrack.lovesksess9trackAerodynamicsecretABC"
-        val expectedDigest = java.security.MessageDigest.getInstance("MD5")
-            .digest(expectedPayload.toByteArray(Charsets.UTF_8))
-            .joinToString("") { "%02x".format(it) }
-
-        assertEquals(32, sig.length)
-        assertEquals(expectedDigest, sig)
-        // Changing format must not change signature
-        val sigXml = com.example.data.remote.generateLastFmApiSignature(
-            params + ("format" to "xml"),
-            "secretABC"
-        )
-        assertEquals(sig, sigXml)
-    }
-
-    @Test
-    fun `lastFmScrobblePolicy enforces 50 percent for local tracks and 15 seconds single-shot for Deezer previews`() {
-        // Local 4-minute track (240_000 ms -> threshold 120_000 ms)
-        assertFalse(
-            com.example.data.repository.LastFmScrobblePolicy.shouldScrobble(
-                trackId = "media_100",
-                positionMs = 119_999L,
-                durationMs = 240_000L,
-                alreadyScrobbled = false
-            )
-        )
-        assertTrue(
-            com.example.data.repository.LastFmScrobblePolicy.shouldScrobble(
-                trackId = "media_100",
-                positionMs = 120_000L,
-                durationMs = 240_000L,
-                alreadyScrobbled = false
-            )
-        )
-        assertFalse(
-            com.example.data.repository.LastFmScrobblePolicy.shouldScrobble(
-                trackId = "media_100",
-                positionMs = 180_000L,
-                durationMs = 240_000L,
-                alreadyScrobbled = true
-            )
-        )
-
-        // Deezer 30s preview track -> threshold 15_000 ms
-        val previewId = "${com.example.model.LastFmTrackItem.PREVIEW_TRACK_ID_PREFIX}999"
-        assertFalse(
-            com.example.data.repository.LastFmScrobblePolicy.shouldScrobble(
-                trackId = previewId,
-                positionMs = 14_999L,
-                durationMs = 30_000L,
-                alreadyScrobbled = false
-            )
-        )
-        assertTrue(
-            com.example.data.repository.LastFmScrobblePolicy.shouldScrobble(
-                trackId = previewId,
-                positionMs = 15_000L,
-                durationMs = 30_000L,
-                alreadyScrobbled = false
-            )
-        )
-    }
-
-    @Test
-    fun `lastFmRepository enriches via Deezer with in-memory cache and executes signed OAuth plus scrobble`() = runTest {
-        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        val prefs = com.example.data.local.PlaybackPreferencesStore(context)
-        prefs.saveLastFmCredentialsOverride("demo_key_1", "demo_secret_1")
-
-        var deezerCallCount = 0
-        var lastScrobbleSig: String? = null
-        val mockClient = okhttp3.OkHttpClient.Builder()
-            .addInterceptor { chain ->
-                val req = chain.request()
-                val urlStr = req.url.toString()
-                val jsonResponse = when {
-                    urlStr.contains("deezer") -> {
-                        deezerCallCount++
-                        """
-                        {
-                          "data": [{
-                            "id": 3135556,
-                            "title": "Harder, Better, Faster, Stronger",
-                            "duration": 30,
-                            "preview": "http://cdns-preview.dzcdn.net/stream/preview.mp3",
-                            "artist": { "name": "Daft Punk" },
-                            "album": {
-                              "title": "Discovery",
-                              "cover_xl": "http://e-cdn-images.dzcdn.net/images/cover/xl.jpg"
-                            }
-                          }]
-                        }
-                        """.trimIndent()
-                    }
-                    urlStr.contains("method=auth.getSession") -> {
-                        """{"session":{"name":"davoopunk","key":"sk_valid_999"}}"""
-                    }
-                    urlStr.contains("method=user.getInfo") -> {
-                        """{"user":{"name":"davoopunk","realname":"Davoo","playcount":"4321","image":[{"size":"extralarge","#text":"https://lastfm.freetls.fastly.net/i/u/avatar.png"}]}}"""
-                    }
-                    else -> {
-                        val sink = okio.Buffer()
-                        req.body?.writeTo(sink)
-                        val bodyText = sink.readUtf8()
-                        if (bodyText.contains("track.scrobble")) {
-                            lastScrobbleSig = bodyText
-                        }
-                        """{"scrobbles":{"@attr":{"accepted":1}}}"""
-                    }
-                }
-                okhttp3.Response.Builder()
-                    .request(req)
-                    .protocol(okhttp3.Protocol.HTTP_1_1)
-                    .code(200)
-                    .message("OK")
-                    .body(with(okhttp3.ResponseBody) { jsonResponse.toResponseBody(null) })
-                    .build()
-            }
-            .build()
-
-        val apiService = com.example.data.remote.MusicApiService(
-            client = mockClient,
-            lastFmBaseUrl = "https://mock.last.fm/2.0/",
-            deezerBaseUrl = "https://mock.deezer.com"
-        )
-        val repo = com.example.data.repository.LastFmRepository(prefs, apiService)
-
-        // 1. OAuth buildAuthUrl & token exchange
-        val authUrl = repo.buildAuthUrl()!!
-        assertTrue(authUrl.contains("api_key=demo_key_1"))
-        assertTrue(authUrl.contains("davooplayer%3A%2F%2Flastfm-callback"))
-
-        val sessionRes = repo.completeOAuthCallback("tok_12345")
-        assertTrue(sessionRes.isSuccess)
-        assertEquals("davoopunk", sessionRes.getOrNull()?.username)
-        assertEquals("sk_valid_999", repo.loadSession()?.sessionKey)
-
-        // 2. Deezer enrichment + in-memory LruCache deduplication
-        val first = repo.buscarEnDeezer("Daft Punk", "Harder, Better, Faster, Stronger")
-        val second = repo.buscarEnDeezer("daft punk", "harder, better, faster, stronger")
-        assertNotNull(first)
-        assertEquals("https://e-cdn-images.dzcdn.net/images/cover/xl.jpg", first!!.coverXlUrl)
-        assertEquals("https://cdns-preview.dzcdn.net/stream/preview.mp3", first.previewUrl)
-        assertEquals(1, deezerCallCount)
-        assertEquals(first, second)
-
-        // 3. Signed scrobble POST
-        val scrobbleRes = repo.scrobbleTrack(
-            artist = "Daft Punk",
-            track = "Harder, Better, Faster, Stronger",
-            timestampSec = 1700000000L,
-            album = "Discovery",
-            durationMs = 224_000L
-        )
-        assertTrue(scrobbleRes.isSuccess)
-        assertTrue(lastScrobbleSig!!.contains("api_sig="))
-        assertTrue(lastScrobbleSig!!.contains("sk=sk_valid_999"))
-    }
-
-    @Test
-    fun `lastFmProfileScreen renders disconnected card and connected Top Loved Recent tabs`() {
-        var connectClicks = 0
-        var selectedTab = com.example.model.LastFmProfileTab.TOP_TRACKS
-        var selectedPeriod = com.example.model.LastFmPeriod.SEVEN_DAYS
-        var playedTitle: String? = null
-        var lovedTitle: String? = null
-
-        val sampleTrack = com.example.model.LastFmTrackItem(
-            id = "top_1",
-            title = "One More Time",
-            artist = "Daft Punk",
-            album = "Discovery",
-            playcount = 88L,
-            rank = 1,
-            isNowPlaying = true,
-            isLoved = false,
-            deezerEnrichment = com.example.model.DeezerTrackEnrichment(
-                deezerTrackId = 4455L,
-                title = "One More Time",
-                artist = "Daft Punk",
-                albumTitle = "Discovery",
-                coverXlUrl = null,
-                previewUrl = "https://cdns-preview.dzcdn.net/preview.mp3",
-                durationSec = 30
-            ),
-            deezerLookupDone = true
-        )
-
-        val stateHolder = androidx.compose.runtime.mutableStateOf(
-            com.example.ui.viewmodel.LastFmUiState(
-                hasCredentials = true,
-                session = null
-            )
-        )
-
-        composeTestRule.setContent {
-            SonoraTheme {
-                com.example.ui.screens.LastFmProfileScreen(
-                    uiState = stateHolder.value,
-                    currentTrackId = null,
-                    isPlaying = false,
-                    bottomContentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
-                    onConnectClick = { connectClicks++ },
-                    onOpenCredentialsDialog = {},
-                    onLogoutClick = {},
-                    onRefreshClick = {},
-                    onOpenSettings = {},
-                    onSelectTab = { tab ->
-                        selectedTab = tab
-                        stateHolder.value = stateHolder.value.copy(selectedTab = tab)
-                    },
-                    onSelectPeriod = { period ->
-                        selectedPeriod = period
-                        stateHolder.value = stateHolder.value.copy(selectedPeriod = period)
-                    },
-                    onEnsureDeezerEnrichment = {},
-                    onPlayPreview = { playedTitle = it.title },
-                    onToggleLove = { lovedTitle = it.title }
-                )
-            }
-        }
-
-        Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
-        composeTestRule.waitForIdle()
-
-        // Disconnected state shows CTA button
-        composeTestRule.onNodeWithTag("lastfm_disconnected_card").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("lastfm_connect_button").performClick()
-        assertEquals(1, connectClicks)
-
-        // Switch to connected state with sample tracks
-        stateHolder.value = com.example.ui.viewmodel.LastFmUiState(
-            hasCredentials = true,
-            session = com.example.model.LastFmSession("sk_1", "davoopunk"),
-            userInfo = com.example.model.LastFmUserInfo("davoopunk", "Davoo", 950L),
-            selectedTab = com.example.model.LastFmProfileTab.TOP_TRACKS,
-            topTracks = listOf(sampleTrack),
-            recentTracks = listOf(sampleTrack)
-        )
-        composeTestRule.waitForIdle()
-
-        composeTestRule.onNodeWithTag("lastfm_connected_card").assertIsDisplayed()
-        composeTestRule.onNodeWithText("@davoopunk").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("lastfm_track_row_top_1").performScrollTo().assertIsDisplayed()
-        composeTestRule.onNodeWithTag("lastfm_now_playing_badge", useUnmergedTree = true).assertIsDisplayed()
-
-        // Switch period & tab
-        composeTestRule.onNodeWithTag("lastfm_period_12month").performClick()
-        assertEquals(com.example.model.LastFmPeriod.TWELVE_MONTHS, selectedPeriod)
-
-        composeTestRule.onNodeWithTag("lastfm_love_button_top_1").performClick()
-        assertEquals("One More Time", lovedTitle)
-
-        composeTestRule.onNodeWithTag("lastfm_track_row_top_1").performClick()
-        assertEquals("One More Time", playedTitle)
-
-        composeTestRule.onNodeWithTag("lastfm_tab_recent").performClick()
-        assertEquals(com.example.model.LastFmProfileTab.RECENT_TRACKS, selectedTab)
-    }
-
-    @Test
-    fun `settingsScreen exposes LastFm connect and API credentials rows`() {
-        var lastFmConnectClicks = 0
-        var lastFmCredsClicks = 0
-        composeTestRule.setContent {
-            SonoraTheme {
-                com.example.ui.screens.SettingsScreen(
-                    totalTracksCount = 8,
-                    isScanning = false,
-                    excludedFoldersCount = 0,
-                    sdCardFoldersCount = 0,
-                    audioSettings = com.example.model.AudioSettings(),
-                    isSleepTimerActive = false,
-                    preferredTranslationEngine = com.example.ai.TranslationEngine.GOOGLE,
-                    onBack = {},
-                    onRefreshLibrary = {},
-                    onImportFiles = {},
-                    onOpenFoldersManager = {},
-                    onAddSdCardFolder = {},
-                    onOpenEqualizer = {},
-                    onOpenSleepTimer = {},
-                    onUpdateAudioSettings = {},
-                    onSelectTranslationEngine = {},
-                    onOpenAboutAndLegal = {},
-                    bottomContentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
-                    lastFmUsername = null,
-                    lastFmHasCredentials = false,
-                    onOpenLastFmProfileOrConnect = { lastFmConnectClicks++ },
-                    onConfigureLastFmCredentials = { lastFmCredsClicks++ }
-                )
-            }
-        }
-
-        Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
-        composeTestRule.waitForIdle()
-
-        composeTestRule.onNodeWithTag("settings_list")
-            .performScrollToNode(hasTestTag("settings_lastfm_credentials_row"))
-        composeTestRule.onNodeWithTag("settings_lastfm_connect_row").assertIsDisplayed().performClick()
-        composeTestRule.onNodeWithTag("settings_lastfm_credentials_row").assertIsDisplayed().performClick()
-        assertEquals(1, lastFmConnectClicks)
-        assertEquals(1, lastFmCredsClicks)
-    }
-
-    @Test
     fun `globalSearchOverlay keeps synchronous localQuery independent of lagging ViewModel searchQuery and clears cleanly`() {
         val reportedQueries = mutableListOf<String>()
         val staleUiState = androidx.compose.runtime.mutableStateOf(
@@ -3159,143 +2920,6 @@ class ExampleRobolectricTest {
         assertEquals("K/DA POP/STARS", seenQueries[1])
         assertEquals("https://e-cdn-images.dzcdn.net/images/cover/kda/500x500.jpg", result!!.coverXlUrl)
         assertEquals("https://cdns-preview-e.dzcdn.net/stream/c-kda.mp3", result.previewUrl)
-    }
-
-    @Test
-    fun `lastFmUserInfo forces https on avatar urls and repository retries empty deezer cache entries on clear`() = runTest {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val prefs = com.example.data.local.PlaybackPreferencesStore(context)
-        prefs.saveLastFmCredentialsOverride("key_avatar", "secret_avatar")
-
-        var deezerAttempts = 0
-        val mockClient = okhttp3.OkHttpClient.Builder()
-            .addInterceptor { chain ->
-                val req = chain.request()
-                val urlStr = req.url.toString()
-                val jsonPayload = when {
-                    urlStr.contains("method=user.getInfo") -> {
-                        """
-                        {
-                          "user": {
-                            "name": "DavooPunk",
-                            "realname": "David",
-                            "playcount": "1234",
-                            "image": [
-                              {"size":"medium","#text":"http://lastfm.freetls.fastly.net/i/u/64s/avatar.png"},
-                              {"size":"large","#text":"http://lastfm.freetls.fastly.net/i/u/174s/avatar.png"},
-                              {"size":"extralarge","#text":""}
-                            ]
-                          }
-                        }
-                        """.trimIndent()
-                    }
-                    urlStr.contains("deezer") -> {
-                        deezerAttempts++
-                        if (deezerAttempts <= 2) {
-                            """{"data":[]}"""
-                        } else {
-                            """
-                            {
-                              "data": [{
-                                "id": 7788,
-                                "title": "Nightcall",
-                                "duration": 30,
-                                "preview": "http://cdns-preview.dzcdn.net/nightcall.mp3",
-                                "artist": {"name": "Kavinsky"},
-                                "album": {"title": "OutRun", "cover_xl": "http://e-cdn-images.dzcdn.net/nightcall.jpg"}
-                              }]
-                            }
-                            """.trimIndent()
-                        }
-                    }
-                    else -> """{}"""
-                }
-                okhttp3.Response.Builder()
-                    .request(req)
-                    .protocol(okhttp3.Protocol.HTTP_1_1)
-                    .code(200)
-                    .message("OK")
-                    .body(with(okhttp3.ResponseBody) { jsonPayload.toResponseBody(null) })
-                    .build()
-            }
-            .build()
-
-        val apiService = com.example.data.remote.MusicApiService(
-            client = mockClient,
-            lastFmBaseUrl = "https://mock.last.fm/2.0/",
-            deezerBaseUrl = "https://mock.deezer.com"
-        )
-        val userInfo = apiService.getUserInfo("key_avatar", "DavooPunk").getOrThrow()
-        assertEquals("https://lastfm.freetls.fastly.net/i/u/174s/avatar.png", userInfo.avatarUrl)
-
-        val repo = com.example.data.repository.LastFmRepository(prefs, apiService)
-        // First lookup returns null across both strict + open attempts (2 HTTP calls)
-        assertEquals(null, repo.buscarEnDeezer("Kavinsky", "Nightcall"))
-        assertEquals(2, deezerAttempts)
-        // Cached negative result prevents repeated calls until cleared
-        assertEquals(null, repo.buscarEnDeezer("Kavinsky", "Nightcall"))
-        assertEquals(2, deezerAttempts)
-
-        // Clearing empty entries lets refresh retry and succeed
-        repo.clearEmptyDeezerCacheEntries()
-        val retried = repo.buscarEnDeezer("Kavinsky", "Nightcall")
-        assertNotNull(retried)
-        assertEquals("https://e-cdn-images.dzcdn.net/nightcall.jpg", retried!!.coverXlUrl)
-        assertEquals(3, deezerAttempts)
-    }
-
-    @Test
-    fun `lastFmTrackMatcher finds local library matches and falls back cleanly when absent`() {
-        val localTrack = AudioTrack(
-            id = "local_kda_1",
-            contentUri = "content://media/external/audio/media/909",
-            title = "POP/STARS",
-            artist = "K/DA",
-            album = "League of Legends",
-            albumId = 909L,
-            albumArtUri = null,
-            durationMs = 191_000L,
-            format = AudioFormat.FLAC,
-            mimeType = "audio/flac",
-            sizeBytes = 25_000_000L,
-            dateAddedSec = 100L,
-            folderName = "Music"
-        )
-
-        val collabItem = com.example.model.LastFmTrackItem(
-            id = "top_1",
-            title = "POP/STARS (feat. Jaira Burns)",
-            artist = "K/DA, (G)I-DLE, Madison Beer",
-            deezerLookupDone = true
-        )
-        val missingItem = com.example.model.LastFmTrackItem(
-            id = "top_2",
-            title = "Song Not On Device",
-            artist = "Remote Artist",
-            deezerEnrichment = com.example.model.DeezerTrackEnrichment(
-                deezerTrackId = 5511L,
-                title = "Song Not On Device",
-                artist = "Remote Artist",
-                albumTitle = "Remote Album",
-                coverXlUrl = "https://e-cdn-images.dzcdn.net/cover.jpg",
-                previewUrl = "https://cdns-preview.dzcdn.net/preview.mp3",
-                durationSec = 30
-            ),
-            deezerLookupDone = true
-        )
-
-        val matched = com.example.data.repository.LastFmTrackMatcher.findMatchingLocalTrack(
-            collabItem,
-            listOf(localTrack)
-        )
-        assertEquals("local_kda_1", matched?.id)
-
-        val notLocal = com.example.data.repository.LastFmTrackMatcher.findMatchingLocalTrack(
-            missingItem,
-            listOf(localTrack)
-        )
-        assertEquals(null, notLocal)
-        assertEquals("deezer_preview:5511", missingItem.toPreviewAudioTrack()?.id)
     }
 
     @Test
@@ -3961,7 +3585,7 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `creditsBottomSheet legal reflects offline plus optional integrations and changelog v204 omits legal changes`() {
+    fun `creditsBottomSheet legal reflects offline plus optional integrations and changelog omits legal changes`() {
         composeTestRule.setContent {
             SonoraTheme {
                 com.example.ui.components.CreditsBottomSheet(onDismiss = {})
@@ -3973,7 +3597,7 @@ class ExampleRobolectricTest {
 
         composeTestRule.onNodeWithTag("about_tab_legal").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("Offline por defecto · Integraciones opcionales (Last.fm, Deezer, letras)").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Offline por defecto · Integraciones opcionales (Deezer, Genius y letras)").assertIsDisplayed()
 
         composeTestRule.onNodeWithTag("legal_terms_card").performScrollTo().performClick()
         composeTestRule.waitForIdle()
@@ -5252,6 +4876,37 @@ class ExampleRobolectricTest {
 
         assertEquals(0xFF10B981L, com.example.ui.theme.ThemePalette.hexStringToArgb("#10B981"))
         assertEquals("#10B981", com.example.ui.theme.ThemePalette.argbToHexString(0xFF10B981L))
+
+        val sequentialColors = listOf(
+            com.example.model.CustomizableColorSlot.PRIMARY to 0xFFB91C1CL,
+            com.example.model.CustomizableColorSlot.SECONDARY to 0xFF450A0AL,
+            com.example.model.CustomizableColorSlot.BACKGROUND to 0xFF170707L
+        ).fold(com.example.model.CustomThemeColors()) { colors, (slot, argb) ->
+            com.example.ui.theme.ThemePalette.updateSlot(colors, slot, argb)
+        }
+        assertEquals(0xFFB91C1CL, sequentialColors.primaryArgb)
+        assertEquals(0xFF450A0AL, sequentialColors.secondaryArgb)
+        assertEquals(0xFF170707L, sequentialColors.backgroundArgb)
+        assertEquals(0xFF14171FL, sequentialColors.surfaceArgb)
+
+        val redPalette = com.example.ui.theme.ThemePalette.resolve(
+            com.example.model.AppearancePreferences(
+                themeMode = com.example.model.AppThemeMode.DARK,
+                preset = com.example.model.ThemePreset.CUSTOM,
+                customColors = sequentialColors.copy(surfaceArgb = 0xFF260B0BL, textArgb = 0xFF350A0AL)
+            ),
+            isSystemDark = true
+        )
+        val redScheme = com.example.ui.theme.ThemePalette.buildColorScheme(redPalette)
+        assertTrue(
+            com.example.ui.theme.ThemePalette.wcagContrastRatio(redScheme.onSurfaceVariant, redScheme.surface) >= 4.5f
+        )
+        assertTrue(
+            com.example.ui.theme.ThemePalette.wcagContrastRatio(redScheme.outline, redScheme.surface) >= 3.0f
+        )
+        assertTrue(
+            com.example.ui.theme.ThemePalette.wcagContrastRatio(redScheme.outlineVariant, redScheme.surface) >= 3.0f
+        )
     }
 
     @Test

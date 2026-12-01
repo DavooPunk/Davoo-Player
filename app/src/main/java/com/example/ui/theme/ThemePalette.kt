@@ -322,7 +322,11 @@ object ThemePalette {
         val secondary = palette.secondary
         val textOnBg = ensureMinimumContrast(palette.primaryText, bg, minRatio = 4.5f)
         val textOnSurface = ensureMinimumContrast(palette.primaryText, surface, minRatio = 4.5f)
-        val mutedText = lerp(textOnSurface, surface, 0.36f)
+        val mutedText = ensureMinimumContrast(
+            desiredFg = lerp(textOnSurface, surface, 0.36f),
+            background = surface,
+            minRatio = 4.5f
+        )
         val onPrimary = bestContrastingTextColor(primary)
         val onSecondary = bestContrastingTextColor(secondary)
 
@@ -358,11 +362,15 @@ object ThemePalette {
         } else {
             lerp(surface, bg, 0.72f)
         }
-        val outline = if (palette.isDark) {
-            lerp(surface, Color.White, 0.18f)
-        } else {
-            lerp(bg, InkCharcoal, 0.18f)
-        }
+        val outline = ensureMinimumContrast(
+            desiredFg = if (palette.isDark) {
+                lerp(surface, Color.White, 0.18f)
+            } else {
+                lerp(bg, InkCharcoal, 0.18f)
+            },
+            background = surface,
+            minRatio = 3.0f
+        )
 
         return if (palette.isDark) {
             darkColorScheme(
@@ -387,7 +395,7 @@ object ThemePalette {
                 surfaceContainerHigh = highest,
                 surfaceContainerHighest = highest,
                 outline = outline,
-                outlineVariant = outline.copy(alpha = 0.6f),
+                outlineVariant = outline,
                 error = CoralError,
                 onError = ObsidianBg
             )
@@ -414,7 +422,7 @@ object ThemePalette {
                 surfaceContainerHigh = highest,
                 surfaceContainerHighest = highest,
                 outline = outline,
-                outlineVariant = outline.copy(alpha = 0.55f),
+                outlineVariant = outline,
                 error = Color(0xFFDC2626),
                 onError = Color.White
             )

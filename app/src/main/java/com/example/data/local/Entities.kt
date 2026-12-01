@@ -27,7 +27,7 @@ data class PlaylistEntity(
             onDelete = ForeignKey.CASCADE
         )
     ],
-    indices = [Index("playlistId"), Index(value = ["playlistId", "trackId"], unique = true)]
+    indices = [Index("playlistId")]
 )
 data class PlaylistTrackEntity(
     @PrimaryKey(autoGenerate = true) val entryId: Long = 0,
@@ -64,7 +64,9 @@ data class PlaylistTrackEntity(
             sizeBytes = sizeBytes,
             dateAddedSec = addedAt / 1000L,
             folderName = folderName,
-            isSafImported = isSafImported
+            isSafImported = isSafImported,
+            playlistEntryId = entryId,
+            playlistPosition = position
         )
     }
 
@@ -131,6 +133,16 @@ data class TrackStatsEntity(
     val isFavorite: Boolean = false,
     val playCount: Int = 0,
     val lastPlayedAt: Long = 0L
+)
+
+@Entity(
+    tableName = "play_history",
+    indices = [Index("trackId"), Index(value = ["playedAt"])]
+)
+data class PlayHistoryEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val trackId: String,
+    val playedAt: Long = System.currentTimeMillis()
 )
 
 @Entity(tableName = "track_tag_overrides")

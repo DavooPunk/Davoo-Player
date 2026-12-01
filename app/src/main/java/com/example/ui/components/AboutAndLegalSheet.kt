@@ -139,13 +139,23 @@ private val openSourceNotices = listOf(
 
 private val changelogReleases = listOf(
     ChangelogRelease(
-        version = "v2.2.2",
+        version = "v2.2.3",
         tag = "Actual",
+        items = listOf(
+            "Nueva pestaña Estadísticas con reproducciones e historial locales persistentes, periodos configurables y limpieza del historial sin modificar la cola.",
+            "Listas personalizadas con entradas duplicadas independientes, reordenamiento por arrastre en modo selección y filas compactas para duración y formato.",
+            "Personalización de colores más estable al editar varios tonos seguidos, con contraste reforzado para texto secundario y bordes.",
+            "Búsqueda de letras con Genius como último respaldo cuando NetEase y LRCLIB no encuentran resultados."
+        )
+    ),
+    ChangelogRelease(
+        version = "v2.2.2",
+        tag = "Anterior",
         items = listOf(
             "Paridad estricta de colores adaptables por álbum: todas las canciones de un mismo disco utilizan exactamente la misma paleta y acentos en Reproduciendo ahora, minireproductor, visor de letras, compartir y badges de calidad, conservando el cálculo individual solo cuando no hay álbum o la pista incluye una carátula distinta.",
             "Caché en disco acotada para miniaturas locales (50–96 MB): evita extraer portadas repetidamente al reiniciar manteniendo la carga ágil y con invalidación inmediata al editar etiquetas o carátulas.",
             "Fluidez mejorada y menor consumo: cliente HTTP unificado con caché aislada solo para consultas públicas de Deezer y LRCLIB, guardado rápido de la posición exacta sin re-serializar la cola completa y degradados o barras animadas optimizados en fase de dibujo.",
-            "Seguridad e integridad en archivos y cuentas: credenciales aisladas fuera de copias de seguridad automáticas, verificación temporal (10 min) al autorizar Last.fm, comprobación estructural con respaldo ante fallos al guardar etiquetas MP3/FLAC y eliminación total de accesos nulos forzados."
+            "Seguridad e integridad en archivos y cuentas: credenciales aisladas fuera de copias de seguridad automáticas, comprobación estructural con respaldo ante fallos al guardar etiquetas MP3/FLAC y eliminación total de accesos nulos forzados."
         )
     ),
     ChangelogRelease(
@@ -227,7 +237,6 @@ private val changelogReleases = listOf(
         items = listOf(
             "Crossfade real entre canciones (0 a 12 s): transición solapada de doble canal con curva equal-power para mantener volumen constante, ecualizador/balance independientes, soporte ReplayGain y control continuo desde Ajustes y Ecualizador.",
             "Colores adaptativos en Letras y Traducción: el menú de letras, su degradado de fondo, la línea traducida activa, la barra de progreso y los menús flotantes de traducción (DeepL/Google e idiomas) y gestión .lrc ahora usan el color dinámico extraído de la carátula de la canción en reproducción.",
-            "Carátulas Deezer y avatar Last.fm mejorados: búsqueda flexible tolerante a colaboraciones (artistas separados por coma, & o feat.) con respaldo en búsqueda abierta, URLs HTTPS seguras y carga de foto de perfil en user.getInfo.",
             "Ir a la canción actual y cola reorganizada: nuevo botón de ubicación en Tu Música para saltar directo a la pista en reproducción; la cola ahora fija siempre la canción actual arriba («Sonando ahora»), muestra solo las siguientes con reordenamiento arrastrando y botón rápido para volver arriba.",
             "Eliminación física real de canciones del dispositivo (individual y por lotes) compatible con Android 10–15+ (MediaStore y tarjetas SD / SAF), limpiando automáticamente la cola, listas, letras, estadísticas y biblioteca sin re-escanear.",
             "Renombrado físico y escritura real de etiquetas: edita el nombre del archivo conservando la extensión y guarda etiquetas ID3v2 (MP3), Vorbis Comment (FLAC) y MediaStore directamente en disco con refresco vía MediaScannerConnection."
@@ -237,8 +246,6 @@ private val changelogReleases = listOf(
         version = "v2.0.3",
         tag = "Anterior",
         items = listOf(
-            "Integración completa con Last.fm: flujo OAuth seguro con callback davooplayer://lastfm-callback, firma MD5 nativa (api_sig) y gestión de API Key / Shared Secret en Opciones o Perfil.",
-            "Nueva pestaña Perfil Last.fm con Top Canciones (7 días, 1 mes, 12 meses y siempre), Favoritas y Historial Reciente destacando la pista en reproducción actual.",
             "Enriquecimiento con API pública de Deezer: carga carátulas en alta resolución (cover_xl) y reproduce vistas previas de 30 segundos directamente en Davoo Player con caché LRU y control de concurrencia.",
             "Scrobbling en vivo automático: envía updateNowPlaying al iniciar, registra track.scrobble al superar el 50% (o 15s en previews) con aviso discreto y sincroniza Favoritas (track.love / track.unlove).",
             "Protección de memoria y batería: consultas diferidas durante el scroll y liberación automática de caché remota ante avisos de baja memoria.",
@@ -610,7 +617,7 @@ private fun LegalDocumentsSection() {
     ExpandableLegalCard(
         icon = Icons.Rounded.Lock,
         title = "Política de Privacidad",
-        summary = "Offline por defecto · Integraciones opcionales (Last.fm, Deezer, letras)",
+        summary = "Offline por defecto · Integraciones opcionales (Deezer, Genius y letras)",
         testTag = "legal_privacy_card",
         initiallyExpanded = true,
         body = """
@@ -622,16 +629,13 @@ private fun LegalDocumentsSection() {
             2. Sin servidores propios ni telemetría (GDPR / CCPA):
             DavooPunk no opera servidores propios, rastreadores publicitarios ni telemetría analítica; no vendemos, alquilamos ni transferimos información personal a terceros.
 
-            3. Integración opcional con Last.fm (OAuth):
-            Solo si decides conectar tu cuenta en Opciones o Perfil Last.fm, se abre la autorización oficial de Last.fm y se guardan localmente tu nombre de usuario y session_key para enviar Now Playing, scrobbles, gestionar Favoritas (track.love/unlove) y consultar tus estadísticas (topTracks, lovedTracks, recentTracks e info de perfil). Puedes cerrar sesión en cualquier momento para borrar esos datos locales y revocar el acceso.
+            3. Enriquecimiento anónimo con Deezer API:
+            Cuando solicitas carátulas o vistas previas, la app consulta la API pública de Deezer enviando únicamente título y artista, sin enviar identificadores personales ni del dispositivo.
 
-            4. Enriquecimiento anónimo con Deezer API:
-            Al abrir la pestaña Perfil Last.fm, la app consulta de forma anónima la API pública de Deezer enviando únicamente título y artista para obtener carátulas HD y vistas previas de 30 segundos, sin enviar identificadores personales ni del dispositivo.
+            4. Letras, traducción opcional y comprobación de actualizaciones:
+            Solo cuando pulsas manualmente buscar letras, se envían el título y artista a LRCLIB y, si no hay resultados, a Genius. El texto se envía a DeepL o Google Traductor únicamente al solicitar una traducción. Si activas o pulsas comprobar actualizaciones, la app consulta la API pública de GitHub Releases.
 
-            5. Letras, traducción opcional y comprobación de actualizaciones:
-            Solo cuando pulsas manualmente buscar o traducir letras, se envía el título, artista o texto a LRCLIB, DeepL o Google Traductor. Si activas o pulsas comprobar actualizaciones, la app consulta la API pública de GitHub Releases.
-
-            6. Permisos del sistema:
+            5. Permisos del sistema:
             Los permisos de lectura de audio, Selector del Sistema (SAF / Tarjeta SD) y confirmaciones del sistema (MediaStore) se utilizan exclusivamente para reproducir, editar etiquetas, renombrar o eliminar archivos locales bajo tu autorización.
         """.trimIndent()
     )
@@ -652,7 +656,7 @@ private fun LegalDocumentsSection() {
             Eres responsable de utilizar la aplicación respetando la legislación vigente y los derechos de propiedad intelectual de los archivos de audio que reproduzcas, edites o administres.
 
             3. Servicios y APIs de terceros (no afiliación):
-            Las funciones opcionales conectadas a Last.fm, Deezer API, LRCLIB, DeepL, Google Traductor y GitHub dependen de servicios externos sujetos a sus propios términos y disponibilidad. Davoo Player es un proyecto independiente sin afiliación, patrocinio ni respaldo oficial por parte de dichas plataformas.
+            Las funciones opcionales conectadas a Deezer API, Genius, LRCLIB, DeepL, Google Traductor y GitHub dependen de servicios externos sujetos a sus propios términos y disponibilidad. Davoo Player es un proyecto independiente sin afiliación, patrocinio ni respaldo oficial por parte de dichas plataformas.
 
             4. Disponibilidad y garantía:
             El software se entrega "tal cual" (as-is), sin garantías expresas ni implícitas. El autor y colaboradores pueden actualizar funciones o publicar nuevas versiones en cualquier momento.
@@ -672,7 +676,7 @@ private fun LegalDocumentsSection() {
             La aplicación no incluye, aloja ni distribuye música protegida, y no promueve ni facilita la piratería ni la descarga ilegal de material con derechos de autor.
 
             2. Vistas previas y carátulas de Deezer API:
-            Las carátulas y fragmentos de vista previa de 30 segundos disponibles en la pestaña Perfil Last.fm se transmiten directamente desde la API pública oficial de Deezer bajo demanda del usuario, sin almacenar ni redistribuir obras completas dentro de la app.
+            Las carátulas y fragmentos de vista previa de 30 segundos se transmiten directamente desde la API pública oficial de Deezer bajo demanda del usuario, sin almacenar ni redistribuir obras completas dentro de la app.
 
             3. Responsabilidad exclusiva del usuario:
             El usuario es el único responsable de contar con los derechos legales, licencias o autorizaciones correspondientes sobre cualquier archivo MP3, FLAC, WAV, AAC u OGG que reproduzca o administre en la aplicación.

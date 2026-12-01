@@ -14,13 +14,11 @@ import com.example.data.local.PlaybackPreferencesStore
 import com.example.data.remote.MusicApiService
 import com.example.data.remote.SharedHttpClients
 import com.example.data.repository.AudioTagWriter
-import com.example.data.repository.LastFmRepository
 import com.example.data.repository.PhysicalTagEditOutcome
 import com.example.data.repository.TagMetadataPayload
 import com.example.data.repository.TrackTagEditRequest
 import com.example.model.AudioFormat
 import com.example.model.AudioTrack
-import com.example.model.LastFmSession
 import com.example.ui.theme.ArtworkColorExtractor
 import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.test.runTest
@@ -188,28 +186,35 @@ class Features222Test {
     @Test
     fun `sensitive secrets migrate to excluded prefs file and backup rules exclude them`() {
         val legacyPrefs = context.getSharedPreferences("sonora_audio_prefs", Context.MODE_PRIVATE)
+        val secretsPrefs = context.getSharedPreferences(PlaybackPreferencesStore.SECRETS_PREFS_NAME, Context.MODE_PRIVATE)
+        secretsPrefs.edit()
+            .putString("lfm_session_key", "old-session")
+            .putString("lfm_shared_secret_override", "old-secret")
+            .commit()
         legacyPrefs.edit()
             .putString("deepseek_api_key", "sk-legacy-secret")
             .putString("lfm_session_key", "sess-key-123")
             .putString("lfm_username", "musicfan")
+            .putString("lfm_avatar_url", "https://example.test/avatar.png")
             .putString("lfm_api_key_override", "lfm-key-999")
             .putString("lfm_shared_secret_override", "lfm-secret-888")
+            .putString("lfm_auth_pending_at_ms", "123")
             .commit()
 
         val store = PlaybackPreferencesStore(context)
         assertEquals("sk-legacy-secret", store.loadDeepSeekApiKey())
-        assertEquals(LastFmSession("sess-key-123", "musicfan", null), store.loadLastFmSession())
-        assertEquals("lfm-key-999", store.loadLastFmApiKeyOverride())
-        assertEquals("lfm-secret-888", store.loadLastFmSharedSecretOverride())
 
         // Legacy main prefs must no longer retain secrets
         assertFalse(legacyPrefs.contains("deepseek_api_key"))
         assertFalse(legacyPrefs.contains("lfm_session_key"))
         assertFalse(legacyPrefs.contains("lfm_username"))
+        assertFalse(legacyPrefs.contains("lfm_avatar_url"))
         assertFalse(legacyPrefs.contains("lfm_api_key_override"))
         assertFalse(legacyPrefs.contains("lfm_shared_secret_override"))
+        assertFalse(legacyPrefs.contains("lfm_auth_pending_at_ms"))
+        assertFalse(secretsPrefs.contains("lfm_session_key"))
+        assertFalse(secretsPrefs.contains("lfm_shared_secret_override"))
 
-        val secretsPrefs = context.getSharedPreferences(PlaybackPreferencesStore.SECRETS_PREFS_NAME, Context.MODE_PRIVATE)
         assertEquals("sk-legacy-secret", secretsPrefs.getString("deepseek_api_key", null))
 
         // Verify both XML backup manifests exclude sonora_secrets_prefs.xml
@@ -232,47 +237,6 @@ class Features222Test {
             "Expected ${PlaybackPreferencesStore.SECRETS_PREFS_NAME}.xml in $xmlResId exclusions, got $excludedPaths",
             "${PlaybackPreferencesStore.SECRETS_PREFS_NAME}.xml" in excludedPaths
         )
-    }
-
-    @Test
-    fun `lastfm oauth callback rejects missing or expired pending state and always clears pending timestamp`() = runTest {
-        val store = PlaybackPreferencesStore(context)
-        store.saveLastFmCredentialsOverride("demo-key", "demo-secret")
-        var nowMs = 1_000_000L
-        val repo = LastFmRepository(
-            preferencesStore = store,
-            apiService = MusicApiService(SharedHttpClients.noCacheClient()),
-            clockMs = { nowMs }
-        )
-
-        // Missing pending auth
-        assertFalse(repo.hasValidPendingAuth())
-        val unrequestedResult = repo.completeOAuthCallback("tok_unsolicited")
-        assertTrue(unrequestedResult.isFailure)
-
-        // Start valid auth flow
-        val authUrl = repo.buildAuthUrl()
-        assertNotNull(authUrl)
-        assertTrue(repo.hasValidPendingAuth())
-
-        // Still valid within 10 minutes
-        nowMs += 599_999L
-        assertTrue(repo.hasValidPendingAuth())
-
-        // Expired past 10 minutes
-        nowMs += 2L
-        assertFalse(repo.hasValidPendingAuth())
-        val expiredResult = repo.completeOAuthCallback("tok_expired")
-        assertTrue(expiredResult.isFailure)
-        assertEquals(0L, store.loadLastFmAuthPendingTimestampMs())
-
-        // Empty token within TTL still clears pending state in finally
-        assertNotNull(repo.buildAuthUrl())
-        assertTrue(repo.hasValidPendingAuth())
-        val blankResult = repo.completeOAuthCallback("   ")
-        assertTrue(blankResult.isFailure)
-        assertFalse(repo.hasValidPendingAuth())
-        assertEquals(0L, store.loadLastFmAuthPendingTimestampMs())
     }
 
     @Test

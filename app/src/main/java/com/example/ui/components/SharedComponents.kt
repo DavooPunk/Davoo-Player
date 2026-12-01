@@ -367,12 +367,15 @@ fun TrackRow(
     onEditTags: (() -> Unit)? = null,
     onDeleteFromDevice: (() -> Unit)? = null,
     trailingExtraContent: (@Composable () -> Unit)? = null,
+    selectionModeExtraContent: (@Composable () -> Unit)? = null,
+    compactPlaylistLayout: Boolean = false,
     isSelectionMode: Boolean = false,
     isSelected: Boolean = false,
     onLongClick: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     var menuExpanded by remember { mutableStateOf(false) }
+    val rowTagId = track.playlistEntryId?.toString() ?: track.id
 
     val resolvedDurationMs = if (track.durationMs > 0L) {
         track.durationMs
@@ -415,7 +418,7 @@ fun TrackRow(
                     base.clickable(onClick = onClick)
                 }
             }
-            .testTag("track_row_${track.id}")
+            .testTag("track_row_$rowTagId")
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -425,7 +428,7 @@ fun TrackRow(
                 onCheckedChange = { onClick() },
                 modifier = Modifier
                     .padding(end = 6.dp)
-                    .testTag("track_select_checkbox_${track.id}")
+                    .testTag("track_select_checkbox_$rowTagId")
             )
         }
 
@@ -437,7 +440,7 @@ fun TrackRow(
                 cornerRadius = 10.dp,
                 modifier = Modifier
                     .fillMaxSize()
-                    .testTag("track_thumbnail_${track.id}")
+                    .testTag("track_thumbnail_$rowTagId")
             )
             if (isCurrentTrack) {
                 Box(
@@ -455,42 +458,77 @@ fun TrackRow(
         Spacer(modifier = Modifier.width(12.dp))
 
         Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = track.title,
-                style = MaterialTheme.typography.titleSmall,
-                color = if (isCurrentTrack) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                softWrap = false,
-                modifier = Modifier.basicMarquee(
-                    iterations = Int.MAX_VALUE,
-                    repeatDelayMillis = 1500,
-                    velocity = 30.dp
-                )
-            )
-            Spacer(modifier = Modifier.height(3.dp))
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                FormatBadge(format = track.format)
+            if (compactPlaylistLayout) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Text(
+                        text = track.title,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = if (isCurrentTrack) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    FormatBadge(format = track.format)
+                    Text(
+                        text = formatDuration(resolvedDurationMs),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.testTag("track_duration_$rowTagId")
+                    )
+                }
                 Text(
                     text = track.artist,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
+                    overflow = TextOverflow.Ellipsis
                 )
+            } else {
                 Text(
-                    text = "· ${formatDuration(resolvedDurationMs)}",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.testTag("track_duration_${track.id}")
+                    text = track.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = if (isCurrentTrack) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.basicMarquee(
+                        iterations = Int.MAX_VALUE,
+                        repeatDelayMillis = 1500,
+                        velocity = 30.dp
+                    )
                 )
+                Spacer(modifier = Modifier.height(3.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    FormatBadge(format = track.format)
+                    Text(
+                        text = track.artist,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    Text(
+                        text = "· ${formatDuration(resolvedDurationMs)}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.testTag("track_duration_$rowTagId")
+                    )
+                }
             }
         }
 
-        if (!isSelectionMode) {
+        if (isSelectionMode) {
+            selectionModeExtraContent?.invoke()
+        } else {
             trailingExtraContent?.invoke()
 
             if (onToggleFavorite != null) {

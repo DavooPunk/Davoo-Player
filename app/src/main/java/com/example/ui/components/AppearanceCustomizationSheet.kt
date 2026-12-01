@@ -120,11 +120,20 @@ fun AppearanceCustomizationSheet(
                 ThemePalette.seedCustomColorsFromPreset(appearance.preset, resolvedPalette.isDark)
             }
         }
+        var draftCustomColors by remember { mutableStateOf(activeColors) }
+
+        LaunchedEffect(appearance.preset, appearance.customColors, resolvedPalette.isDark) {
+            draftCustomColors = if (appearance.preset == ThemePreset.CUSTOM) {
+                appearance.customColors
+            } else {
+                ThemePalette.seedCustomColorsFromPreset(appearance.preset, resolvedPalette.isDark)
+            }
+        }
 
         var selectedSlot by remember { mutableStateOf(CustomizableColorSlot.PRIMARY) }
 
-        val currentSlotArgb = remember(activeColors, selectedSlot, resolvedPalette.primaryText) {
-            ThemePalette.slotValueArgb(activeColors, selectedSlot, resolvedPalette.primaryText)
+        val currentSlotArgb = remember(draftCustomColors, selectedSlot, resolvedPalette.primaryText) {
+            ThemePalette.slotValueArgb(draftCustomColors, selectedSlot, resolvedPalette.primaryText)
         }
         val currentSlotColor = remember(currentSlotArgb) { Color(currentSlotArgb.toInt()) }
 
@@ -147,12 +156,8 @@ fun AppearanceCustomizationSheet(
             val newArgb = newColor.toArgb().toLong() and 0xFFFFFFFFL
             hexDraft = ThemePalette.argbToHexString(newArgb)
             isHexError = false
-            val baseCustom = if (appearance.preset == ThemePreset.CUSTOM) {
-                appearance.customColors
-            } else {
-                ThemePalette.seedCustomColorsFromPreset(appearance.preset, resolvedPalette.isDark)
-            }
-            val updatedCustom = ThemePalette.updateSlot(baseCustom, selectedSlot, newArgb)
+            val updatedCustom = ThemePalette.updateSlot(draftCustomColors, selectedSlot, newArgb)
+            draftCustomColors = updatedCustom
             onUpdateAppearance(
                 appearance.copy(
                     preset = ThemePreset.CUSTOM,
@@ -377,7 +382,15 @@ fun AppearanceCustomizationSheet(
                             val isSelected = appearance.preset == preset
                             FilterChip(
                                 selected = isSelected,
-                                onClick = { onSelectPreset(preset) },
+                                onClick = {
+                                    if (preset != ThemePreset.CUSTOM) {
+                                        draftCustomColors = ThemePalette.seedCustomColorsFromPreset(
+                                            preset,
+                                            resolvedPalette.isDark
+                                        )
+                                    }
+                                    onSelectPreset(preset)
+                                },
                                 leadingIcon = {
                                     Row(horizontalArrangement = Arrangement.spacedBy((-4).dp)) {
                                         Box(
@@ -520,18 +533,13 @@ fun AppearanceCustomizationSheet(
                                     FilterChip(
                                         selected = isAutoText,
                                         onClick = {
-                                            val baseCustom = if (appearance.preset == ThemePreset.CUSTOM) {
-                                                appearance.customColors
-                                            } else {
-                                                ThemePalette.seedCustomColorsFromPreset(
-                                                    appearance.preset,
-                                                    resolvedPalette.isDark
-                                                )
-                                            }
+                                            val baseCustom = draftCustomColors
+                                            val updatedCustom = baseCustom.copy(textArgb = null)
+                                            draftCustomColors = updatedCustom
                                             onUpdateAppearance(
                                                 appearance.copy(
                                                     preset = ThemePreset.CUSTOM,
-                                                    customColors = baseCustom.copy(textArgb = null)
+                                                    customColors = updatedCustom
                                                 )
                                             )
                                         },

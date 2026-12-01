@@ -1,5 +1,6 @@
 package com.example.data.repository
 
+import android.text.Html
 import androidx.annotation.Keep
 import com.example.BuildConfig
 import com.example.data.remote.SharedHttpClients
@@ -91,6 +92,7 @@ data class OnlineLyricsCandidate(
     companion object {
         const val PROVIDER_NETEASE = "NetEase"
         const val PROVIDER_LRCLIB = "LRCLIB"
+        const val PROVIDER_GENIUS = "Genius"
     }
 }
 
@@ -418,14 +420,114 @@ class LrcLibLyricsFetcher(
     }
 }
 
+class GeniusLyricsFetcher(
+    private val client: OkHttpClient = SharedHttpClients.noCacheClient(8L, 10L),
+    private val baseUrl: String = DEFAULT_BASE_URL
+) : OnlineLyricsFetcher {
+    override suspend fun searchLyrics(
+        title: String,
+        artist: String,
+        album: String,
+        durationSec: Int?,
+        customQuery: String?
+    ): Result<List<OnlineLyricsCandidate>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val query = customQuery?.trim()?.takeIf { it.isNotEmpty() }
+                ?: LrcLibLyricsFetcher.buildDefaultSearchQuery(title, artist)
+            if (query.isBlank()) return@runCatching emptyList()
+
+            val searchUrl = "$baseUrl/search".toHttpUrl().newBuilder()
+                .addQueryParameter("q", query)
+                .build()
+            val searchRequest = Request.Builder()
+                .url(searchUrl)
+                .header("User-Agent", BROWSER_USER_AGENT)
+                .get()
+                .build()
+            val searchHtml = client.newCall(searchRequest).execute().use { response ->
+                if (!response.isSuccessful) throw IOException("Genius search HTTP ${response.code}")
+                response.body?.string().orEmpty()
+            }
+            val songUrl = SONG_URL_REGEX.findAll(searchHtml)
+                .map { it.groupValues[1] }
+                .firstOrNull { it.contains("-lyrics", ignoreCase = true) }
+                ?.let { href ->
+                    if (href.startsWith("http", ignoreCase = true)) href else "$baseUrl$href"
+                }
+                ?: return@runCatching emptyList()
+
+            val songRequest = Request.Builder()
+                .url(songUrl)
+                .header("User-Agent", BROWSER_USER_AGENT)
+                .get()
+                .build()
+            val songHtml = client.newCall(songRequest).execute().use { response ->
+                if (!response.isSuccessful) throw IOException("Genius lyrics HTTP ${response.code}")
+                response.body?.string().orEmpty()
+            }
+            val lyrics = extractLyricsFromHtml(songHtml).takeIf { it.isNotBlank() }
+                ?: return@runCatching emptyList()
+
+            listOf(
+                OnlineLyricsCandidate(
+                    id = songUrl.hashCode().toLong(),
+                    title = title,
+                    artist = artist,
+                    album = album,
+                    durationSec = durationSec,
+                    rawLyrics = lyrics,
+                    isSynced = false,
+                    sourceProvider = OnlineLyricsCandidate.PROVIDER_GENIUS
+                )
+            )
+        }
+    }
+
+    companion object {
+        const val DEFAULT_BASE_URL = "https://genius.com"
+        private val SONG_URL_REGEX = Regex(
+            """href=["']((?:https?://(?:www\.)?genius\.com)?/[^"']+-lyrics)["']""",
+            RegexOption.IGNORE_CASE
+        )
+        private val LYRICS_CONTAINER_REGEX = Regex(
+            """<div\b[^>]*data-lyrics-container=["']true["'][^>]*>""",
+            RegexOption.IGNORE_CASE
+        )
+        private val DIV_TAG_REGEX = Regex("""</?div\b[^>]*>""", RegexOption.IGNORE_CASE)
+
+        internal fun extractLyricsFromHtml(html: String): String {
+            val openTag = LYRICS_CONTAINER_REGEX.find(html) ?: return ""
+            val contentStart = openTag.range.last + 1
+            var depth = 1
+            val tagMatcher = DIV_TAG_REGEX.findAll(html, contentStart)
+            for (tag in tagMatcher) {
+                if (tag.value.startsWith("</", ignoreCase = true)) {
+                    depth--
+                    if (depth == 0) {
+                        return Html.fromHtml(
+                            html.substring(contentStart, tag.range.first),
+                            Html.FROM_HTML_MODE_LEGACY
+                        ).toString().trim()
+                    }
+                } else {
+                    depth++
+                }
+            }
+            return ""
+        }
+    }
+}
+
 /**
  * Fallback chain for online synced lyrics without API keys:
  * 1. NetEase Cloud Music (line-synced LRC or YRC converted to standard LRC)
  * 2. LRCLIB (standard LRC / plain lyrics fallback)
+ * 3. Genius page search, only when the existing providers return no lyrics
  */
 class ChainedOnlineLyricsFetcher(
     private val netEaseProvider: NetEaseLyricsProvider = NetEaseLyricsProvider(),
-    private val lrcLibFetcher: LrcLibLyricsFetcher = LrcLibLyricsFetcher()
+    private val lrcLibFetcher: LrcLibLyricsFetcher = LrcLibLyricsFetcher(),
+    private val geniusFetcher: OnlineLyricsFetcher = GeniusLyricsFetcher()
 ) : OnlineLyricsFetcher {
 
     override suspend fun searchLyrics(
@@ -463,9 +565,29 @@ class ChainedOnlineLyricsFetcher(
         )
         lrcLibResult.onSuccess { lrcLibList ->
             anyProviderSucceeded = true
-            val combined = lrcLibList + collected
-            return@withContext Result.success(sortCandidates(combined, durationSec))
+            collected += lrcLibList
         }.onFailure { lastError = it }
+
+        if (collected.isNotEmpty()) {
+            return@withContext Result.success(sortCandidates(collected, durationSec))
+        }
+
+        // 3. Genius is intentionally a final fallback so normal lyric searches are unchanged.
+        val geniusResult = geniusFetcher.searchLyrics(
+            title = title,
+            artist = artist,
+            album = album,
+            durationSec = durationSec,
+            customQuery = customQuery
+        )
+        geniusResult.onSuccess { list ->
+            anyProviderSucceeded = true
+            collected += list
+        }.onFailure { lastError = it }
+
+        if (collected.isNotEmpty()) {
+            return@withContext Result.success(sortCandidates(collected, durationSec))
+        }
 
         if (anyProviderSucceeded || collected.isNotEmpty()) {
             Result.success(sortCandidates(collected, durationSec))

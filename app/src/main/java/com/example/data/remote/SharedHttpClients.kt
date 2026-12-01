@@ -12,7 +12,7 @@ import java.util.concurrent.TimeUnit
  * all networking components via [OkHttpClient.newBuilder].
  *
  * Disk HTTP caching is strictly isolated to public GET requests against Deezer (`api.deezer.com`)
- * and LRCLIB (`lrclib.net`). Requests carrying API keys, auth headers, tokens, or Last.fm sessions
+ * and LRCLIB (`lrclib.net`). Requests carrying API keys, auth headers, or tokens
  * always bypass cache via [noCacheClient] and an explicit [CacheControl.FORCE_NETWORK] guard.
  */
 object SharedHttpClients {

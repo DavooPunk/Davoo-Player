@@ -435,7 +435,7 @@ object RemoteArtImageLoaderProvider {
 /**
  * Uses Coil with [EmbeddedAudioArtFetcher] to extract, downsample, cache, and display
  * the embedded album art thumbnail for an audio file, or [RemoteArtImageLoaderProvider]
- * when displaying a remote Deezer/Last.fm HTTPS cover URL.
+ * when displaying a remote Deezer HTTPS cover URL.
  */
 @Composable
 fun AudioAlbumArtThumbnail(

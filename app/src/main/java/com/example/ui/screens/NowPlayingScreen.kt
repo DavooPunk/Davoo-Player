@@ -159,7 +159,6 @@ fun NowPlayingScreen(
     onEditTags: (AudioTrack) -> Unit = {},
     modifier: Modifier = Modifier,
     onShowMetadata: (AudioTrack) -> Unit = {},
-    scrobbleStatusNotice: String? = null,
     onOpenAlbum: ((String) -> Unit)? = null,
     onOpenArtist: ((String) -> Unit)? = null,
     livePositionFlow: StateFlow<PlaybackPositionState>? = null,
@@ -302,12 +301,11 @@ fun NowPlayingScreen(
 
             val displayAlbumMeta = playbackState.metadata?.album?.takeIf { it.isNotBlank() } ?: track.album
             val albumLineReserve = if (displayAlbumMeta.isNotBlank()) 28.dp else 0.dp
-            val scrobbleReserve = if (!scrobbleStatusNotice.isNullOrBlank()) 24.dp else 0.dp
             val visualizerReserve = if (visualizerPreferences.enabled && !isTinyHeight) 34.dp else 0.dp
             val fixedChromeReserve = when {
-                isTinyHeight -> 372.dp + scrobbleReserve + albumLineReserve + visualizerReserve
-                isUltraCompact -> 378.dp + scrobbleReserve + albumLineReserve + visualizerReserve
-                else -> 386.dp + scrobbleReserve + albumLineReserve + visualizerReserve
+                isTinyHeight -> 372.dp + albumLineReserve + visualizerReserve
+                isUltraCompact -> 378.dp + albumLineReserve + visualizerReserve
+                else -> 386.dp + albumLineReserve + visualizerReserve
             }
             val minArtwork = when {
                 isTinyHeight -> 56.dp
@@ -622,25 +620,6 @@ fun NowPlayingScreen(
                         }
                     }
 
-                    AnimatedVisibility(
-                        visible = !scrobbleStatusNotice.isNullOrBlank(),
-                        enter = fadeIn(),
-                        exit = fadeOut()
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(100.dp),
-                            color = badgeContainerColor,
-                            border = BorderStroke(1.dp, accentColor.copy(alpha = 0.5f)),
-                            modifier = Modifier.testTag("now_playing_scrobble_badge")
-                        ) {
-                            Text(
-                                text = scrobbleStatusNotice.orEmpty(),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = badgeTextColor,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
-                            )
-                        }
-                    }
                 }
 
                 // 3. Lower-Center: Track Info, Artist/Album, Favorite, Scrubber & Transport Controls

@@ -19,6 +19,7 @@ import com.example.ai.LyricsTranslationLanguage
 import com.example.ai.LyricsTranslationUiState
 import com.example.ai.TranslationEngine
 import com.example.data.local.PlaybackPreferencesStore
+import com.example.data.local.PlayHistoryEntity
 import com.example.data.local.SonoraBackupManager
 import com.example.data.local.SonoraDatabase
 import com.example.data.remote.MusicApiService
@@ -27,8 +28,6 @@ import com.example.data.repository.AppUpdateInfo
 import com.example.data.repository.AudioTagParsers
 import com.example.data.repository.AudioTagWriter
 import com.example.data.repository.DeviceMusicScanner
-import com.example.data.repository.LastFmRepository
-import com.example.data.repository.LastFmTrackMatcher
 import com.example.data.repository.LibraryEnrichmentCoordinator
 import com.example.data.repository.MusicRepository
 import com.example.data.repository.OnlineLyricsCandidate
@@ -57,11 +56,6 @@ import com.example.model.EqPreset
 import com.example.model.FolderGroup
 import com.example.model.GenreGroup
 import com.example.model.HeadphoneEqProfile
-import com.example.model.LastFmPeriod
-import com.example.model.LastFmProfileTab
-import com.example.model.LastFmSession
-import com.example.model.LastFmTrackItem
-import com.example.model.LastFmUserInfo
 import com.example.model.LibraryFilter
 import com.example.model.LyricsData
 import com.example.model.PlaylistSummary
@@ -145,25 +139,6 @@ data class AppUpdateUiState(
     val promptConfigureRepo: Boolean = false
 )
 
-@Immutable
-data class LastFmUiState(
-    val hasCredentials: Boolean = false,
-    val currentApiKey: String = "",
-    val currentSharedSecret: String = "",
-    val session: LastFmSession? = null,
-    val userInfo: LastFmUserInfo? = null,
-    val selectedTab: LastFmProfileTab = LastFmProfileTab.TOP_TRACKS,
-    val selectedPeriod: LastFmPeriod = LastFmPeriod.SEVEN_DAYS,
-    val topTracks: List<LastFmTrackItem> = emptyList(),
-    val lovedTracks: List<LastFmTrackItem> = emptyList(),
-    val recentTracks: List<LastFmTrackItem> = emptyList(),
-    val isLoadingTab: Boolean = false,
-    val isAuthenticating: Boolean = false,
-    val errorMessage: String? = null,
-    val showCredentialsDialog: Boolean = false,
-    val pendingAuthUrl: String? = null
-)
-
 class SonoraViewModel(application: Application) : AndroidViewModel(application) {
 
     @Suppress("unused")
@@ -183,13 +158,11 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
     )
     private val preferencesStore = PlaybackPreferencesStore(application)
     private val backupManager = SonoraBackupManager(application, database, preferencesStore)
-    private val lastFmRepository = LastFmRepository(preferencesStore)
     private val musicApiService = MusicApiService()
     private val playbackController = PlaybackController(
         context = application,
         repository = repository,
-        scope = viewModelScope,
-        lastFmRepository = lastFmRepository
+        scope = viewModelScope
     )
     private val enrichmentCoordinator = LibraryEnrichmentCoordinator(
         context = application,
@@ -217,7 +190,11 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
 
     val playbackState: StateFlow<PlaybackUiState> = playbackController.uiState
     val playbackPosition: StateFlow<PlaybackPositionState> = playbackController.positionState
-    val scrobbleNotice: StateFlow<String?> = playbackController.scrobbleNotice
+    val playHistory: StateFlow<List<PlayHistoryEntity>> = repository.playHistoryFlow.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5_000),
+        emptyList()
+    )
     val mediaPlayer: StateFlow<Player?> = playbackController.playerFlow
     val audioSettings: StateFlow<AudioSettings> = playbackController.audioSettings
     val eqBands: StateFlow<List<EqBandInfo>> = playbackController.eqBands
@@ -254,19 +231,6 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
 
     private val _customEqProfiles = MutableStateFlow(preferencesStore.loadCustomEqProfiles())
     val customEqProfiles: StateFlow<List<HeadphoneEqProfile>> = _customEqProfiles.asStateFlow()
-
-    private val _lastFmUiState = MutableStateFlow(
-        LastFmUiState(
-            hasCredentials = lastFmRepository.hasValidCredentials(),
-            currentApiKey = lastFmRepository.getEffectiveApiKey(),
-            currentSharedSecret = lastFmRepository.getEffectiveSharedSecret(),
-            session = lastFmRepository.loadSession()
-        )
-    )
-    val lastFmUiState: StateFlow<LastFmUiState> = _lastFmUiState.asStateFlow()
-    private val inFlightDeezerKeys = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
-    private var lastHandledOAuthToken: String? = null
-    private var launchAuthAfterCredsSave: Boolean = false
 
     private val updateChecker = AppUpdateChecker()
     private val _updateUiState = MutableStateFlow(
@@ -1098,36 +1062,19 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
         val targetFavorite = !track.isFavorite
         playbackController.setTrackFavorite(track.id, targetFavorite)
         viewModelScope.launch {
-            val isLocalLibraryTrack = !track.id.startsWith(LastFmTrackItem.PREVIEW_TRACK_ID_PREFIX)
-            val isNowFav = if (isLocalLibraryTrack) {
-                repository.setFavorite(track.id, targetFavorite)
-            } else {
-                targetFavorite
-            }
-            if (lastFmRepository.hasActiveSession()) {
-                launch(Dispatchers.IO) {
-                    lastFmRepository.setTrackLove(track.artist, track.title, targetFavorite)
-                }
-                val lookupKey = LastFmTrackItem.buildLookupKey(track.artist, track.title)
-                _lastFmUiState.update { state ->
-                    state.copy(
-                        topTracks = state.topTracks.map {
-                            if (it.lookupKey == lookupKey) it.copy(isLoved = targetFavorite) else it
-                        },
-                        lovedTracks = if (!targetFavorite) {
-                            state.lovedTracks.filterNot { it.lookupKey == lookupKey }
-                        } else state.lovedTracks,
-                        recentTracks = state.recentTracks.map {
-                            if (it.lookupKey == lookupKey) it.copy(isLoved = targetFavorite) else it
-                        }
-                    )
-                }
-            }
+            val isNowFav = repository.setFavorite(track.id, targetFavorite)
             snackbarFlow.value = if (isNowFav) {
                 "«${track.title}» añadida a Favoritas"
             } else {
                 "«${track.title}» quitada de Favoritas"
             }
+        }
+    }
+
+    fun clearPlayHistory() {
+        viewModelScope.launch {
+            repository.clearPlayHistory()
+            snackbarFlow.value = "Historial de reproducciones borrado"
         }
     }
 
@@ -1618,25 +1565,25 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
         if (tracks.isEmpty()) return
         viewModelScope.launch {
             val added = repository.addTracksToPlaylist(playlistId, tracks)
-            snackbarFlow.value = when {
-                added == 0 -> "Las canciones ya estaban en «$playlistName»"
-                added == 1 -> "1 canción agregada a «$playlistName»"
-                else -> "$added canciones agregadas a «$playlistName»"
+            snackbarFlow.value = if (added == 1) {
+                "1 canción agregada a «$playlistName»"
+            } else {
+                "$added canciones agregadas a «$playlistName»"
             }
         }
     }
 
-    fun removeTrackFromPlaylist(playlistId: Long, trackId: String) {
+    fun removeTrackFromPlaylist(playlistId: Long, entryId: Long) {
         viewModelScope.launch {
-            repository.removeTrackFromPlaylist(playlistId, trackId)
+            repository.removeTrackFromPlaylist(playlistId, entryId)
             snackbarFlow.value = "Canción quitada de la lista"
         }
     }
 
-    fun removeTracksFromPlaylist(playlistId: Long, trackIds: List<String>) {
-        if (trackIds.isEmpty()) return
+    fun removeTracksFromPlaylist(playlistId: Long, entryIds: List<Long>) {
+        if (entryIds.isEmpty()) return
         viewModelScope.launch {
-            val removed = repository.removeTracksFromPlaylist(playlistId, trackIds)
+            val removed = repository.removeTracksFromPlaylist(playlistId, entryIds)
             snackbarFlow.value = if (removed == 1) {
                 "1 canción quitada de la lista"
             } else {
@@ -1815,323 +1762,6 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
                 Manifest.permission.POST_NOTIFICATIONS
             ) == PackageManager.PERMISSION_GRANTED
         } else true
-    }
-
-    // Last.fm + Deezer integration
-    fun openLastFmCredentialsDialog(connectAfterSave: Boolean = false) {
-        launchAuthAfterCredsSave = connectAfterSave
-        _lastFmUiState.update {
-            it.copy(
-                showCredentialsDialog = true,
-                currentApiKey = lastFmRepository.getEffectiveApiKey(),
-                currentSharedSecret = lastFmRepository.getEffectiveSharedSecret()
-            )
-        }
-    }
-
-    fun dismissLastFmCredentialsDialog() {
-        launchAuthAfterCredsSave = false
-        _lastFmUiState.update { it.copy(showCredentialsDialog = false) }
-    }
-
-    fun saveLastFmCredentials(apiKey: String, sharedSecret: String) {
-        val cleanKey = apiKey.trim()
-        val cleanSecret = sharedSecret.trim()
-        if (cleanKey.isEmpty() || cleanSecret.isEmpty()) {
-            snackbarFlow.value = "Ingresa tanto el API Key como el Shared Secret de Last.fm"
-            return
-        }
-        lastFmRepository.saveCredentials(cleanKey, cleanSecret)
-        val shouldStartAuth = launchAuthAfterCredsSave
-        launchAuthAfterCredsSave = false
-        _lastFmUiState.update {
-            it.copy(
-                hasCredentials = true,
-                currentApiKey = cleanKey,
-                currentSharedSecret = cleanSecret,
-                showCredentialsDialog = false
-            )
-        }
-        if (shouldStartAuth) {
-            startLastFmOAuthLogin()
-        } else {
-            snackbarFlow.value = "Credenciales de Last.fm guardadas"
-        }
-    }
-
-    fun startLastFmOAuthLogin() {
-        if (!lastFmRepository.hasValidCredentials()) {
-            openLastFmCredentialsDialog(connectAfterSave = true)
-            return
-        }
-        val authUrl = lastFmRepository.buildAuthUrl() ?: return
-        _lastFmUiState.update { it.copy(pendingAuthUrl = authUrl, errorMessage = null) }
-    }
-
-    fun consumePendingLastFmAuthUrl() {
-        _lastFmUiState.update { it.copy(pendingAuthUrl = null) }
-    }
-
-    fun handleLastFmCallbackUri(uri: Uri?) {
-        if (uri == null) return
-        if (!uri.scheme.equals("davooplayer", ignoreCase = true) ||
-            !uri.host.equals("lastfm-callback", ignoreCase = true)
-        ) {
-            return
-        }
-        val token = uri.getQueryParameter("token")?.trim().orEmpty()
-        if (token.isEmpty() || token == lastHandledOAuthToken) return
-        if (!lastFmRepository.hasValidPendingAuth()) {
-            lastFmRepository.clearPendingAuth()
-            _lastFmUiState.update {
-                it.copy(
-                    isAuthenticating = false,
-                    pendingAuthUrl = null,
-                    errorMessage = "La sesión de autorización de Last.fm expiró o no fue iniciada desde la app."
-                )
-            }
-            snackbarFlow.value = "Autorización de Last.fm expirada o inválida. Inténtalo de nuevo."
-            return
-        }
-        lastHandledOAuthToken = token
-
-        _lastFmUiState.update { it.copy(isAuthenticating = true, errorMessage = null) }
-        viewModelScope.launch {
-            val res = lastFmRepository.completeOAuthCallback(token)
-            res.onSuccess { session ->
-                _lastFmUiState.update {
-                    it.copy(
-                        session = session,
-                        isAuthenticating = false,
-                        errorMessage = null
-                    )
-                }
-                snackbarFlow.value = "Conectado a Last.fm como @${session.username}"
-                refreshLastFmProfile(forceAll = true)
-            }.onFailure { err ->
-                val msg = err.message ?: "No se pudo iniciar sesión con Last.fm"
-                _lastFmUiState.update { it.copy(isAuthenticating = false, errorMessage = msg) }
-                snackbarFlow.value = msg
-            }
-        }
-    }
-
-    fun logoutLastFm() {
-        lastFmRepository.logout()
-        _lastFmUiState.update {
-            it.copy(
-                session = null,
-                userInfo = null,
-                topTracks = emptyList(),
-                lovedTracks = emptyList(),
-                recentTracks = emptyList(),
-                errorMessage = null
-            )
-        }
-        snackbarFlow.value = "Sesión de Last.fm cerrada"
-    }
-
-    fun selectLastFmTab(tab: LastFmProfileTab) {
-        _lastFmUiState.update { it.copy(selectedTab = tab, errorMessage = null) }
-        ensureCurrentLastFmTabLoaded()
-    }
-
-    fun selectLastFmPeriod(period: LastFmPeriod) {
-        if (_lastFmUiState.value.selectedPeriod == period) return
-        _lastFmUiState.update { it.copy(selectedPeriod = period, topTracks = emptyList()) }
-        loadTopTracks(period)
-    }
-
-    fun ensureLastFmProfileLoaded() {
-        val state = _lastFmUiState.value
-        if (state.session == null) return
-        if (state.userInfo == null || state.userInfo.avatarUrl.isNullOrBlank()) {
-            viewModelScope.launch(Dispatchers.IO) {
-                lastFmRepository.fetchUserInfo().onSuccess { info ->
-                    _lastFmUiState.update { cur ->
-                        cur.copy(
-                            userInfo = info,
-                            session = cur.session?.copy(avatarUrl = info.avatarUrl ?: cur.session.avatarUrl)
-                        )
-                    }
-                }
-            }
-        }
-        ensureCurrentLastFmTabLoaded()
-    }
-
-    fun refreshLastFmProfile(forceAll: Boolean = false) {
-        val state = _lastFmUiState.value
-        if (state.session == null) return
-        lastFmRepository.clearEmptyDeezerCacheEntries()
-        viewModelScope.launch(Dispatchers.IO) {
-            lastFmRepository.fetchUserInfo().onSuccess { info ->
-                _lastFmUiState.update { cur ->
-                    cur.copy(
-                        userInfo = info,
-                        session = cur.session?.copy(avatarUrl = info.avatarUrl ?: cur.session.avatarUrl)
-                    )
-                }
-            }
-        }
-        if (forceAll) {
-            loadTopTracks(state.selectedPeriod)
-            loadLovedTracks()
-            loadRecentTracks()
-        } else {
-            when (state.selectedTab) {
-                LastFmProfileTab.TOP_TRACKS -> loadTopTracks(state.selectedPeriod)
-                LastFmProfileTab.LOVED_TRACKS -> loadLovedTracks()
-                LastFmProfileTab.RECENT_TRACKS -> loadRecentTracks()
-            }
-        }
-    }
-
-    private fun ensureCurrentLastFmTabLoaded() {
-        val state = _lastFmUiState.value
-        if (state.session == null) return
-        when (state.selectedTab) {
-            LastFmProfileTab.TOP_TRACKS -> if (state.topTracks.isEmpty()) loadTopTracks(state.selectedPeriod)
-            LastFmProfileTab.LOVED_TRACKS -> if (state.lovedTracks.isEmpty()) loadLovedTracks()
-            LastFmProfileTab.RECENT_TRACKS -> if (state.recentTracks.isEmpty()) loadRecentTracks()
-        }
-    }
-
-    private fun loadTopTracks(period: LastFmPeriod) {
-        _lastFmUiState.update { it.copy(isLoadingTab = true, errorMessage = null) }
-        viewModelScope.launch {
-            lastFmRepository.fetchTopTracks(period).onSuccess { items ->
-                _lastFmUiState.update { cur ->
-                    if (cur.selectedPeriod == period) {
-                        cur.copy(topTracks = items, isLoadingTab = false, errorMessage = null)
-                    } else cur.copy(isLoadingTab = false)
-                }
-            }.onFailure { err ->
-                _lastFmUiState.update {
-                    it.copy(isLoadingTab = false, errorMessage = err.message ?: "Error al cargar Top Canciones")
-                }
-            }
-        }
-    }
-
-    private fun loadLovedTracks() {
-        _lastFmUiState.update { it.copy(isLoadingTab = true, errorMessage = null) }
-        viewModelScope.launch {
-            lastFmRepository.fetchLovedTracks().onSuccess { items ->
-                _lastFmUiState.update { it.copy(lovedTracks = items, isLoadingTab = false, errorMessage = null) }
-            }.onFailure { err ->
-                _lastFmUiState.update {
-                    it.copy(isLoadingTab = false, errorMessage = err.message ?: "Error al cargar Favoritas")
-                }
-            }
-        }
-    }
-
-    private fun loadRecentTracks() {
-        _lastFmUiState.update { it.copy(isLoadingTab = true, errorMessage = null) }
-        viewModelScope.launch {
-            lastFmRepository.fetchRecentTracks().onSuccess { items ->
-                _lastFmUiState.update { it.copy(recentTracks = items, isLoadingTab = false, errorMessage = null) }
-            }.onFailure { err ->
-                _lastFmUiState.update {
-                    it.copy(isLoadingTab = false, errorMessage = err.message ?: "Error al cargar Historial")
-                }
-            }
-        }
-    }
-
-    fun ensureDeezerEnrichment(item: LastFmTrackItem) {
-        if (item.deezerLookupDone) return
-        val key = item.lookupKey
-        lastFmRepository.getCachedDeezer(item.artist, item.title)?.let { cached ->
-            applyDeezerEnrichment(key, cached)
-            return
-        }
-        if (!inFlightDeezerKeys.add(key)) return
-        viewModelScope.launch(Dispatchers.IO) {
-            try {
-                val enrichment = lastFmRepository.buscarEnDeezer(item.artist, item.title)
-                applyDeezerEnrichment(key, enrichment)
-            } finally {
-                inFlightDeezerKeys.remove(key)
-            }
-        }
-    }
-
-    private fun applyDeezerEnrichment(lookupKey: String, enrichment: DeezerTrackEnrichment?) {
-        _lastFmUiState.update { state ->
-            state.copy(
-                topTracks = state.topTracks.map {
-                    if (it.lookupKey == lookupKey) it.copy(deezerEnrichment = enrichment, deezerLookupDone = true) else it
-                },
-                lovedTracks = state.lovedTracks.map {
-                    if (it.lookupKey == lookupKey) it.copy(deezerEnrichment = enrichment, deezerLookupDone = true) else it
-                },
-                recentTracks = state.recentTracks.map {
-                    if (it.lookupKey == lookupKey) it.copy(deezerEnrichment = enrichment, deezerLookupDone = true) else it
-                }
-            )
-        }
-    }
-
-    fun playLastFmPreview(item: LastFmTrackItem) {
-        val localMatch = LastFmTrackMatcher.findMatchingLocalTrack(item, uiState.value.allTracks)
-        if (localMatch != null) {
-            playbackController.playTracks(listOf(localMatch), 0, shuffle = false)
-            return
-        }
-
-        val readyPreview = item.toPreviewAudioTrack()
-        if (readyPreview != null) {
-            playbackController.playTracks(listOf(readyPreview), 0, shuffle = false)
-            return
-        }
-        viewModelScope.launch {
-            val enrichment = withContext(Dispatchers.IO) {
-                lastFmRepository.buscarEnDeezer(item.artist, item.title)
-            }
-            applyDeezerEnrichment(item.lookupKey, enrichment)
-            val updatedItem = item.copy(deezerEnrichment = enrichment, deezerLookupDone = true)
-            val previewTrack = updatedItem.toPreviewAudioTrack()
-            if (previewTrack != null) {
-                playbackController.playTracks(listOf(previewTrack), 0, shuffle = false)
-            } else {
-                snackbarFlow.value = "No hay fragmento de audio disponible en Deezer para «${item.title}»"
-            }
-        }
-    }
-
-    fun toggleLastFmItemLove(item: LastFmTrackItem) {
-        if (!lastFmRepository.hasActiveSession()) {
-            snackbarFlow.value = "Conecta tu cuenta de Last.fm primero"
-            return
-        }
-        val targetLove = !item.isLoved
-        val key = item.lookupKey
-        _lastFmUiState.update { state ->
-            state.copy(
-                topTracks = state.topTracks.map {
-                    if (it.lookupKey == key) it.copy(isLoved = targetLove) else it
-                },
-                lovedTracks = if (!targetLove) {
-                    state.lovedTracks.filterNot { it.lookupKey == key }
-                } else state.lovedTracks,
-                recentTracks = state.recentTracks.map {
-                    if (it.lookupKey == key) it.copy(isLoved = targetLove) else it
-                }
-            )
-        }
-        viewModelScope.launch(Dispatchers.IO) {
-            lastFmRepository.setTrackLove(item.artist, item.title, targetLove).onSuccess {
-                snackbarFlow.value = if (targetLove) {
-                    "«${item.title}» marcada como favorita en Last.fm"
-                } else {
-                    "«${item.title}» quitada de favoritas en Last.fm"
-                }
-            }.onFailure { err ->
-                snackbarFlow.value = err.message ?: "No se pudo sincronizar favorito con Last.fm"
-            }
-        }
     }
 
     suspend fun searchDeezerTagSuggestions(
