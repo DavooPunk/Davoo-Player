@@ -96,6 +96,12 @@ class ExampleRobolectricTest {
     }
 
     @Test
+    fun `statistics navigation label uses compact activity label`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        assertEquals("Actividad", context.getString(R.string.nav_statistics))
+    }
+
+    @Test
     fun `create playlist preserves duplicate entries and reorders by unique entry id`() = runTest {
         val dao = db.playlistDao()
         val playlistId = dao.insertPlaylist(PlaylistEntity(name = "Alta Fidelidad"))
