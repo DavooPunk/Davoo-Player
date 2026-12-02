@@ -204,7 +204,7 @@ fun Media3FloatingBottomBar(
                 )
             }
             .shadow(
-                elevation = 14.dp,
+                elevation = 8.dp,
                 shape = RoundedCornerShape(22.dp),
                 ambientColor = accentColor.copy(alpha = 0.35f),
                 spotColor = accentColor.copy(alpha = 0.35f)

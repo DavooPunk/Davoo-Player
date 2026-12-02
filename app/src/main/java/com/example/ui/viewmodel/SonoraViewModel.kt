@@ -78,6 +78,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -241,6 +243,16 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
         )
     )
     val updateUiState: StateFlow<AppUpdateUiState> = _updateUiState.asStateFlow()
+    private var lastUpdateCheckAttemptMs: Long = 0L
+    private var dismissedUpdateVersionInSession: String? = null
+
+    private val playlistReorderChannel = Channel<Triple<Long, Int, Int>>(Channel.UNLIMITED)
+    private val sessionLyricsCache = object : LinkedHashMap<String, LyricsData>(24, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, LyricsData>?): Boolean {
+            return size > 24
+        }
+    }
+    private var lastSyncedLyricsTrackId: String? = null
 
     private val deepSeekTranslator = DeepSeekLyricsTranslator(
         apiKeyProvider = { preferencesStore.loadDeepSeekApiKey() }
@@ -592,13 +604,24 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
 
     init {
         startDebouncedGlobalSearchPipeline()
+        startPlaylistReorderWorker()
         playbackController.connect()
         observeLibraryReadyForSessionRestore()
         observeTrackChangesToCancelTranslation()
         refreshLibrary()
         viewModelScope.launch {
-            kotlinx.coroutines.delay(2_500L)
+            delay(2_000L)
             maybeRunPeriodicUpdateCheck()
+        }
+    }
+
+    private fun startPlaylistReorderWorker() {
+        viewModelScope.launch(Dispatchers.IO) {
+            for ((playlistId, fromIndex, toIndex) in playlistReorderChannel) {
+                runCatching {
+                    repository.moveTrackInPlaylist(playlistId, fromIndex, toIndex)
+                }
+            }
         }
     }
 
@@ -843,7 +866,15 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
     fun removeTracksFromPlaybackQueue(trackIds: Set<String>) = playbackController.removeTracksFromQueue(trackIds)
     fun toggleShuffle() = playbackController.toggleShuffle()
     fun cycleRepeatMode() = playbackController.cycleRepeatMode()
-    fun setUiForeground(inForeground: Boolean) = playbackController.setUiForeground(inForeground)
+    fun setUiForeground(inForeground: Boolean) {
+        playbackController.setUiForeground(inForeground)
+        if (inForeground) {
+            viewModelScope.launch {
+                delay(750L)
+                maybeRunPeriodicUpdateCheck()
+            }
+        }
+    }
 
     // DSP, EQ, Appearance & Backup
     fun updateAudioSettings(newSettings: AudioSettings, immediate: Boolean = true) {
@@ -1154,8 +1185,23 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun peekSessionLyrics(trackId: String): LyricsData? = synchronized(sessionLyricsCache) {
+        sessionLyricsCache[trackId]
+    }
+
+    private fun cacheSessionLyrics(trackId: String, lyrics: LyricsData?) {
+        synchronized(sessionLyricsCache) {
+            if (lyrics != null) {
+                sessionLyricsCache[trackId] = lyrics
+            } else {
+                sessionLyricsCache.remove(trackId)
+            }
+        }
+    }
+
     suspend fun loadLyrics(track: AudioTrack): LyricsData? {
         val loaded = repository.loadLyrics(track)
+        cacheSessionLyrics(track.id, loaded)
         if (loaded != null && !loaded.hasEmbeddedTranslation) {
             val savedTranslation = repository.loadSavedLyricsTranslation(track.id, loaded)
             if (savedTranslation != null) {
@@ -1170,9 +1216,30 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
         return loaded
     }
 
-    suspend fun loadLyricsPreview(track: AudioTrack): LyricsData? = repository.loadLyrics(track)
+    suspend fun loadLyricsPreview(track: AudioTrack): LyricsData? {
+        val loaded = repository.loadLyrics(track)
+        if (loaded != null) {
+            cacheSessionLyrics(track.id, loaded)
+        }
+        return loaded
+    }
+
+    fun syncLyricsTranslationForTrack(trackId: String?) {
+        val currentState = lyricsTranslationCoordinator.state.value
+        val previousTrackId = lastSyncedLyricsTrackId
+        lastSyncedLyricsTrackId = trackId
+        if (trackId == null) {
+            lyricsTranslationCoordinator.reset()
+            return
+        }
+        val matchesSuccessTrack = currentState is LyricsTranslationUiState.Success && currentState.trackId == trackId
+        if (!matchesSuccessTrack && previousTrackId != null && previousTrackId != trackId) {
+            lyricsTranslationCoordinator.reset()
+        }
+    }
 
     fun resetLyricsTranslation() {
+        lastSyncedLyricsTrackId = null
         lyricsTranslationCoordinator.reset()
     }
 
@@ -1272,6 +1339,7 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
     suspend fun loadAndSaveLyricsFromUri(track: AudioTrack, uri: Uri): LyricsData? {
         val result = repository.loadAndSaveLyricsFromUri(track.id, uri)
         if (result != null) {
+            cacheSessionLyrics(track.id, result)
             lyricsTranslationCoordinator.invalidateTrack(track.id)
         }
         snackbarFlow.value = if (result != null) {
@@ -1284,6 +1352,7 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
 
     suspend fun clearSavedLyrics(track: AudioTrack): LyricsData? {
         val fallback = repository.clearSavedLyrics(track)
+        cacheSessionLyrics(track.id, fallback)
         lyricsTranslationCoordinator.invalidateTrack(track.id)
         snackbarFlow.value = "Letra guardada eliminada"
         return fallback
@@ -1296,6 +1365,7 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
     suspend fun saveEditedLyrics(track: AudioTrack, rawContent: String): LyricsData? {
         val outcome = repository.saveEditedLyrics(track, rawContent)
         if (outcome.lyrics != null && outcome.savedToRoom) {
+            cacheSessionLyrics(track.id, outcome.lyrics)
             lyricsTranslationCoordinator.invalidateTrack(track.id)
             snackbarFlow.value = when {
                 outcome.savedSidecarFile && !outcome.sidecarFileName.isNullOrBlank() ->
@@ -1366,6 +1436,7 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
     ): LyricsData? {
         val saved = repository.saveDownloadedLyrics(track.id, candidate)
         if (saved != null) {
+            cacheSessionLyrics(track.id, saved)
             lyricsTranslationCoordinator.invalidateTrack(track.id)
             snackbarFlow.value = "Letra guardada sin conexión para «${track.title}»"
         } else {
@@ -1377,6 +1448,9 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
     suspend fun forceReloadLyrics(track: AudioTrack): LyricsData? {
         lyricsTranslationCoordinator.invalidateTrack(track.id)
         val outcome = repository.forceReloadLyrics(track)
+        if (outcome.lyrics != null) {
+            cacheSessionLyrics(track.id, outcome.lyrics)
+        }
         snackbarFlow.value = when {
             outcome.lyrics != null && outcome.providerLabel != null ->
                 "Letra descargada desde ${outcome.providerLabel} para «${track.title}»"
@@ -1394,14 +1468,18 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
         deltaMs: Long
     ): LyricsData {
         val nextOffset = (currentLyrics.offsetMs + deltaMs).coerceIn(-60_000L, 60_000L)
-        return repository.saveLyricsOffset(track, currentLyrics, nextOffset)
+        val saved = repository.saveLyricsOffset(track, currentLyrics, nextOffset)
+        cacheSessionLyrics(track.id, saved)
+        return saved
     }
 
     suspend fun resetLyricsOffset(
         track: AudioTrack,
         currentLyrics: LyricsData
     ): LyricsData {
-        return repository.saveLyricsOffset(track, currentLyrics, 0L)
+        val saved = repository.saveLyricsOffset(track, currentLyrics, 0L)
+        cacheSessionLyrics(track.id, saved)
+        return saved
     }
 
     fun buildExportableLrcContent(
@@ -1612,9 +1690,8 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun moveTrackInPlaylist(playlistId: Long, fromIndex: Int, toIndex: Int) {
-        viewModelScope.launch {
-            repository.moveTrackInPlaylist(playlistId, fromIndex, toIndex)
-        }
+        if (fromIndex == toIndex || fromIndex < 0 || toIndex < 0) return
+        playlistReorderChannel.trySend(Triple(playlistId, fromIndex, toIndex))
     }
 
     fun exportPlaylistM3u(playlist: PlaylistSummary, uri: Uri) {
@@ -1661,6 +1738,10 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun dismissAvailableUpdate() {
+        val currentVersion = _updateUiState.value.availableUpdate?.latestVersion
+        if (!currentVersion.isNullOrBlank()) {
+            dismissedUpdateVersionInSession = currentVersion
+        }
         _updateUiState.value = _updateUiState.value.copy(availableUpdate = null)
     }
 
@@ -1693,65 +1774,149 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
 
+        lastUpdateCheckAttemptMs = System.currentTimeMillis()
         _updateUiState.value = current.copy(isChecking = true)
         viewModelScope.launch {
             val result = updateChecker.checkForUpdate(repoUrl, BuildConfig.VERSION_NAME)
-            preferencesStore.saveLastUpdateCheckTimestampMs(System.currentTimeMillis())
-            when (result) {
-                is UpdateCheckResult.UpdateAvailable -> {
-                    val info = result.info
-                    val lastNotified = preferencesStore.loadLastNotifiedUpdateVersion()
-                    if (manual || lastNotified != info.latestVersion) {
-                        AppUpdateNotifier.notifyUpdateAvailable(getApplication(), info)
-                        preferencesStore.saveLastNotifiedUpdateVersion(info.latestVersion)
-                    }
-                    _updateUiState.value = _updateUiState.value.copy(
-                        isChecking = false,
-                        availableUpdate = info,
-                        lastStatusMessage = "Nueva versión v${info.latestVersion} disponible"
-                    )
+            val evaluated = UpdateCheckRules.evaluateAutomaticOrManualUpdateResult(
+                result = result,
+                manual = manual,
+                lastNotifiedVersion = preferencesStore.loadLastNotifiedUpdateVersion().orEmpty(),
+                dismissedInSession = dismissedUpdateVersionInSession
+            )
+            if (evaluated.persistSuccessfulCheckTimestamp) {
+                preferencesStore.saveLastUpdateCheckTimestampMs(System.currentTimeMillis())
+            }
+            if (evaluated.shouldNotify && result is UpdateCheckResult.UpdateAvailable) {
+                val posted = AppUpdateNotifier.notifyUpdateAvailable(getApplication(), result.info)
+                if (posted) {
+                    preferencesStore.saveLastNotifiedUpdateVersion(result.info.latestVersion)
                 }
-                is UpdateCheckResult.UpToDate -> {
-                    val msg = "Tienes la última versión (v${result.currentVersion})"
-                    _updateUiState.value = _updateUiState.value.copy(
-                        isChecking = false,
-                        availableUpdate = null,
-                        lastStatusMessage = msg
-                    )
-                    if (manual) {
-                        snackbarFlow.value = msg
-                    }
-                }
-                UpdateCheckResult.RepoNotConfigured -> {
-                    _updateUiState.value = _updateUiState.value.copy(
-                        isChecking = false,
-                        promptConfigureRepo = manual
-                    )
-                }
-                is UpdateCheckResult.Error -> {
-                    _updateUiState.value = _updateUiState.value.copy(
-                        isChecking = false,
-                        lastStatusMessage = result.message
-                    )
-                    if (manual) {
-                        snackbarFlow.value = result.message
-                    }
-                }
+            }
+            _updateUiState.value = _updateUiState.value.copy(
+                isChecking = false,
+                availableUpdate = evaluated.dialogUpdate ?: _updateUiState.value.availableUpdate.takeIf {
+                    result is UpdateCheckResult.UpdateAvailable && !evaluated.clearAvailableUpdate
+                },
+                lastStatusMessage = evaluated.statusMessage ?: _updateUiState.value.lastStatusMessage,
+                promptConfigureRepo = if (evaluated.promptConfigureRepo) true else _updateUiState.value.promptConfigureRepo
+            )
+            if (evaluated.clearAvailableUpdate) {
+                _updateUiState.update { it.copy(availableUpdate = null) }
+            }
+            if (manual && !evaluated.manualSnackbar.isNullOrBlank()) {
+                snackbarFlow.value = evaluated.manualSnackbar
             }
         }
     }
 
     private fun maybeRunPeriodicUpdateCheck(forceImmediate: Boolean = false) {
         val state = _updateUiState.value
-        if (!state.autoCheckEnabled) return
+        if (!state.autoCheckEnabled || state.isChecking) return
         val repoUrl = AppUpdateChecker.normalizeRepoUrl(
             state.githubRepoUrl.ifBlank { AppUpdateChecker.DEFAULT_GITHUB_REPO_URL }
         )
         if (repoUrl.isEmpty()) return
-        val lastCheck = preferencesStore.loadLastUpdateCheckTimestampMs()
-        val elapsed = System.currentTimeMillis() - lastCheck
-        if (forceImmediate || elapsed >= AppUpdateChecker.PERIODIC_INTERVAL_MS) {
+        val nowMs = System.currentTimeMillis()
+        val lastSuccessfulCheck = preferencesStore.loadLastUpdateCheckTimestampMs()
+        if (UpdateCheckRules.shouldTriggerAutomaticUpdateCheck(
+                autoCheckEnabled = state.autoCheckEnabled,
+                isChecking = state.isChecking,
+                repoConfigured = repoUrl.isNotEmpty(),
+                nowMs = nowMs,
+                lastSuccessfulCheckMs = lastSuccessfulCheck,
+                lastAttemptInSessionMs = lastUpdateCheckAttemptMs,
+                forceImmediate = forceImmediate
+            )
+        ) {
             checkForUpdates(manual = false)
+        }
+    }
+
+    internal data class UpdateEvaluationDecision(
+        val persistSuccessfulCheckTimestamp: Boolean,
+        val shouldNotify: Boolean,
+        val dialogUpdate: AppUpdateInfo?,
+        val clearAvailableUpdate: Boolean,
+        val statusMessage: String?,
+        val manualSnackbar: String?,
+        val promptConfigureRepo: Boolean = false
+    )
+
+    internal object UpdateCheckRules {
+        const val ERROR_RETRY_COOLDOWN_MS = 30_000L
+
+        fun shouldTriggerAutomaticUpdateCheck(
+            autoCheckEnabled: Boolean,
+            isChecking: Boolean,
+            repoConfigured: Boolean,
+            nowMs: Long,
+            lastSuccessfulCheckMs: Long,
+            lastAttemptInSessionMs: Long,
+            forceImmediate: Boolean
+        ): Boolean {
+            if (!autoCheckEnabled || isChecking || !repoConfigured) return false
+            if (!forceImmediate && lastAttemptInSessionMs > 0L &&
+                (nowMs - lastAttemptInSessionMs) < ERROR_RETRY_COOLDOWN_MS
+            ) {
+                return false
+            }
+            if (forceImmediate || lastSuccessfulCheckMs <= 0L) return true
+            return (nowMs - lastSuccessfulCheckMs) >= AppUpdateChecker.PERIODIC_INTERVAL_MS
+        }
+
+        fun evaluateAutomaticOrManualUpdateResult(
+            result: UpdateCheckResult,
+            manual: Boolean,
+            lastNotifiedVersion: String,
+            dismissedInSession: String?
+        ): UpdateEvaluationDecision {
+            return when (result) {
+                is UpdateCheckResult.UpdateAvailable -> {
+                    val info = result.info
+                    val shouldShowDialog = manual || dismissedInSession != info.latestVersion
+                    UpdateEvaluationDecision(
+                        persistSuccessfulCheckTimestamp = true,
+                        shouldNotify = manual || lastNotifiedVersion != info.latestVersion,
+                        dialogUpdate = if (shouldShowDialog) info else null,
+                        clearAvailableUpdate = false,
+                        statusMessage = "Nueva versión v${info.latestVersion} disponible",
+                        manualSnackbar = null
+                    )
+                }
+                is UpdateCheckResult.UpToDate -> {
+                    val msg = "Tienes la última versión (v${result.currentVersion})"
+                    UpdateEvaluationDecision(
+                        persistSuccessfulCheckTimestamp = true,
+                        shouldNotify = false,
+                        dialogUpdate = null,
+                        clearAvailableUpdate = true,
+                        statusMessage = msg,
+                        manualSnackbar = if (manual) msg else null
+                    )
+                }
+                UpdateCheckResult.RepoNotConfigured -> {
+                    UpdateEvaluationDecision(
+                        persistSuccessfulCheckTimestamp = false,
+                        shouldNotify = false,
+                        dialogUpdate = null,
+                        clearAvailableUpdate = false,
+                        statusMessage = null,
+                        manualSnackbar = null,
+                        promptConfigureRepo = manual
+                    )
+                }
+                is UpdateCheckResult.Error -> {
+                    UpdateEvaluationDecision(
+                        persistSuccessfulCheckTimestamp = false,
+                        shouldNotify = false,
+                        dialogUpdate = null,
+                        clearAvailableUpdate = false,
+                        statusMessage = result.message,
+                        manualSnackbar = if (manual) result.message else null
+                    )
+                }
+            }
         }
     }
 

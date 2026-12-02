@@ -106,6 +106,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -349,7 +350,10 @@ fun LyricsBottomSheet(
         dynamicAccentColor = dynamicAccentColor
     )
 
-    var displayMode by remember(track.id) { mutableStateOf(LyricsDisplayMode.BILINGUAL) }
+    var displayModeName by rememberSaveable(track.id) { mutableStateOf(LyricsDisplayMode.BILINGUAL.name) }
+    val displayMode = LyricsDisplayMode.entries.firstOrNull { it.name == displayModeName }
+        ?: LyricsDisplayMode.BILINGUAL
+    val lyricsListState = rememberLazyListState()
     val hasLoadedLyrics = !isLoading && lyrics != null && lyrics.lines.isNotEmpty()
     val hasNativeBilingual = lyrics?.hasEmbeddedTranslation == true
     val activeTranslationSuccess = (translationState as? LyricsTranslationUiState.Success)
@@ -498,10 +502,11 @@ fun LyricsBottomSheet(
                     onPickLrcFile = onPickLrcFile,
                     palette = palette,
                     displayMode = displayMode,
-                    onDisplayModeChange = { displayMode = it },
+                    onDisplayModeChange = { displayModeName = it.name },
                     modifier = Modifier
                         .weight(0.58f)
                         .fillMaxHeight(),
+                    listState = lyricsListState,
                     onClearSavedLyrics = onClearSavedLyrics,
                     onSearchOnlineLyrics = onSearchOnlineLyrics,
                     onSaveOnlineLyrics = onSaveOnlineLyrics,
@@ -621,10 +626,11 @@ fun LyricsBottomSheet(
                     onPickLrcFile = onPickLrcFile,
                     palette = palette,
                     displayMode = displayMode,
-                    onDisplayModeChange = { displayMode = it },
+                    onDisplayModeChange = { displayModeName = it.name },
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth(),
+                    listState = lyricsListState,
                     onClearSavedLyrics = onClearSavedLyrics,
                     onSearchOnlineLyrics = onSearchOnlineLyrics,
                     onSaveOnlineLyrics = onSaveOnlineLyrics,
@@ -710,9 +716,9 @@ fun LyricsContentPanel(
     onTogglePlayPause: (() -> Unit)? = null,
     onLoadRawLyrics: (suspend () -> String)? = null,
     onSaveEditedLyrics: (suspend (String) -> Unit)? = null,
-    onForceReloadLyrics: (suspend () -> Unit)? = null
+    onForceReloadLyrics: (suspend () -> Unit)? = null,
+    listState: LazyListState = rememberLazyListState()
 ) {
-    val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
 
     val accentColor = palette.accentColor
@@ -724,8 +730,8 @@ fun LyricsContentPanel(
     val brightAccentText = palette.brightAccentText
     val onAccentContent = palette.onAccentContent
 
-    var showOnlineSearch by remember(track.id) { mutableStateOf(false) }
-    var onlineQuery by remember(track.id) {
+    var showOnlineSearch by rememberSaveable(track.id) { mutableStateOf(false) }
+    var onlineQuery by rememberSaveable(track.id) {
         mutableStateOf(LrcLibLyricsFetcher.buildDefaultSearchQuery(track.title, track.artist))
     }
     var isSearchingOnline by remember(track.id) { mutableStateOf(false) }
@@ -733,16 +739,23 @@ fun LyricsContentPanel(
     var onlineSearchError by remember(track.id) { mutableStateOf<String?>(null) }
     var hasSearchedOnce by remember(track.id) { mutableStateOf(false) }
 
-    var selectedTargetLanguage by remember(track.id) { mutableStateOf(LyricsTranslationLanguage.SPANISH) }
-    var showTranslateMenu by remember(track.id, openTranslateMenuOnStart) { mutableStateOf(openTranslateMenuOnStart) }
-    var showManageMenu by remember(track.id) { mutableStateOf(false) }
-    var showManualTranslationEditor by remember(track.id) { mutableStateOf(false) }
-    var manualTranslationDraft by remember(track.id) { mutableStateOf("") }
-    var showExportDialog by remember(track.id) { mutableStateOf(false) }
-    var exportIncludeTranslation by remember(track.id) { mutableStateOf(false) }
-    var showLyricsEditor by remember(track.id) { mutableStateOf(false) }
+    var selectedTargetLanguageName by rememberSaveable(track.id) {
+        mutableStateOf(LyricsTranslationLanguage.SPANISH.name)
+    }
+    val selectedTargetLanguage = LyricsTranslationLanguage.entries.firstOrNull {
+        it.name == selectedTargetLanguageName
+    } ?: LyricsTranslationLanguage.SPANISH
+    var showTranslateMenu by rememberSaveable(track.id, openTranslateMenuOnStart) {
+        mutableStateOf(openTranslateMenuOnStart)
+    }
+    var showManageMenu by rememberSaveable(track.id) { mutableStateOf(false) }
+    var showManualTranslationEditor by rememberSaveable(track.id) { mutableStateOf(false) }
+    var manualTranslationDraft by rememberSaveable(track.id) { mutableStateOf("") }
+    var showExportDialog by rememberSaveable(track.id) { mutableStateOf(false) }
+    var exportIncludeTranslation by rememberSaveable(track.id) { mutableStateOf(false) }
+    var showLyricsEditor by rememberSaveable(track.id) { mutableStateOf(false) }
 
-    val isAutoScrollPausedState = remember(track.id) { mutableStateOf(false) }
+    val isAutoScrollPausedState = rememberSaveable(track.id) { mutableStateOf(false) }
     var isDraggingLyrics by remember(track.id) { mutableStateOf(false) }
     var isProgrammaticScrolling by remember(track.id) { mutableStateOf(false) }
     var manualInteractionNonce by remember(track.id) { mutableIntStateOf(0) }
@@ -760,7 +773,7 @@ fun LyricsContentPanel(
 
     LaunchedEffect(activeTranslationSuccess?.language) {
         if (activeTranslationSuccess != null) {
-            selectedTargetLanguage = activeTranslationSuccess.language
+            selectedTargetLanguageName = activeTranslationSuccess.language.name
             if (displayMode == LyricsDisplayMode.ORIGINAL) {
                 onDisplayModeChange(LyricsDisplayMode.BILINGUAL)
             }
@@ -1520,7 +1533,7 @@ fun LyricsContentPanel(
                                     onSaveManualTranslation != null ||
                                     hasAnyTranslation
                                 if (canTranslateOrToggle) {
-                                    showTranslateMenu = true
+                                    showTranslateMenu = !showTranslateMenu
                                 }
                             },
                             shape = CircleShape,
@@ -1761,7 +1774,7 @@ fun LyricsContentPanel(
                                             FilterChip(
                                                 selected = isSelected,
                                                 onClick = {
-                                                    selectedTargetLanguage = language
+                                                    selectedTargetLanguageName = language.name
                                                     showTranslateMenu = false
                                                     onTranslateLyrics.invoke(lyrics, language, selectedEngine)
                                                 },
@@ -2253,8 +2266,10 @@ private fun LyricsEditorAndSyncSheet(
     val coroutineScope = rememberCoroutineScope()
     val syncListState = rememberLazyListState()
 
-    var activeTab by remember(track.id) { mutableStateOf(LyricsEditorTab.TEXT) }
-    var rawTextDraft by remember(track.id) {
+    var activeTabName by rememberSaveable(track.id) { mutableStateOf(LyricsEditorTab.TEXT.name) }
+    val activeTab = LyricsEditorTab.entries.firstOrNull { it.name == activeTabName }
+        ?: LyricsEditorTab.TEXT
+    var rawTextDraft by rememberSaveable(track.id) {
         mutableStateOf(
             existingLyrics?.let {
                 AudioTagParsers.exportLyricsToLrc(
@@ -2267,26 +2282,35 @@ private fun LyricsEditorAndSyncSheet(
             }.orEmpty()
         )
     }
+    var hasInitializedDraft by rememberSaveable(track.id) { mutableStateOf(false) }
     var metadataHeaders by remember(track.id) { mutableStateOf<List<String>>(emptyList()) }
     var syncLines by remember(track.id) { mutableStateOf<List<EditableSyncLine>>(emptyList()) }
-    var currentSyncIndex by remember(track.id) { mutableIntStateOf(0) }
-    var isLoadingInitial by remember(track.id) { mutableStateOf(onLoadRawLyrics != null) }
+    var currentSyncIndex by rememberSaveable(track.id) { mutableIntStateOf(0) }
+    var isLoadingInitial by remember(track.id) { mutableStateOf(!hasInitializedDraft && onLoadRawLyrics != null) }
     var isSaving by remember(track.id) { mutableStateOf(false) }
 
     LaunchedEffect(track.id) {
-        if (onLoadRawLyrics != null) {
-            isLoadingInitial = true
-            val loaded = runCatching { onLoadRawLyrics() }.getOrDefault("")
-            if (loaded.isNotBlank()) {
-                rawTextDraft = loaded
+        if (!hasInitializedDraft) {
+            if (onLoadRawLyrics != null) {
+                isLoadingInitial = true
+                val loaded = runCatching { onLoadRawLyrics() }.getOrDefault("")
+                if (loaded.isNotBlank()) {
+                    rawTextDraft = loaded
+                }
+                isLoadingInitial = false
             }
+            val (headers, parsedLines) = parseRawTextForSyncEditor(rawTextDraft)
+            metadataHeaders = headers
+            syncLines = parsedLines
+            val firstUntimed = parsedLines.indexOfFirst { it.timestampMs == null }
+            currentSyncIndex = if (firstUntimed >= 0) firstUntimed else 0
+            hasInitializedDraft = true
+        } else {
             isLoadingInitial = false
+            val (headers, parsedLines) = parseRawTextForSyncEditor(rawTextDraft)
+            metadataHeaders = headers
+            syncLines = parsedLines
         }
-        val (headers, parsedLines) = parseRawTextForSyncEditor(rawTextDraft)
-        metadataHeaders = headers
-        syncLines = parsedLines
-        val firstUntimed = parsedLines.indexOfFirst { it.timestampMs == null }
-        currentSyncIndex = if (firstUntimed >= 0) firstUntimed else 0
     }
 
     val livePosState = livePositionFlow?.collectAsStateWithLifecycle()?.value
@@ -2411,7 +2435,7 @@ private fun LyricsEditorAndSyncSheet(
                                     } else if (syncLines.isNotEmpty()) {
                                         rawTextDraft = serializeSyncEditorToRaw(metadataHeaders, syncLines)
                                     }
-                                    activeTab = tab
+                                    activeTabName = tab.name
                                 }
                             },
                             label = {

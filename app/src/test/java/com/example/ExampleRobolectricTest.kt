@@ -1953,11 +1953,12 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("license_visual_assets_card").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithText("AndroidX Media3 (ExoPlayer & MediaSession)").performScrollTo().assertIsDisplayed()
 
-        // Changelog tab: Version history including v2.2.3 and earlier releases.
+        // Changelog tab: Version history including v2.2.4 and earlier releases.
         composeTestRule.onNodeWithTag("about_tab_changelog").performScrollTo().performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("v2.2.3").assertIsDisplayed()
-        composeTestRule.onNodeWithText("v2.2.2").assertIsDisplayed()
+        composeTestRule.onNodeWithText("v2.2.4").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("v2.2.3").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("v2.2.2").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithText("v2.2.1").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithText("v2.2.0").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithText("v2.1.1").performScrollTo().assertIsDisplayed()

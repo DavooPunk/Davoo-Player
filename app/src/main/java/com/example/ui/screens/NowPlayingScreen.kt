@@ -117,6 +117,7 @@ import com.example.model.AudioSettings
 import com.example.model.AudioTrack
 import com.example.model.LyricsData
 import com.example.model.VisualizerColorMode
+import com.example.model.VisualizerDensity
 import com.example.model.VisualizerPreferences
 import com.example.model.VisualizerStyle
 import com.example.playback.PlaybackPositionState
@@ -1043,6 +1044,54 @@ private fun NowPlayingScrubberSection(
     }
 }
 
+internal data class AnalogVuSegmentRect(
+    val left: Float,
+    val top: Float,
+    val width: Float,
+    val height: Float,
+    val isLit: Boolean,
+    val isPeak: Boolean
+)
+
+internal fun computeAnalogVuSegments(
+    width: Float,
+    height: Float,
+    density: VisualizerDensity,
+    level: Float,
+    peakLevel: Float
+): List<AnalogVuSegmentRect> {
+    if (width <= 0f || height <= 0f) return emptyList()
+    val segmentCount = when (density) {
+        VisualizerDensity.LOW -> 12
+        VisualizerDensity.MEDIUM -> 18
+        VisualizerDensity.HIGH -> 26
+    }
+    val gap = (width / (segmentCount * 3.0f)).coerceIn(2f, 6f)
+    val segmentW = ((width - gap * (segmentCount - 1)) / segmentCount).coerceAtLeast(2f)
+    val totalW = segmentCount * segmentW + (segmentCount - 1) * gap
+    val startX = ((width - totalW) / 2f).coerceAtLeast(0f)
+
+    // Strictly 1 horizontal row vertically centered inside the visualizer canvas
+    val barH = (height * 0.44f).coerceIn(6f, height)
+    val rowTop = ((height - barH) / 2f).coerceAtLeast(0f)
+
+    val clampedLevel = level.coerceIn(0.05f, 1f)
+    val litSegments = (clampedLevel * segmentCount).toInt().coerceIn(1, segmentCount)
+    val clampedPeak = peakLevel.coerceIn(clampedLevel, 1f)
+    val peakIndex = (clampedPeak * (segmentCount - 1)).toInt().coerceIn(0, segmentCount - 1)
+
+    return List(segmentCount) { idx ->
+        AnalogVuSegmentRect(
+            left = startX + idx * (segmentW + gap),
+            top = rowTop,
+            width = segmentW,
+            height = barH,
+            isLit = idx < litSegments,
+            isPeak = idx == peakIndex
+        )
+    }
+}
+
 @Composable
 private fun NowPlayingAudioVisualizer(
     preferences: VisualizerPreferences,
@@ -1111,57 +1160,73 @@ private fun NowPlayingAudioVisualizer(
             }
 
             VisualizerStyle.SQUARES -> {
-                val gap = (w / (barCount * 2.2f)).coerceIn(2f, 8f)
-                val barW = ((w - gap * (barCount - 1)) / barCount).coerceAtLeast(2f)
-                val totalW = barCount * barW + (barCount - 1) * gap
+                val gap = (w / (barCount * 2.6f)).coerceIn(2f, 7f)
+                val colW = ((w - gap * (barCount - 1)) / barCount).coerceAtLeast(3f)
+                val totalW = barCount * colW + (barCount - 1) * gap
                 val startX = (w - totalW) / 2f
+                val blockH = colW.coerceAtMost(h * 0.34f).coerceAtLeast(3f)
+                val vGap = (blockH * 0.28f).coerceIn(1.5f, 4f)
+                val maxRows = ((h + vGap) / (blockH + vGap)).toInt().coerceAtLeast(1)
 
                 for (i in 0 until barCount) {
                     val distRatio = (abs(i - centerIdx) / centerIdx.coerceAtLeast(1.0)).toFloat()
-                    val envelope = (1f - distRatio * 0.48f).coerceIn(0.32f, 1f)
+                    val envelope = (1f - distRatio * 0.46f).coerceIn(0.34f, 1f)
                     val harmonic = if (shouldAnimate) {
-                        0.50 + 0.30 * sin(phase * 2.0 + i * 0.55) + 0.20 * cos(phase * 3.0 - i * 0.85)
+                        0.52 + 0.30 * sin(phase * 2.0 + i * 0.55) + 0.18 * cos(phase * 3.0 - i * 0.85)
                     } else {
-                        0.28 + 0.16 * sin(i * 0.7)
+                        0.30 + 0.16 * sin(i * 0.7)
                     }
-                    val level = (harmonic.toFloat() * envelope * activeAmp).coerceIn(0.14f, 1f)
-                    val barH = (h * level).coerceAtLeast(4f)
-                    drawRect(
-                        color = color.copy(alpha = (0.60f + 0.40f * level).coerceIn(0.35f, 1f)),
-                        topLeft = Offset(startX + i * (barW + gap), h - barH),
-                        size = Size(barW, barH)
-                    )
+                    val level = (harmonic.toFloat() * envelope * activeAmp).coerceIn(0.16f, 1f)
+                    val litRows = (level * maxRows).toInt().coerceIn(1, maxRows)
+                    val left = startX + i * (colW + gap)
+                    for (r in 0 until litRows) {
+                        val blockTop = h - (r + 1) * blockH - r * vGap
+                        if (blockTop < 0f) break
+                        val rowAlpha = (0.58f + 0.42f * ((r + 1f) / maxRows)).coerceIn(0.40f, 1f)
+                        drawRect(
+                            color = color.copy(alpha = rowAlpha),
+                            topLeft = Offset(left, blockTop),
+                            size = Size(colW, blockH)
+                        )
+                    }
                 }
             }
 
             VisualizerStyle.ANALOG_VU -> {
-                val segmentCount = (barCount / 2).coerceAtLeast(8)
-                val gap = (w / (segmentCount * 2.2f)).coerceIn(1f, 4f)
-                val segmentW = ((w - gap * (segmentCount - 1)) / segmentCount).coerceAtLeast(2f)
-                val totalW = segmentCount * segmentW + (segmentCount - 1) * gap
-                val startX = (w - totalW) / 2f
-                val rowGap = (h * 0.12f).coerceAtLeast(2f)
-                val segmentH = ((h - rowGap) / 2f).coerceAtLeast(3f)
-
-                for (row in 0..1) {
-                    val rowPhase = if (row == 0) 0.0 else 1.4
-                    val level = if (shouldAnimate) {
-                        (0.62 + 0.26 * sin(phase * 1.7 + rowPhase)).toFloat()
-                    } else {
-                        (0.42 + 0.08 * cos(rowPhase)).toFloat()
+                val level = if (shouldAnimate) {
+                    (0.56 + 0.28 * sin(phase * 2.0) + 0.16 * cos(phase * 3.0)).toFloat().coerceIn(0.14f, 1f)
+                } else {
+                    0.34f
+                }
+                val peakLevel = if (shouldAnimate) {
+                    maxOf(level, (0.68 + 0.24 * sin(phase * 1.3 - 0.45)).toFloat()).coerceIn(level, 1f)
+                } else {
+                    0.46f
+                }
+                val segments = computeAnalogVuSegments(
+                    width = w,
+                    height = h,
+                    density = preferences.density,
+                    level = level,
+                    peakLevel = peakLevel
+                )
+                val segCorner = CornerRadius(1.5.dp.toPx(), 1.5.dp.toPx())
+                val segCount = segments.size.coerceAtLeast(1)
+                segments.forEachIndexed { idx, seg ->
+                    val segColor = when {
+                        seg.isPeak && !seg.isLit -> color.copy(alpha = 0.95f)
+                        seg.isLit -> {
+                            val intensity = 0.68f + 0.32f * (idx.toFloat() / segCount.toFloat())
+                            color.copy(alpha = intensity.coerceIn(0.65f, 1f))
+                        }
+                        else -> secondaryColor.copy(alpha = 0.28f)
                     }
-                    val litSegments = (level * segmentCount).toInt().coerceIn(1, segmentCount)
-                    for (segment in 0 until segmentCount) {
-                        val isLit = segment < litSegments
-                        drawRect(
-                            color = if (isLit) color.copy(alpha = 0.92f) else secondaryColor.copy(alpha = 0.35f),
-                            topLeft = Offset(
-                                startX + segment * (segmentW + gap),
-                                row * (segmentH + rowGap)
-                            ),
-                            size = Size(segmentW, segmentH)
-                        )
-                    }
+                    drawRoundRect(
+                        color = segColor,
+                        topLeft = Offset(seg.left, seg.top),
+                        size = Size(seg.width, seg.height),
+                        cornerRadius = segCorner
+                    )
                 }
             }
 
@@ -1205,7 +1270,11 @@ private fun NowPlayingAudioVisualizer(
             VisualizerStyle.DOTS -> {
                 val dotCount = barCount
                 val spacing = w / (dotCount + 1)
-                val baseRadius = (h / 10f).coerceIn(2f, 6f)
+                val baseRadius = when (preferences.density) {
+                    VisualizerDensity.LOW -> (h / 9f).coerceIn(2.5f, 6.5f)
+                    VisualizerDensity.MEDIUM -> (h / 10f).coerceIn(2f, 5.5f)
+                    VisualizerDensity.HIGH -> (h / 11f).coerceIn(1.8f, 4.8f)
+                }
                 val midY = h / 2f
 
                 for (i in 0 until dotCount) {
@@ -1214,8 +1283,9 @@ private fun NowPlayingAudioVisualizer(
                     } else {
                         (0.35 + 0.25 * sin(i * 0.72)).toFloat()
                     }
-                    val radius = baseRadius * (0.55f + wave * 0.85f)
-                    val y = midY + sin(phase + i * 0.62).toFloat() * h * 0.18f * wave * activeAmp
+                    val radius = (baseRadius * (0.55f + wave * 0.85f)).coerceAtMost(h * 0.30f)
+                    val y = (midY + sin(phase + i * 0.62).toFloat() * h * 0.20f * wave * activeAmp)
+                        .coerceIn(radius, (h - radius).coerceAtLeast(radius))
                     drawCircle(
                         color = color.copy(alpha = (0.55f + wave * 0.45f).coerceIn(0.35f, 1f)),
                         radius = radius,
@@ -1258,7 +1328,21 @@ private fun NowPlayingAudioVisualizer(
             VisualizerStyle.WAVE -> {
                 wavePath.rewind()
                 waveSubPath.rewind()
-                val steps = 40
+                val steps = when (preferences.density) {
+                    VisualizerDensity.LOW -> 28
+                    VisualizerDensity.MEDIUM -> 44
+                    VisualizerDensity.HIGH -> 64
+                }
+                val primaryStroke = when (preferences.density) {
+                    VisualizerDensity.LOW -> 1.8.dp.toPx()
+                    VisualizerDensity.MEDIUM -> 2.4.dp.toPx()
+                    VisualizerDensity.HIGH -> 3.0.dp.toPx()
+                }
+                val secondaryStroke = when (preferences.density) {
+                    VisualizerDensity.LOW -> 1.3.dp.toPx()
+                    VisualizerDensity.MEDIUM -> 1.8.dp.toPx()
+                    VisualizerDensity.HIGH -> 2.3.dp.toPx()
+                }
                 val midY = h / 2f
                 val maxAmpY = (h * 0.42f) * activeAmp
                 for (s in 0..steps) {
@@ -1286,12 +1370,12 @@ private fun NowPlayingAudioVisualizer(
                 drawPath(
                     path = waveSubPath,
                     color = secondaryColor,
-                    style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                    style = Stroke(width = secondaryStroke, cap = StrokeCap.Round, join = StrokeJoin.Round)
                 )
                 drawPath(
                     path = wavePath,
                     color = color,
-                    style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                    style = Stroke(width = primaryStroke, cap = StrokeCap.Round, join = StrokeJoin.Round)
                 )
             }
         }

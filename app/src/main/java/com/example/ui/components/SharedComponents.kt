@@ -686,7 +686,6 @@ fun MiniPlayerBar(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 6.dp)
             .graphicsLayer { translationX = animatedSwipeX * 0.35f }
             .pointerInput(track.id) {
                 var totalDrag = 0f

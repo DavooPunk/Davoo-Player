@@ -9,6 +9,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -83,6 +84,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -92,6 +94,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -99,9 +105,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import com.example.R
 import com.example.model.AudioFormat
 import com.example.model.AudioTrack
@@ -558,28 +565,123 @@ fun PlaylistDetailScreen(
     var isSelectionMode by remember { mutableStateOf(false) }
     var selectedEntryIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
     var draggedEntryId by remember(playlist?.id) { mutableStateOf<Long?>(null) }
-    val listState = rememberLazyListState()
-    val reorderThresholdPx = with(LocalDensity.current) { 72.dp.toPx() }
-
+    var isSettlingDrop by remember(playlist?.id) { mutableStateOf(false) }
     val playlistTracks = playlist?.tracks.orEmpty()
-    val selectedTracks by remember(playlistTracks, selectedEntryIds) {
+    var workingTracks by remember(playlist?.id) { mutableStateOf(playlistTracks) }
+    var listViewportTopInRoot by remember(playlist?.id) { mutableFloatStateOf(0f) }
+    var listViewportHeightPx by remember(playlist?.id) { mutableFloatStateOf(0f) }
+    var draggedPointerYInRoot by remember(playlist?.id) { mutableFloatStateOf(-1f) }
+    var activeDragIndex by remember(playlist?.id) { mutableIntStateOf(-1) }
+    var activeDragDistancePx by remember(playlist?.id) { mutableFloatStateOf(0f) }
+
+    val listState = rememberLazyListState()
+    val density = LocalDensity.current
+    val reorderThresholdPx = with(density) { 72.dp.toPx() }
+    val edgeZonePx = with(density) { 56.dp.toPx() }
+    val maxAutoScrollPerFramePx = with(density) { 14.dp.toPx() }
+
+    LaunchedEffect(playlistTracks, draggedEntryId, isSettlingDrop) {
+        if (draggedEntryId != null) return@LaunchedEffect
+        if (isSettlingDrop) {
+            val incomingIds = playlistTracks.mapIndexed { idx, t -> playlistEntryId(t, idx) }
+            val workingIds = workingTracks.mapIndexed { idx, t -> playlistEntryId(t, idx) }
+            if (incomingIds == workingIds || incomingIds.toSet() != workingIds.toSet()) {
+                workingTracks = playlistTracks
+                isSettlingDrop = false
+            } else {
+                delay(420L)
+                workingTracks = playlistTracks
+                isSettlingDrop = false
+            }
+        } else {
+            workingTracks = playlistTracks
+        }
+    }
+
+    val selectedTracks by remember(workingTracks, selectedEntryIds) {
         derivedStateOf {
-            playlistTracks.filterIndexed { index, track ->
+            workingTracks.filterIndexed { index, track ->
                 playlistEntryId(track, index) in selectedEntryIds
             }
         }
     }
 
-    LaunchedEffect(playlistTracks) {
+    val moveTrackCallback = rememberUpdatedState(onMoveTrack)
+    val applyDragDisplacement: (Long, Float) -> Unit = { pid, deltaPx ->
+        if (deltaPx != 0f && activeDragIndex >= 0 && workingTracks.size > 1) {
+            activeDragDistancePx += deltaPx
+            val currentList = workingTracks
+            val idx = activeDragIndex.coerceIn(0, currentList.lastIndex)
+            if (activeDragDistancePx >= reorderThresholdPx && idx < currentList.lastIndex) {
+                val steps = (activeDragDistancePx / reorderThresholdPx).toInt()
+                val targetIndex = (idx + steps).coerceAtMost(currentList.lastIndex)
+                val movedSteps = targetIndex - idx
+                if (movedSteps > 0) {
+                    val reordered = currentList.toMutableList().apply {
+                        add(targetIndex, removeAt(idx))
+                    }
+                    workingTracks = reordered
+                    moveTrackCallback.value(pid, idx, targetIndex)
+                    activeDragIndex = targetIndex
+                    activeDragDistancePx -= movedSteps * reorderThresholdPx
+                } else {
+                    activeDragDistancePx = 0f
+                }
+            } else if (activeDragDistancePx <= -reorderThresholdPx && idx > 0) {
+                val steps = (-activeDragDistancePx / reorderThresholdPx).toInt()
+                val targetIndex = (idx - steps).coerceAtLeast(0)
+                val movedSteps = idx - targetIndex
+                if (movedSteps > 0) {
+                    val reordered = currentList.toMutableList().apply {
+                        add(targetIndex, removeAt(idx))
+                    }
+                    workingTracks = reordered
+                    moveTrackCallback.value(pid, idx, targetIndex)
+                    activeDragIndex = targetIndex
+                    activeDragDistancePx += movedSteps * reorderThresholdPx
+                } else {
+                    activeDragDistancePx = 0f
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(draggedEntryId, playlist?.id) {
+        val activeId = draggedEntryId ?: return@LaunchedEffect
+        val pid = playlist?.id ?: return@LaunchedEffect
+        delay(90L)
+        while (isActive && draggedEntryId == activeId) {
+            val pointerYInViewport = draggedPointerYInRoot - listViewportTopInRoot
+            val requestedScroll = if (draggedPointerYInRoot >= 0f) {
+                computePlaylistDragAutoScrollDeltaPx(
+                    pointerYInViewport = pointerYInViewport,
+                    viewportHeightPx = listViewportHeightPx,
+                    edgeZonePx = edgeZonePx,
+                    maxStepPx = maxAutoScrollPerFramePx,
+                    canScrollBackward = listState.canScrollBackward,
+                    canScrollForward = listState.canScrollForward
+                )
+            } else 0f
+            if (requestedScroll != 0f) {
+                val scrolled = listState.scrollBy(requestedScroll)
+                if (scrolled != 0f) {
+                    applyDragDisplacement(pid, scrolled)
+                }
+            }
+            delay(16L)
+        }
+    }
+
+    LaunchedEffect(workingTracks) {
         if (isSelectionMode) {
-            val validIds = playlistTracks.mapIndexedTo(HashSet()) { index, track ->
+            val validIds = workingTracks.mapIndexedTo(HashSet()) { index, track ->
                 playlistEntryId(track, index)
             }
             val pruned = selectedEntryIds.intersect(validIds)
             if (pruned != selectedEntryIds) {
                 selectedEntryIds = pruned
             }
-            if (playlistTracks.isEmpty()) {
+            if (workingTracks.isEmpty()) {
                 isSelectionMode = false
             }
         }
@@ -794,6 +896,10 @@ fun PlaylistDetailScreen(
                 state = listState,
                 modifier = Modifier
                     .fillMaxSize()
+                    .onGloballyPositioned { coords ->
+                        listViewportTopInRoot = coords.positionInRoot().y
+                        listViewportHeightPx = coords.size.height.toFloat()
+                    }
                     .testTag("playlist_detail_lazy_column"),
                 contentPadding = PaddingValues(
                     start = 16.dp,
@@ -884,7 +990,7 @@ fun PlaylistDetailScreen(
                     }
                 }
 
-                if (playlist.tracks.isEmpty()) {
+                if (workingTracks.isEmpty()) {
                     item(key = "empty_playlist_tracks") {
                         Surface(
                             shape = RoundedCornerShape(18.dp),
@@ -913,17 +1019,18 @@ fun PlaylistDetailScreen(
                     }
                 } else {
                     itemsIndexed(
-                        playlist.tracks,
+                        workingTracks,
                         key = { index, track -> track.playlistEntryId ?: "${track.id}_$index" },
                         contentType = { _, _ -> "track" }
                     ) { index, track ->
                         val entryId = playlistEntryId(track, index)
+                        val pointerKey = track.playlistEntryId ?: track.id
                         val isCurrent = playbackState.currentTrack?.id == track.id
                         val isSelected = entryId in selectedEntryIds
                         val isDragged = draggedEntryId == entryId
                         val currentIndexState = rememberUpdatedState(index)
-                        val trackCountState = rememberUpdatedState(playlist.tracks.size)
-                        val moveTrackCallback = rememberUpdatedState(onMoveTrack)
+                        val currentApplyDrag = rememberUpdatedState(applyDragDisplacement)
+                        var handleCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
                         val draggedScale by animateFloatAsState(
                             targetValue = if (isDragged) 1.025f else 1f,
                             animationSpec = spring(
@@ -933,7 +1040,7 @@ fun PlaylistDetailScreen(
                             label = "playlist_drag_scale_$entryId"
                         )
                         val draggedElevation by animateFloatAsState(
-                            targetValue = if (isDragged) 8f else 0f,
+                            targetValue = if (isDragged) 10f else 0f,
                             animationSpec = spring(
                                 dampingRatio = Spring.DampingRatioNoBouncy,
                                 stiffness = Spring.StiffnessMediumLow
@@ -967,7 +1074,7 @@ fun PlaylistDetailScreen(
                                         selectedEntryIds + entryId
                                     }
                                 } else {
-                                    onPlayTracks(playlist.tracks, index)
+                                    onPlayTracks(workingTracks, index)
                                 }
                             },
                             onLongClick = {
@@ -990,48 +1097,47 @@ fun PlaylistDetailScreen(
                                     onClick = {},
                                     modifier = Modifier
                                         .minimumInteractiveComponentSize()
-                                        .pointerInput(playlist.id, entryId) {
-                                            var dragDistance = 0f
-                                            var draggedIndex = currentIndexState.value
+                                        .onGloballyPositioned { handleCoords = it }
+                                        .pointerInput(playlist.id, pointerKey) {
                                             detectDragGestures(
-                                                onDragStart = { _ ->
-                                                    dragDistance = 0f
-                                                    draggedIndex = currentIndexState.value
+                                                onDragStart = { startOffset ->
+                                                    activeDragDistancePx = 0f
+                                                    activeDragIndex = currentIndexState.value
                                                     draggedEntryId = entryId
+                                                    draggedPointerYInRoot = handleCoords
+                                                        ?.takeIf { it.isAttached }
+                                                        ?.localToRoot(startOffset)
+                                                        ?.y
+                                                        ?: -1f
                                                 },
                                                 onDragEnd = {
-                                                    if (draggedEntryId == entryId) draggedEntryId = null
+                                                    if (draggedEntryId == entryId) {
+                                                        draggedPointerYInRoot = -1f
+                                                        activeDragIndex = -1
+                                                        activeDragDistancePx = 0f
+                                                        draggedEntryId = null
+                                                        isSettlingDrop = true
+                                                    }
                                                 },
                                                 onDragCancel = {
-                                                    if (draggedEntryId == entryId) draggedEntryId = null
+                                                    if (draggedEntryId == entryId) {
+                                                        draggedPointerYInRoot = -1f
+                                                        activeDragIndex = -1
+                                                        activeDragDistancePx = 0f
+                                                        draggedEntryId = null
+                                                        isSettlingDrop = true
+                                                    }
                                                 }
                                             ) { change, dragAmount ->
                                                 change.consume()
-                                                dragDistance += dragAmount.y
-                                                if (dragDistance >= reorderThresholdPx) {
-                                                    val steps = (dragDistance / reorderThresholdPx).toInt()
-                                                    val targetIndex = (draggedIndex + steps)
-                                                        .coerceAtMost(trackCountState.value - 1)
-                                                    val movedSteps = targetIndex - draggedIndex
-                                                    if (movedSteps > 0) {
-                                                        moveTrackCallback.value(playlist.id, draggedIndex, targetIndex)
-                                                        draggedIndex = targetIndex
-                                                        dragDistance -= movedSteps * reorderThresholdPx
-                                                    } else {
-                                                        dragDistance = 0f
-                                                    }
-                                                } else if (dragDistance <= -reorderThresholdPx) {
-                                                    val steps = (-dragDistance / reorderThresholdPx).toInt()
-                                                    val targetIndex = (draggedIndex - steps).coerceAtLeast(0)
-                                                    val movedSteps = draggedIndex - targetIndex
-                                                    if (movedSteps > 0) {
-                                                        moveTrackCallback.value(playlist.id, draggedIndex, targetIndex)
-                                                        draggedIndex = targetIndex
-                                                        dragDistance += movedSteps * reorderThresholdPx
-                                                    } else {
-                                                        dragDistance = 0f
-                                                    }
-                                                }
+                                                draggedPointerYInRoot = handleCoords
+                                                    ?.takeIf { it.isAttached }
+                                                    ?.localToRoot(change.position)
+                                                    ?.y
+                                                    ?: if (draggedPointerYInRoot >= 0f) {
+                                                        draggedPointerYInRoot + dragAmount.y
+                                                    } else -1f
+                                                currentApplyDrag.value(playlist.id, dragAmount.y)
                                             }
                                         }
                                         .testTag("playlist_reorder_handle_$entryId")
@@ -1062,11 +1168,11 @@ fun PlaylistDetailScreen(
 
             LazyColumnFastScroller(
                 listState = listState,
-                itemCount = playlist.tracks.size,
+                itemCount = workingTracks.size,
                 headerItemCount = 1,
                 bottomPadding = bottomContentPadding.calculateBottomPadding() + 12.dp,
                 bubbleLabelForTrackIndex = { idx ->
-                    playlist.tracks.getOrNull(idx)?.title?.firstOrNull()?.uppercaseChar()?.toString()
+                    workingTracks.getOrNull(idx)?.title?.firstOrNull()?.uppercaseChar()?.toString()
                 },
                 modifier = Modifier.align(Alignment.CenterEnd)
             )
@@ -1164,6 +1270,30 @@ fun PlaylistDetailScreen(
 
 private fun playlistEntryId(track: AudioTrack, index: Int): Long {
     return track.playlistEntryId ?: (Long.MIN_VALUE + index)
+}
+
+internal fun computePlaylistDragAutoScrollDeltaPx(
+    pointerYInViewport: Float,
+    viewportHeightPx: Float,
+    edgeZonePx: Float,
+    maxStepPx: Float,
+    canScrollBackward: Boolean,
+    canScrollForward: Boolean
+): Float {
+    if (viewportHeightPx <= 0f || edgeZonePx <= 0f || maxStepPx <= 0f) return 0f
+    val clampedZone = edgeZonePx.coerceAtMost(viewportHeightPx * 0.30f)
+    if (clampedZone <= 0f) return 0f
+    return when {
+        canScrollBackward && pointerYInViewport < clampedZone -> {
+            val fraction = ((clampedZone - pointerYInViewport) / clampedZone).coerceIn(0.05f, 1f)
+            -maxStepPx * (fraction * fraction)
+        }
+        canScrollForward && pointerYInViewport > (viewportHeightPx - clampedZone) -> {
+            val fraction = ((pointerYInViewport - (viewportHeightPx - clampedZone)) / clampedZone).coerceIn(0.05f, 1f)
+            maxStepPx * (fraction * fraction)
+        }
+        else -> 0f
+    }
 }
 
 @Composable

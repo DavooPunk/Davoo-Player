@@ -139,8 +139,19 @@ private val openSourceNotices = listOf(
 
 private val changelogReleases = listOf(
     ChangelogRelease(
-        version = "v2.2.3",
+        version = "v2.2.4",
         tag = "Actual",
+        items = listOf(
+            "Reordenamiento continuo en playlists con arrastre multi-elemento fluido, scroll automático progresivo en los bordes superior e inferior de listas largas y persistencia secuencial segura en Room.",
+            "Visualizador Analógico / VU estrictamente en una sola línea horizontal compacta con indicador de pico, bloques cuadrados definidos para Cuadradas y trazos ajustados a la densidad en Onda y Puntos.",
+            "Avisos automáticos de nuevas versiones más fiables al iniciar y volver a primer plano, con reintento automático tras errores de red y respaldo por redirección de GitHub Releases.",
+            "Visor y pestaña de Letras persistentes al rotar la pantalla (conservando vista dividida horizontal, desplazamiento, modo bilingüe y editor/traducción) junto a transiciones visuales más fluidas.",
+            "Ajuste de márgenes en Actividad y minireproductor flotante: retira el doble relleno superior, habilita desplazamiento horizontal en los filtros y delimita el área inferior sobre la barra flotante para evitar tarjetas cortadas."
+        )
+    ),
+    ChangelogRelease(
+        version = "v2.2.3",
+        tag = "Anterior",
         items = listOf(
             "Nueva pestaña Estadísticas con reproducciones e historial locales persistentes, periodos configurables y limpieza del historial sin modificar la cola.",
             "Listas personalizadas con entradas duplicadas independientes, reordenamiento por arrastre en modo selección y filas compactas para duración y formato.",

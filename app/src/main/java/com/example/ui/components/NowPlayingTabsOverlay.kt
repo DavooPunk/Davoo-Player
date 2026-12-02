@@ -1,6 +1,12 @@
 package com.example.ui.components
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
@@ -54,6 +60,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -143,8 +150,11 @@ fun NowPlayingTabsOverlay(
         dynamicArtworkColorsEnabled = dynamicArtworkColorsEnabled,
         dynamicAccentColor = dynamicAccentColor
     )
-    var displayMode by remember(track.id) { mutableStateOf(LyricsDisplayMode.BILINGUAL) }
+    var displayModeName by rememberSaveable(track.id) { mutableStateOf(LyricsDisplayMode.BILINGUAL.name) }
+    val displayMode = LyricsDisplayMode.entries.firstOrNull { it.name == displayModeName }
+        ?: LyricsDisplayMode.BILINGUAL
     val queueListState = rememberLazyListState()
+    val lyricsListState = rememberLazyListState()
 
     val backdropColors = remember(palette.sheetTopGlow, palette.sheetBaseBg, palette.sheetBottomBg) {
         listOf(palette.sheetTopGlow, palette.sheetBaseBg, palette.sheetBottomBg)
@@ -328,7 +338,7 @@ fun NowPlayingTabsOverlay(
                     onPickLrcFile = onPickLrcFile,
                     palette = palette,
                     displayMode = displayMode,
-                    onDisplayModeChange = { displayMode = it },
+                    onDisplayModeChange = { displayModeName = it.name },
                     modifier = Modifier
                         .weight(0.60f)
                         .fillMaxHeight(),
@@ -358,7 +368,8 @@ fun NowPlayingTabsOverlay(
                     onTogglePlayPause = onTogglePlayPause,
                     onLoadRawLyrics = onLoadRawLyrics,
                     onSaveEditedLyrics = onSaveEditedLyrics,
-                    onForceReloadLyrics = onForceReloadLyrics
+                    onForceReloadLyrics = onForceReloadLyrics,
+                    listState = lyricsListState
                 )
             }
         } else {
@@ -496,12 +507,18 @@ fun NowPlayingTabsOverlay(
             )
 
             // Free-scrolling body per tab
-            Box(
+            AnimatedContent(
+                targetState = activeTab,
+                transitionSpec = {
+                    fadeIn(animationSpec = tween(180, easing = FastOutSlowInEasing)) togetherWith
+                        fadeOut(animationSpec = tween(130, easing = FastOutSlowInEasing))
+                },
+                label = "now_playing_tab_body_transition",
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-            ) {
-                when (activeTab) {
+            ) { currentTab ->
+                when (currentTab) {
                     NowPlayingTab.QUEUE -> {
                         QueueLazyList(
                             playbackState = playbackState,
@@ -529,7 +546,7 @@ fun NowPlayingTabsOverlay(
                             onPickLrcFile = onPickLrcFile,
                             palette = palette,
                             displayMode = displayMode,
-                            onDisplayModeChange = { displayMode = it },
+                            onDisplayModeChange = { displayModeName = it.name },
                             modifier = Modifier
                                 .fillMaxSize()
                                 .padding(horizontal = 20.dp, vertical = 12.dp),
@@ -559,7 +576,8 @@ fun NowPlayingTabsOverlay(
                             onTogglePlayPause = onTogglePlayPause,
                             onLoadRawLyrics = onLoadRawLyrics,
                             onSaveEditedLyrics = onSaveEditedLyrics,
-                            onForceReloadLyrics = onForceReloadLyrics
+                            onForceReloadLyrics = onForceReloadLyrics,
+                            listState = lyricsListState
                         )
                     }
 

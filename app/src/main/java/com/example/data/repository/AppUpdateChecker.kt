@@ -73,15 +73,47 @@ class AppUpdateChecker(
                             parseTagFallbackResponse(tagsBody, currentVersion, "$normalizedUrl/releases")
                         }
                     }
+                    403, 429 -> {
+                        if (apiBaseUrl == "https://api.github.com") {
+                            fetchLatestViaGitHubWebRedirect(owner, repo, currentVersion, normalizedUrl)
+                                ?: UpdateCheckResult.Error("GitHub limitó temporalmente las consultas (HTTP ${response.code})")
+                        } else {
+                            UpdateCheckResult.Error("No se pudo consultar GitHub (HTTP ${response.code})")
+                        }
+                    }
                     else -> UpdateCheckResult.Error("No se pudo consultar GitHub (HTTP ${response.code})")
                 }
             }
         }.getOrElse { err ->
-            UpdateCheckResult.Error(
-                err.message?.takeIf { it.isNotBlank() } ?: "Error de red al comprobar actualizaciones"
-            )
+            if (apiBaseUrl == "https://api.github.com") {
+                fetchLatestViaGitHubWebRedirect(owner, repo, currentVersion, normalizedUrl)
+                    ?: UpdateCheckResult.Error(
+                        err.message?.takeIf { it.isNotBlank() } ?: "Error de red al comprobar actualizaciones"
+                    )
+            } else {
+                UpdateCheckResult.Error(
+                    err.message?.takeIf { it.isNotBlank() } ?: "Error de red al comprobar actualizaciones"
+                )
+            }
         }
     }
+
+    private fun fetchLatestViaGitHubWebRedirect(
+        owner: String,
+        repo: String,
+        currentVersion: String,
+        normalizedUrl: String
+    ): UpdateCheckResult? = runCatching {
+        val webRequest = Request.Builder()
+            .url("https://github.com/$owner/$repo/releases/latest")
+            .header("User-Agent", "DavooPlayer/${BuildConfig.VERSION_NAME}")
+            .head()
+            .build()
+        client.newCall(webRequest).execute().use { resp ->
+            val resolvedUrl = resp.request.url.toString()
+            parseWebRedirectUrl(resolvedUrl, currentVersion, "$normalizedUrl/releases")
+        }
+    }.getOrNull()
 
     companion object {
         const val DEFAULT_GITHUB_REPO_URL = "https://github.com/DavooPunk/Davoo-Player"
@@ -172,6 +204,27 @@ class AppUpdateChecker(
                     AppUpdateInfo(
                         latestVersion = cleanRemote,
                         releaseUrl = fallbackReleasesUrl,
+                        releaseNotes = ""
+                    )
+                )
+            } else {
+                UpdateCheckResult.UpToDate(currentVersion, fallbackReleasesUrl)
+            }
+        }
+
+        fun parseWebRedirectUrl(
+            resolvedUrl: String,
+            currentVersion: String,
+            fallbackReleasesUrl: String
+        ): UpdateCheckResult? {
+            val tagSegment = resolvedUrl.substringAfter("/releases/tag/", "").substringBefore('?').substringBefore('#').trim()
+            if (tagSegment.isEmpty()) return null
+            val cleanRemote = cleanVersionLabel(tagSegment)
+            return if (isNewerVersion(cleanRemote, currentVersion)) {
+                UpdateCheckResult.UpdateAvailable(
+                    AppUpdateInfo(
+                        latestVersion = cleanRemote,
+                        releaseUrl = resolvedUrl,
                         releaseNotes = ""
                     )
                 )

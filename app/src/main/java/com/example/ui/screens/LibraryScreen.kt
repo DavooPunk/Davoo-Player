@@ -425,7 +425,7 @@ fun LibraryScreen(
                     start = 16.dp,
                     end = 20.dp,
                     top = 4.dp,
-                    bottom = bottomContentPadding.calculateBottomPadding() + 76.dp
+                    bottom = bottomContentPadding.calculateBottomPadding() + 20.dp
                 ),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {

@@ -13,6 +13,7 @@ import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -89,6 +90,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -275,7 +277,7 @@ fun SonoraApp(
     val collectionLayoutPreferences by viewModel.collectionLayoutPreferences.collectAsStateWithLifecycle()
     val isBackupBusy by viewModel.isBackupBusy.collectAsStateWithLifecycle()
     val systemDark = isSystemInDarkTheme()
-    var requestedSettingsTranslatorFocus by remember { mutableStateOf(false) }
+    var requestedSettingsTranslatorFocus by rememberSaveable { mutableStateOf(false) }
 
     val navController = rememberNavController()
     val safePopBackStack: () -> Unit = {
@@ -286,62 +288,116 @@ fun SonoraApp(
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
 
-    // Modal states
-    var showCreatePlaylistDialog by remember { mutableStateOf(false) }
+    val trackSnapshotCache = remember { mutableMapOf<String, AudioTrack>() }
+    val resolveTrackById: (String?) -> AudioTrack? = { trackId ->
+        if (trackId.isNullOrBlank()) {
+            null
+        } else {
+            trackSnapshotCache[trackId]
+                ?: playbackState.currentTrack?.takeIf { it.id == trackId }
+                ?: playbackState.queue.firstOrNull { it.id == trackId }
+                ?: uiState.allTracks.firstOrNull { it.id == trackId }
+                ?: uiState.favoriteTracks.firstOrNull { it.id == trackId }
+                ?: uiState.recentTracks.firstOrNull { it.id == trackId }
+        }
+    }
+
+    // Modal states (persisted via rememberSaveable across configuration changes)
+    var showCreatePlaylistDialog by rememberSaveable { mutableStateOf(false) }
     var pendingTracksForNewPlaylist by remember { mutableStateOf<List<AudioTrack>>(emptyList()) }
     var tracksToAddToPlaylist by remember { mutableStateOf<List<AudioTrack>>(emptyList()) }
     var pendingMediaStoreDeleteTracks by remember { mutableStateOf<List<AudioTrack>>(emptyList()) }
     var pendingMediaStoreDeleteRequiresRetryAfterPerm by remember { mutableStateOf(false) }
     var pendingTagWriteRequest by remember { mutableStateOf<TrackTagEditRequest?>(null) }
     var singleTrackPendingDeleteConfirm by remember { mutableStateOf<AudioTrack?>(null) }
-    var showQueueSheet by remember { mutableStateOf(false) }
-    var showEqualizerSheet by remember { mutableStateOf(false) }
-    var showSleepTimerSheet by remember { mutableStateOf(false) }
-    var showFoldersSheet by remember { mutableStateOf(false) }
-    var showCreditsSheet by remember { mutableStateOf(false) }
-    var showAppearanceSheet by remember { mutableStateOf(false) }
+    var showQueueSheet by rememberSaveable { mutableStateOf(false) }
+    var showEqualizerSheet by rememberSaveable { mutableStateOf(false) }
+    var showSleepTimerSheet by rememberSaveable { mutableStateOf(false) }
+    var showFoldersSheet by rememberSaveable { mutableStateOf(false) }
+    var showCreditsSheet by rememberSaveable { mutableStateOf(false) }
+    var showAppearanceSheet by rememberSaveable { mutableStateOf(false) }
 
-    var metadataTargetTrack by remember { mutableStateOf<AudioTrack?>(null) }
+    var metadataTargetTrackId by rememberSaveable { mutableStateOf<String?>(null) }
+    val metadataTargetTrack = resolveTrackById(metadataTargetTrackId)
     var loadedTrackMetadata by remember { mutableStateOf<AudioTrackMetadata?>(null) }
     var isLoadingMetadata by remember { mutableStateOf(false) }
 
-    var lyricsTargetTrack by remember { mutableStateOf<AudioTrack?>(null) }
-    var activeNowPlayingTab by remember { mutableStateOf<NowPlayingTab?>(null) }
-    var lastNowPlayingTab by remember { mutableStateOf(NowPlayingTab.LYRICS) }
-    LaunchedEffect(activeNowPlayingTab) {
-        activeNowPlayingTab?.let { lastNowPlayingTab = it }
+    var lyricsTargetTrackId by rememberSaveable { mutableStateOf<String?>(null) }
+    var lastLyricsTrackId by rememberSaveable { mutableStateOf<String?>(null) }
+    if (lyricsTargetTrackId != null) {
+        lastLyricsTrackId = lyricsTargetTrackId
     }
-    var openLyricsTranslateOnStart by remember { mutableStateOf(false) }
-    var lastLyricsTrack by remember { mutableStateOf<AudioTrack?>(null) }
-    LaunchedEffect(lyricsTargetTrack) {
-        if (lyricsTargetTrack != null) {
-            lastLyricsTrack = lyricsTargetTrack
-        }
+    val lyricsTargetTrack = resolveTrackById(lyricsTargetTrackId)
+    val lastLyricsTrack = resolveTrackById(lastLyricsTrackId)
+
+    var activeNowPlayingTabName by rememberSaveable { mutableStateOf<String?>(null) }
+    var lastNowPlayingTabName by rememberSaveable { mutableStateOf(NowPlayingTab.LYRICS.name) }
+    val activeNowPlayingTab = activeNowPlayingTabName?.let { name ->
+        NowPlayingTab.entries.firstOrNull { it.name == name }
     }
-    var loadedLyrics by remember { mutableStateOf<LyricsData?>(null) }
-    var isLoadingLyrics by remember { mutableStateOf(false) }
+    val lastNowPlayingTab = NowPlayingTab.entries.firstOrNull { it.name == lastNowPlayingTabName }
+        ?: NowPlayingTab.LYRICS
+    LaunchedEffect(activeNowPlayingTabName) {
+        activeNowPlayingTabName?.let { lastNowPlayingTabName = it }
+    }
+    var openLyricsTranslateOnStart by rememberSaveable { mutableStateOf(false) }
+
+    val openLyricsForTrack: (AudioTrack, Boolean) -> Unit = { track, openTranslate ->
+        trackSnapshotCache[track.id] = track
+        openLyricsTranslateOnStart = openTranslate
+        lyricsTargetTrackId = track.id
+    }
+    val openMetadataForTrack: (AudioTrack) -> Unit = { track ->
+        trackSnapshotCache[track.id] = track
+        metadataTargetTrackId = track.id
+    }
+
+    val effectiveLyricsTrack = lyricsTargetTrack
+        ?: playbackState.currentTrack.takeIf { activeNowPlayingTab == NowPlayingTab.LYRICS }
+    val initialCachedLyrics = remember(effectiveLyricsTrack?.id) {
+        effectiveLyricsTrack?.id?.let { viewModel.peekSessionLyrics(it) }
+    }
+    var loadedLyrics by remember(effectiveLyricsTrack?.id) {
+        mutableStateOf(initialCachedLyrics)
+    }
+    var isLoadingLyrics by remember(effectiveLyricsTrack?.id) {
+        mutableStateOf(effectiveLyricsTrack != null && initialCachedLyrics == null)
+    }
     var nowPlayingLiveLyrics by remember { mutableStateOf<LyricsData?>(null) }
     LaunchedEffect(playbackState.currentTrack?.id, loadedLyrics, activeNowPlayingTab) {
         val cur = playbackState.currentTrack
         nowPlayingLiveLyrics = when {
             cur == null -> null
-            (lyricsTargetTrack?.id == cur.id || activeNowPlayingTab == NowPlayingTab.LYRICS) && loadedLyrics != null -> loadedLyrics
+            (lyricsTargetTrackId == cur.id || activeNowPlayingTab == NowPlayingTab.LYRICS) && loadedLyrics != null -> loadedLyrics
             else -> viewModel.loadLyricsPreview(cur)
         }
     }
 
-    var shareSnippetTargetTrack by remember { mutableStateOf<AudioTrack?>(null) }
-    var lastShareSnippetTrack by remember { mutableStateOf<AudioTrack?>(null) }
-    LaunchedEffect(shareSnippetTargetTrack) {
-        if (shareSnippetTargetTrack != null) {
-            lastShareSnippetTrack = shareSnippetTargetTrack
-        }
+    var shareSnippetTargetTrackId by rememberSaveable { mutableStateOf<String?>(null) }
+    var lastShareSnippetTrackId by rememberSaveable { mutableStateOf<String?>(null) }
+    if (shareSnippetTargetTrackId != null) {
+        lastShareSnippetTrackId = shareSnippetTargetTrackId
     }
+    val shareSnippetTargetTrack = resolveTrackById(shareSnippetTargetTrackId)
+    val lastShareSnippetTrack = resolveTrackById(lastShareSnippetTrackId)
     var shareSnippetLyrics by remember { mutableStateOf<LyricsData?>(null) }
     var shareSnippetTranslatedLyrics by remember { mutableStateOf<LyricsData?>(null) }
-    var shareSnippetIncludeTranslation by remember { mutableStateOf(false) }
-    var shareSnippetInitialPosMs by remember { mutableLongStateOf(0L) }
-    var resumeMainAfterShare by remember { mutableStateOf(false) }
+    var shareSnippetIncludeTranslation by rememberSaveable { mutableStateOf(false) }
+    var shareSnippetInitialPosMs by rememberSaveable { mutableLongStateOf(0L) }
+    var resumeMainAfterShare by rememberSaveable { mutableStateOf(false) }
+
+    LaunchedEffect(shareSnippetTargetTrack?.id) {
+        val target = shareSnippetTargetTrack ?: return@LaunchedEffect
+        if (shareSnippetLyrics == null) {
+            val cached = viewModel.peekSessionLyrics(target.id) ?: viewModel.loadLyrics(target)
+            shareSnippetLyrics = cached
+            if (shareSnippetTranslatedLyrics == null) {
+                shareSnippetTranslatedLyrics = (viewModel.lyricsTranslationState.value as? LyricsTranslationUiState.Success)
+                    ?.takeIf { it.trackId == target.id }
+                    ?.translatedLyrics
+            }
+        }
+    }
 
     val openShareSnippet: (
         track: AudioTrack,
@@ -350,6 +406,7 @@ fun SonoraApp(
         includeTranslation: Boolean,
         initialPosMs: Long
     ) -> Unit = { track, explicitLyrics, explicitTranslated, includeTranslation, initialPosMs ->
+        trackSnapshotCache[track.id] = track
         val wasPlaying = viewModel.pauseMainForSharePreview()
         resumeMainAfterShare = wasPlaying
         shareSnippetInitialPosMs = initialPosMs.coerceAtLeast(0L)
@@ -358,7 +415,7 @@ fun SonoraApp(
         if (explicitLyrics != null) {
             shareSnippetLyrics = explicitLyrics
             shareSnippetTranslatedLyrics = explicitTranslated
-            shareSnippetTargetTrack = track
+            shareSnippetTargetTrackId = track.id
         } else {
             coroutineScope.launch {
                 val fetchedLyrics = viewModel.loadLyrics(track)
@@ -367,17 +424,23 @@ fun SonoraApp(
                     ?.translatedLyrics
                 shareSnippetLyrics = fetchedLyrics
                 shareSnippetTranslatedLyrics = resolvedTrans
-                shareSnippetTargetTrack = track
+                shareSnippetTargetTrackId = track.id
             }
         }
     }
 
-    var tagEditorTargetTrack by remember { mutableStateOf<AudioTrack?>(null) }
-    var pickedCustomCoverUri by remember { mutableStateOf<String?>(null) }
+    var tagEditorTargetTrackId by rememberSaveable { mutableStateOf<String?>(null) }
+    val tagEditorTargetTrack = resolveTrackById(tagEditorTargetTrackId)
+    var pickedCustomCoverUri by rememberSaveable { mutableStateOf<String?>(null) }
+    val openTagEditorForTrack: (AudioTrack) -> Unit = { track ->
+        trackSnapshotCache[track.id] = track
+        pickedCustomCoverUri = null
+        tagEditorTargetTrackId = track.id
+    }
 
     var pendingExportPlaylist by remember { mutableStateOf<PlaylistSummary?>(null) }
     var pendingExportLrcContent by remember { mutableStateOf<String?>(null) }
-    var requestedNotificationPerm by remember { mutableStateOf(false) }
+    var requestedNotificationPerm by rememberSaveable { mutableStateOf(false) }
 
     // Dynamic accent color for floating bottom bar
     val themePrimary = MaterialTheme.colorScheme.primary
@@ -774,8 +837,10 @@ fun SonoraApp(
     LaunchedEffect(effectiveMetadataTrack?.id) {
         val target = effectiveMetadataTrack
         if (target == null) {
-            loadedTrackMetadata = null
-            isLoadingMetadata = false
+            if (metadataTargetTrackId == null && activeNowPlayingTab != NowPlayingTab.INFO) {
+                loadedTrackMetadata = null
+                isLoadingMetadata = false
+            }
         } else {
             isLoadingMetadata = true
             loadedTrackMetadata = viewModel.loadTrackMetadata(target)
@@ -783,18 +848,29 @@ fun SonoraApp(
         }
     }
 
-    val effectiveLyricsTrack = lyricsTargetTrack
-        ?: playbackState.currentTrack.takeIf { activeNowPlayingTab == NowPlayingTab.LYRICS }
-    LaunchedEffect(effectiveLyricsTrack?.id) {
+    LaunchedEffect(effectiveLyricsTrack?.id, lyricsTargetTrackId, activeNowPlayingTabName) {
         val target = effectiveLyricsTrack
-        viewModel.resetLyricsTranslation()
         if (target == null) {
-            loadedLyrics = null
-            isLoadingLyrics = false
+            if (lyricsTargetTrackId == null && activeNowPlayingTab != NowPlayingTab.LYRICS) {
+                viewModel.syncLyricsTranslationForTrack(null)
+                loadedLyrics = null
+                isLoadingLyrics = false
+            }
         } else {
-            isLoadingLyrics = true
-            loadedLyrics = viewModel.loadLyrics(target)
-            isLoadingLyrics = false
+            viewModel.syncLyricsTranslationForTrack(target.id)
+            val cached = viewModel.peekSessionLyrics(target.id)
+            if (cached != null) {
+                loadedLyrics = cached
+                isLoadingLyrics = false
+                val refreshed = viewModel.loadLyrics(target)
+                if (refreshed != null || loadedLyrics == null) {
+                    loadedLyrics = refreshed
+                }
+            } else {
+                isLoadingLyrics = true
+                loadedLyrics = viewModel.loadLyrics(target)
+                isLoadingLyrics = false
+            }
         }
     }
 
@@ -840,9 +916,11 @@ fun SonoraApp(
         currentDestination?.hasRoute<Route.Playlists>() == true ||
         currentDestination?.hasRoute<Route.Statistics>() == true
 
-    LaunchedEffect(isNowPlaying, playbackState.currentTrack?.id) {
-        if (!isNowPlaying || playbackState.currentTrack == null) {
-            activeNowPlayingTab = null
+    LaunchedEffect(isNowPlaying, currentDestination, playbackState.currentTrack?.id, playbackState.queue.size) {
+        if (currentDestination != null &&
+            (!isNowPlaying || (playbackState.currentTrack == null && playbackState.queue.isEmpty()))
+        ) {
+            activeNowPlayingTabName = null
         }
     }
 
@@ -915,13 +993,17 @@ fun SonoraApp(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .let { if (isWideScreen) it.navigationBarsPadding() else it },
+                                .let { if (isWideScreen || isSettings) it.navigationBarsPadding() else it },
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             AnimatedVisibility(
                                 visible = playbackState.currentTrack != null,
-                                enter = slideInVertically { it } + fadeIn(),
-                                exit = slideOutVertically { it } + fadeOut()
+                                enter = slideInVertically(
+                                    animationSpec = tween(220, easing = FastOutSlowInEasing)
+                                ) { it } + fadeIn(animationSpec = tween(180, easing = FastOutSlowInEasing)),
+                                exit = slideOutVertically(
+                                    animationSpec = tween(200, easing = FastOutSlowInEasing)
+                                ) { it } + fadeOut(animationSpec = tween(150, easing = FastOutSlowInEasing))
                             ) {
                                 val player = activePlayer
                                 val openNowPlaying = {
@@ -1014,12 +1096,13 @@ fun SonoraApp(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(top = innerPadding.calculateTopPadding()),
+                        .padding(
+                            top = innerPadding.calculateTopPadding(),
+                            bottom = innerPadding.calculateBottomPadding()
+                        ),
                     contentAlignment = Alignment.TopCenter
                 ) {
-                    val bottomContentPadding = PaddingValues(
-                        bottom = innerPadding.calculateBottomPadding()
-                    )
+                    val bottomContentPadding = PaddingValues(bottom = 0.dp)
 
                     NavHost(
                         navController = navController,
@@ -1058,13 +1141,10 @@ fun SonoraApp(
                                 onAddToQueue = viewModel::enqueueTrack,
                                 onAddToPlaylist = { track -> tracksToAddToPlaylist = listOf(track) },
                                 onToggleFavorite = viewModel::toggleFavorite,
-                                onShowLyrics = { track -> lyricsTargetTrack = track },
-                                onEditTags = { track ->
-                                    pickedCustomCoverUri = null
-                                    tagEditorTargetTrack = track
-                                },
+                                onShowLyrics = { track -> openLyricsForTrack(track, false) },
+                                onEditTags = openTagEditorForTrack,
                                 bottomContentPadding = bottomContentPadding,
-                                onShowMetadata = { track -> metadataTargetTrack = track },
+                                onShowMetadata = openMetadataForTrack,
                                 onAddTracksToPlaylist = { tracks -> tracksToAddToPlaylist = tracks },
                                 onEnqueueTracks = viewModel::enqueueTracks,
                                 onDeleteTracks = handleBatchDeleteTracks,
@@ -1168,12 +1248,9 @@ fun SonoraApp(
                                 onAddToQueue = viewModel::enqueueTrack,
                                 onAddToPlaylist = { track -> tracksToAddToPlaylist = listOf(track) },
                                 onToggleFavorite = viewModel::toggleFavorite,
-                                onShowLyrics = { track -> lyricsTargetTrack = track },
-                                onEditTags = { track ->
-                                    pickedCustomCoverUri = null
-                                    tagEditorTargetTrack = track
-                                },
-                                onShowMetadata = { track -> metadataTargetTrack = track },
+                                onShowLyrics = { track -> openLyricsForTrack(track, false) },
+                                onEditTags = openTagEditorForTrack,
+                                onShowMetadata = openMetadataForTrack,
                                 onDeleteTrack = { track -> singleTrackPendingDeleteConfirm = track },
                                 onToggleFolderExclude = viewModel::toggleFolderExclusion,
                                 onOpenGlobalSearch = viewModel::openGlobalSearch,
@@ -1209,12 +1286,9 @@ fun SonoraApp(
                                 onAddToPlaylist = { track -> tracksToAddToPlaylist = listOf(track) },
                                 bottomContentPadding = bottomContentPadding,
                                 onToggleFavorite = viewModel::toggleFavorite,
-                                onShowLyrics = { track -> lyricsTargetTrack = track },
-                                onEditTags = { track ->
-                                    pickedCustomCoverUri = null
-                                    tagEditorTargetTrack = track
-                                },
-                                onShowMetadata = { track -> metadataTargetTrack = track },
+                                onShowLyrics = { track -> openLyricsForTrack(track, false) },
+                                onEditTags = openTagEditorForTrack,
+                                onShowMetadata = openMetadataForTrack,
                                 onDeleteTrack = { track -> singleTrackPendingDeleteConfirm = track }
                             )
                         }
@@ -1277,12 +1351,9 @@ fun SonoraApp(
                                 onAddToPlaylist = { track -> tracksToAddToPlaylist = listOf(track) },
                                 bottomContentPadding = bottomContentPadding,
                                 onToggleFavorite = viewModel::toggleFavorite,
-                                onShowLyrics = { track -> lyricsTargetTrack = track },
-                                onEditTags = { track ->
-                                    pickedCustomCoverUri = null
-                                    tagEditorTargetTrack = track
-                                },
-                                onShowMetadata = { track -> metadataTargetTrack = track },
+                                onShowLyrics = { track -> openLyricsForTrack(track, false) },
+                                onEditTags = openTagEditorForTrack,
+                                onShowMetadata = openMetadataForTrack,
                                 onDeleteTrack = { track -> singleTrackPendingDeleteConfirm = track }
                             )
                         }
@@ -1338,12 +1409,9 @@ fun SonoraApp(
                                 onAddToQueue = viewModel::enqueueTrack,
                                 onAddToOtherPlaylist = { track -> tracksToAddToPlaylist = listOf(track) },
                                 onToggleFavorite = viewModel::toggleFavorite,
-                                onShowLyrics = { track -> lyricsTargetTrack = track },
-                                onEditTags = { track ->
-                                    pickedCustomCoverUri = null
-                                    tagEditorTargetTrack = track
-                                },
-                                onShowMetadata = { track -> metadataTargetTrack = track },
+                                onShowLyrics = { track -> openLyricsForTrack(track, false) },
+                                onEditTags = openTagEditorForTrack,
+                                onShowMetadata = openMetadataForTrack,
                                 bottomContentPadding = bottomContentPadding,
                                 onDeleteTrack = { track -> singleTrackPendingDeleteConfirm = track }
                             )
@@ -1380,13 +1448,10 @@ fun SonoraApp(
                                     exportM3uLauncher.launch("$safeFileName.m3u")
                                 },
                                 onToggleFavorite = viewModel::toggleFavorite,
-                                onShowLyrics = { track -> lyricsTargetTrack = track },
-                                onEditTags = { track ->
-                                    pickedCustomCoverUri = null
-                                    tagEditorTargetTrack = track
-                                },
+                                onShowLyrics = { track -> openLyricsForTrack(track, false) },
+                                onEditTags = openTagEditorForTrack,
                                 bottomContentPadding = bottomContentPadding,
-                                onShowMetadata = { track -> metadataTargetTrack = track },
+                                onShowMetadata = openMetadataForTrack,
                                 onRemoveTracks = viewModel::removeTracksFromPlaylist,
                                 onAddTracksToOtherPlaylist = { tracks -> tracksToAddToPlaylist = tracks },
                                 onDeleteTrack = { track -> singleTrackPendingDeleteConfirm = track }
@@ -1407,12 +1472,9 @@ fun SonoraApp(
                                 onAddToQueue = viewModel::enqueueTrack,
                                 onAddToPlaylist = { track -> tracksToAddToPlaylist = listOf(track) },
                                 onToggleFavorite = viewModel::toggleFavorite,
-                                onShowLyrics = { track -> lyricsTargetTrack = track },
-                                onEditTags = { track ->
-                                    pickedCustomCoverUri = null
-                                    tagEditorTargetTrack = track
-                                },
-                                onShowMetadata = { track -> metadataTargetTrack = track },
+                                onShowLyrics = { track -> openLyricsForTrack(track, false) },
+                                onEditTags = openTagEditorForTrack,
+                                onShowMetadata = openMetadataForTrack,
                                 onClearHistory = viewModel::clearPlayHistory,
                                 bottomContentPadding = bottomContentPadding
                             )
@@ -1436,15 +1498,9 @@ fun SonoraApp(
                                 onToggleFavorite = viewModel::toggleFavorite,
                                 onOpenEqualizer = { showEqualizerSheet = true },
                                 onOpenSleepTimer = { showSleepTimerSheet = true },
-                                onShowLyrics = { track ->
-                                    openLyricsTranslateOnStart = false
-                                    lyricsTargetTrack = track
-                                },
-                                onEditTags = { track ->
-                                    pickedCustomCoverUri = null
-                                    tagEditorTargetTrack = track
-                                },
-                                onShowMetadata = { track -> metadataTargetTrack = track },
+                                onShowLyrics = { track -> openLyricsForTrack(track, false) },
+                                onEditTags = openTagEditorForTrack,
+                                onShowMetadata = openMetadataForTrack,
                                 onOpenAlbum = { albumName ->
                                     safePopBackStack()
                                     navController.navigate(Route.AlbumDetail(albumName))
@@ -1457,10 +1513,7 @@ fun SonoraApp(
                                 sleepTimerRemainingFlow = viewModel.sleepTimerRemainingMs,
                                 stopAfterCurrentFlow = viewModel.stopAfterCurrentTrack,
                                 currentTrackLyrics = nowPlayingLiveLyrics,
-                                onQuickTranslateLyrics = { track ->
-                                    openLyricsTranslateOnStart = true
-                                    lyricsTargetTrack = track
-                                },
+                                onQuickTranslateLyrics = { track -> openLyricsForTrack(track, true) },
                                 onShareLyricsSnippet = { track ->
                                     openShareSnippet(
                                         track,
@@ -1472,16 +1525,16 @@ fun SonoraApp(
                                 },
                                 onOpenYtMusicTab = { tab ->
                                     openLyricsTranslateOnStart = false
-                                    activeNowPlayingTab = tab
+                                    activeNowPlayingTabName = tab.name
                                 },
                                 isCoveredByOverlay = activeNowPlayingTab != null ||
-                                    lyricsTargetTrack != null ||
+                                    lyricsTargetTrackId != null ||
                                     showQueueSheet ||
                                     showEqualizerSheet ||
                                     showAppearanceSheet ||
-                                    tagEditorTargetTrack != null ||
-                                    metadataTargetTrack != null ||
-                                    shareSnippetTargetTrack != null,
+                                    tagEditorTargetTrackId != null ||
+                                    metadataTargetTrackId != null ||
+                                    shareSnippetTargetTrackId != null,
                                 visualizerPreferences = visualizerPreferences
                             )
                         }
@@ -1489,8 +1542,10 @@ fun SonoraApp(
 
                     androidx.compose.animation.AnimatedVisibility(
                         visible = uiState.isGlobalSearchOpen && isMainTab,
-                        enter = fadeIn() + slideInVertically { -it / 6 },
-                        exit = fadeOut() + slideOutVertically { -it / 6 },
+                        enter = fadeIn(animationSpec = tween(220, easing = FastOutSlowInEasing)) +
+                            slideInVertically(animationSpec = tween(220, easing = FastOutSlowInEasing)) { -it / 6 },
+                        exit = fadeOut(animationSpec = tween(180, easing = FastOutSlowInEasing)) +
+                            slideOutVertically(animationSpec = tween(180, easing = FastOutSlowInEasing)) { -it / 6 },
                         modifier = Modifier
                             .fillMaxSize()
                             .let { if (!isNowPlaying) it.widthIn(max = 960.dp) else it }
@@ -1510,12 +1565,9 @@ fun SonoraApp(
                             onAddToQueue = viewModel::enqueueTrack,
                             onAddToPlaylist = { track -> tracksToAddToPlaylist = listOf(track) },
                             onToggleFavorite = viewModel::toggleFavorite,
-                            onShowLyrics = { track -> lyricsTargetTrack = track },
-                            onEditTags = { track ->
-                                pickedCustomCoverUri = null
-                                tagEditorTargetTrack = track
-                            },
-                            onShowMetadata = { track -> metadataTargetTrack = track },
+                            onShowLyrics = { track -> openLyricsForTrack(track, false) },
+                            onEditTags = openTagEditorForTrack,
+                            onShowMetadata = openMetadataForTrack,
                             onOpenAlbum = { albumName ->
                                 viewModel.closeGlobalSearch()
                                 navController.navigate(Route.AlbumDetail(albumName))
@@ -1538,8 +1590,10 @@ fun SonoraApp(
         // YT Music-style 3-tab full-screen overlay (Cola, Letras, Info) anchored to Now Playing
         AnimatedVisibility(
             visible = activeNowPlayingTab != null && playbackState.currentTrack != null && isNowPlaying,
-            enter = slideInVertically(animationSpec = tween(260)) { it } + fadeIn(animationSpec = tween(180)),
-            exit = slideOutVertically(animationSpec = tween(240)) { it } + fadeOut(animationSpec = tween(160)),
+            enter = slideInVertically(animationSpec = tween(260, easing = FastOutSlowInEasing)) { it } +
+                fadeIn(animationSpec = tween(200, easing = FastOutSlowInEasing)),
+            exit = slideOutVertically(animationSpec = tween(240, easing = FastOutSlowInEasing)) { it } +
+                fadeOut(animationSpec = tween(160, easing = FastOutSlowInEasing)),
             modifier = Modifier.fillMaxSize()
         ) {
             val target = playbackState.currentTrack
@@ -1550,8 +1604,8 @@ fun SonoraApp(
                 NowPlayingTabsOverlay(
                     track = target,
                     activeTab = activeNowPlayingTab ?: lastNowPlayingTab,
-                    onSelectTab = { activeNowPlayingTab = it },
-                    onCollapse = { activeNowPlayingTab = null },
+                    onSelectTab = { activeNowPlayingTabName = it.name },
+                    onCollapse = { activeNowPlayingTabName = null },
                     playbackState = playbackState,
                     onTogglePlayPause = viewModel::togglePlayPause,
                     onSelectQueueIndex = viewModel::skipToQueueIndex,
@@ -1684,7 +1738,7 @@ fun SonoraApp(
                     hasDeepSeekApiKey = deepSeekApiKey.isNotBlank(),
                     onOpenTranslatorSettings = {
                         openLyricsTranslateOnStart = false
-                        activeNowPlayingTab = null
+                        activeNowPlayingTabName = null
                         viewModel.resetLyricsTranslation()
                         safePopBackStack()
                         requestedSettingsTranslatorFocus = true
@@ -1693,17 +1747,14 @@ fun SonoraApp(
                         }
                     },
                     openTranslateMenuOnStart = openLyricsTranslateOnStart,
-                    onEditTags = { editTarget ->
-                        pickedCustomCoverUri = null
-                        tagEditorTargetTrack = editTarget
-                    },
+                    onEditTags = openTagEditorForTrack,
                     onOpenAlbum = { albumName ->
-                        activeNowPlayingTab = null
+                        activeNowPlayingTabName = null
                         safePopBackStack()
                         navController.navigate(Route.AlbumDetail(albumName))
                     },
                     onOpenArtist = { artistName ->
-                        activeNowPlayingTab = null
+                        activeNowPlayingTabName = null
                         safePopBackStack()
                         navController.navigate(Route.ArtistDetail(artistName))
                     },
@@ -1727,8 +1778,10 @@ fun SonoraApp(
         // Full-screen Immersive Synced & Embedded Lyrics overlay (Spotify style)
         AnimatedVisibility(
             visible = lyricsTargetTrack != null,
-            enter = slideInVertically(animationSpec = tween(280)) { it } + fadeIn(animationSpec = tween(200)),
-            exit = slideOutVertically(animationSpec = tween(260)) { it } + fadeOut(animationSpec = tween(180)),
+            enter = slideInVertically(animationSpec = tween(280, easing = FastOutSlowInEasing)) { it } +
+                fadeIn(animationSpec = tween(200, easing = FastOutSlowInEasing)),
+            exit = slideOutVertically(animationSpec = tween(260, easing = FastOutSlowInEasing)) { it } +
+                fadeOut(animationSpec = tween(180, easing = FastOutSlowInEasing)),
             modifier = Modifier.fillMaxSize()
         ) {
             val target = lyricsTargetTrack ?: lastLyricsTrack
@@ -1752,7 +1805,7 @@ fun SonoraApp(
                     },
                     onDismiss = {
                         openLyricsTranslateOnStart = false
-                        lyricsTargetTrack = null
+                        lyricsTargetTrackId = null
                         viewModel.resetLyricsTranslation()
                     },
                     onClearSavedLyrics = {
@@ -1888,7 +1941,7 @@ fun SonoraApp(
                     hasDeepSeekApiKey = deepSeekApiKey.isNotBlank(),
                     onOpenTranslatorSettings = {
                         openLyricsTranslateOnStart = false
-                        lyricsTargetTrack = null
+                        lyricsTargetTrackId = null
                         viewModel.resetLyricsTranslation()
                         requestedSettingsTranslatorFocus = true
                         navController.navigate(Route.Settings) {
@@ -1930,7 +1983,7 @@ fun SonoraApp(
                 track = target,
                 metadata = loadedTrackMetadata,
                 isLoading = isLoadingMetadata,
-                onDismiss = { metadataTargetTrack = null }
+                onDismiss = { metadataTargetTrackId = null }
             )
         }
 
@@ -2023,7 +2076,7 @@ fun SonoraApp(
                     }
                 },
                 onDismiss = {
-                    tagEditorTargetTrack = null
+                    tagEditorTargetTrackId = null
                     pickedCustomCoverUri = null
                 },
                 onSearchDeezerTags = viewModel::searchDeezerTagSuggestions,
@@ -2073,8 +2126,10 @@ fun SonoraApp(
         // Native 9:16 Video (.mp4) & Image (.png) Lyrics / Snippet Share overlay
         AnimatedVisibility(
             visible = shareSnippetTargetTrack != null,
-            enter = slideInVertically(animationSpec = tween(260)) { it } + fadeIn(animationSpec = tween(180)),
-            exit = slideOutVertically(animationSpec = tween(240)) { it } + fadeOut(animationSpec = tween(160)),
+            enter = slideInVertically(animationSpec = tween(260, easing = FastOutSlowInEasing)) { it } +
+                fadeIn(animationSpec = tween(180, easing = FastOutSlowInEasing)),
+            exit = slideOutVertically(animationSpec = tween(240, easing = FastOutSlowInEasing)) { it } +
+                fadeOut(animationSpec = tween(160, easing = FastOutSlowInEasing)),
             modifier = Modifier.fillMaxSize()
         ) {
             val target = shareSnippetTargetTrack ?: lastShareSnippetTrack
@@ -2116,7 +2171,7 @@ fun SonoraApp(
                     onDismiss = {
                         val shouldResume = resumeMainAfterShare
                         resumeMainAfterShare = false
-                        shareSnippetTargetTrack = null
+                        shareSnippetTargetTrackId = null
                         shareSnippetLyrics = null
                         shareSnippetTranslatedLyrics = null
                         viewModel.cancelLyricsShareExport()
