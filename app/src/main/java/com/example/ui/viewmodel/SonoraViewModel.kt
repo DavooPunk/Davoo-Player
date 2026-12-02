@@ -612,6 +612,10 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             delay(2_000L)
             maybeRunPeriodicUpdateCheck()
+            while (true) {
+                delay(AppUpdateChecker.PERIODIC_INTERVAL_MS)
+                maybeRunPeriodicUpdateCheck()
+            }
         }
     }
 

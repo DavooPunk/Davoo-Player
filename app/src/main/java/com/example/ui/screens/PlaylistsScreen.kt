@@ -87,7 +87,10 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -107,8 +110,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import com.example.R
 import com.example.model.AudioFormat
 import com.example.model.AudioTrack
@@ -573,6 +580,10 @@ fun PlaylistDetailScreen(
     var draggedPointerYInRoot by remember(playlist?.id) { mutableFloatStateOf(-1f) }
     var activeDragIndex by remember(playlist?.id) { mutableIntStateOf(-1) }
     var activeDragDistancePx by remember(playlist?.id) { mutableFloatStateOf(0f) }
+    var draggedItemOffsetY by remember(playlist?.id) { mutableFloatStateOf(0f) }
+    var autoScrollEdgeDirection by remember(playlist?.id) { mutableIntStateOf(0) }
+    val dragScope = rememberCoroutineScope()
+    var dropSettleJob by remember(playlist?.id) { mutableStateOf<Job?>(null) }
 
     val listState = rememberLazyListState()
     val density = LocalDensity.current
@@ -608,6 +619,9 @@ fun PlaylistDetailScreen(
 
     val moveTrackCallback = rememberUpdatedState(onMoveTrack)
     val applyDragDisplacement: (Long, Float) -> Unit = { pid, deltaPx ->
+        if (deltaPx != 0f) {
+            draggedItemOffsetY += deltaPx
+        }
         if (deltaPx != 0f && activeDragIndex >= 0 && workingTracks.size > 1) {
             activeDragDistancePx += deltaPx
             val currentList = workingTracks
@@ -624,6 +638,7 @@ fun PlaylistDetailScreen(
                     moveTrackCallback.value(pid, idx, targetIndex)
                     activeDragIndex = targetIndex
                     activeDragDistancePx -= movedSteps * reorderThresholdPx
+                    draggedItemOffsetY -= movedSteps * reorderThresholdPx
                 } else {
                     activeDragDistancePx = 0f
                 }
@@ -639,6 +654,7 @@ fun PlaylistDetailScreen(
                     moveTrackCallback.value(pid, idx, targetIndex)
                     activeDragIndex = targetIndex
                     activeDragDistancePx += movedSteps * reorderThresholdPx
+                    draggedItemOffsetY += movedSteps * reorderThresholdPx
                 } else {
                     activeDragDistancePx = 0f
                 }
@@ -649,26 +665,74 @@ fun PlaylistDetailScreen(
     LaunchedEffect(draggedEntryId, playlist?.id) {
         val activeId = draggedEntryId ?: return@LaunchedEffect
         val pid = playlist?.id ?: return@LaunchedEffect
-        delay(90L)
-        while (isActive && draggedEntryId == activeId) {
-            val pointerYInViewport = draggedPointerYInRoot - listViewportTopInRoot
-            val requestedScroll = if (draggedPointerYInRoot >= 0f) {
-                computePlaylistDragAutoScrollDeltaPx(
-                    pointerYInViewport = pointerYInViewport,
-                    viewportHeightPx = listViewportHeightPx,
-                    edgeZonePx = edgeZonePx,
-                    maxStepPx = maxAutoScrollPerFramePx,
-                    canScrollBackward = listState.canScrollBackward,
-                    canScrollForward = listState.canScrollForward
-                )
-            } else 0f
-            if (requestedScroll != 0f) {
-                val scrolled = listState.scrollBy(requestedScroll)
-                if (scrolled != 0f) {
+        snapshotFlow { autoScrollEdgeDirection }.collectLatest { edgeDirection ->
+            if (edgeDirection != 0) {
+                while (
+                    currentCoroutineContext().isActive &&
+                    draggedEntryId == activeId &&
+                    autoScrollEdgeDirection == edgeDirection
+                ) {
+                    val pointerYInViewport = draggedPointerYInRoot - listViewportTopInRoot
+                    val requestedScroll = computePlaylistDragAutoScrollDeltaPx(
+                        pointerYInViewport = pointerYInViewport,
+                        viewportHeightPx = listViewportHeightPx,
+                        edgeZonePx = edgeZonePx,
+                        maxStepPx = maxAutoScrollPerFramePx,
+                        canScrollBackward = listState.canScrollBackward,
+                        canScrollForward = listState.canScrollForward
+                    )
+                    if (requestedScroll == 0f) break
+                    val scrolled = listState.scrollBy(requestedScroll)
+                    if (scrolled == 0f) break
                     applyDragDisplacement(pid, scrolled)
+                    withFrameNanos { }
                 }
             }
-            delay(16L)
+        }
+    }
+
+    val updateDraggedPointer: (Float) -> Unit = { pointerY ->
+        draggedPointerYInRoot = pointerY
+        val requestedScroll = if (pointerY >= 0f) {
+            computePlaylistDragAutoScrollDeltaPx(
+                pointerYInViewport = pointerY - listViewportTopInRoot,
+                viewportHeightPx = listViewportHeightPx,
+                edgeZonePx = edgeZonePx,
+                maxStepPx = maxAutoScrollPerFramePx,
+                canScrollBackward = listState.canScrollBackward,
+                canScrollForward = listState.canScrollForward
+            )
+        } else 0f
+        autoScrollEdgeDirection = when {
+            requestedScroll < 0f -> -1
+            requestedScroll > 0f -> 1
+            else -> 0
+        }
+    }
+
+    val finishDrag: (Long) -> Unit = { entryId ->
+        if (draggedEntryId == entryId) {
+            draggedPointerYInRoot = -1f
+            autoScrollEdgeDirection = 0
+            activeDragIndex = -1
+            activeDragDistancePx = 0f
+            dropSettleJob?.cancel()
+            dropSettleJob = dragScope.launch {
+                androidx.compose.animation.core.animate(
+                    initialValue = draggedItemOffsetY,
+                    targetValue = 0f,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = Spring.StiffnessMediumLow
+                    )
+                ) { value, _ ->
+                    draggedItemOffsetY = value
+                }
+                if (draggedEntryId == entryId) {
+                    draggedEntryId = null
+                    isSettlingDrop = true
+                }
+            }
         }
     }
 
@@ -1059,6 +1123,7 @@ fun PlaylistDetailScreen(
                                 .graphicsLayer {
                                     scaleX = draggedScale
                                     scaleY = draggedScale
+                                    translationY = if (isDragged) draggedItemOffsetY else 0f
                                     shadowElevation = draggedElevation.dp.toPx()
                                     shape = RoundedCornerShape(14.dp)
                                 }
@@ -1101,42 +1166,28 @@ fun PlaylistDetailScreen(
                                         .pointerInput(playlist.id, pointerKey) {
                                             detectDragGestures(
                                                 onDragStart = { startOffset ->
+                                                    dropSettleJob?.cancel()
+                                                    draggedItemOffsetY = 0f
                                                     activeDragDistancePx = 0f
                                                     activeDragIndex = currentIndexState.value
                                                     draggedEntryId = entryId
-                                                    draggedPointerYInRoot = handleCoords
+                                                    updateDraggedPointer(handleCoords
                                                         ?.takeIf { it.isAttached }
                                                         ?.localToRoot(startOffset)
                                                         ?.y
-                                                        ?: -1f
+                                                        ?: -1f)
                                                 },
-                                                onDragEnd = {
-                                                    if (draggedEntryId == entryId) {
-                                                        draggedPointerYInRoot = -1f
-                                                        activeDragIndex = -1
-                                                        activeDragDistancePx = 0f
-                                                        draggedEntryId = null
-                                                        isSettlingDrop = true
-                                                    }
-                                                },
-                                                onDragCancel = {
-                                                    if (draggedEntryId == entryId) {
-                                                        draggedPointerYInRoot = -1f
-                                                        activeDragIndex = -1
-                                                        activeDragDistancePx = 0f
-                                                        draggedEntryId = null
-                                                        isSettlingDrop = true
-                                                    }
-                                                }
+                                                onDragEnd = { finishDrag(entryId) },
+                                                onDragCancel = { finishDrag(entryId) }
                                             ) { change, dragAmount ->
                                                 change.consume()
-                                                draggedPointerYInRoot = handleCoords
+                                                updateDraggedPointer(handleCoords
                                                     ?.takeIf { it.isAttached }
                                                     ?.localToRoot(change.position)
                                                     ?.y
                                                     ?: if (draggedPointerYInRoot >= 0f) {
                                                         draggedPointerYInRoot + dragAmount.y
-                                                    } else -1f
+                                                    } else -1f)
                                                 currentApplyDrag.value(playlist.id, dragAmount.y)
                                             }
                                         }
