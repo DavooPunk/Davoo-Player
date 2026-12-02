@@ -232,6 +232,35 @@ class Features224Test {
         )
         assertTrue("Bottom edge must scroll forward (positive)", bottomDeep > 0f)
 
+        val bottomNear = computePlaylistDragAutoScrollDeltaPx(
+            pointerYInViewport = 880f,
+            viewportHeightPx = 1000f,
+            edgeZonePx = 200f,
+            maxStepPx = 28f,
+            canScrollBackward = true,
+            canScrollForward = true
+        )
+        assertTrue("Bottom edge speed must increase toward the edge", bottomDeep > bottomNear && bottomNear > 0f)
+
+        val outsideTop = computePlaylistDragAutoScrollDeltaPx(
+            pointerYInViewport = 200f,
+            viewportHeightPx = 1000f,
+            edgeZonePx = 200f,
+            maxStepPx = 28f,
+            canScrollBackward = true,
+            canScrollForward = true
+        )
+        val outsideBottom = computePlaylistDragAutoScrollDeltaPx(
+            pointerYInViewport = 800f,
+            viewportHeightPx = 1000f,
+            edgeZonePx = 200f,
+            maxStepPx = 28f,
+            canScrollBackward = true,
+            canScrollForward = true
+        )
+        assertEquals("Leaving the top edge must stop scrolling", 0f, outsideTop, 0.001f)
+        assertEquals("Leaving the bottom edge must stop scrolling", 0f, outsideBottom, 0.001f)
+
         val blockedBottom = computePlaylistDragAutoScrollDeltaPx(
             pointerYInViewport = 990f,
             viewportHeightPx = 1000f,
@@ -382,6 +411,28 @@ class Features224Test {
                 repoConfigured = true,
                 nowMs = 100_000L,
                 lastSuccessfulCheckMs = 0L,
+                lastAttemptInSessionMs = 0L,
+                forceImmediate = false
+            )
+        )
+        assertFalse(
+            SonoraViewModel.UpdateCheckRules.shouldTriggerAutomaticUpdateCheck(
+                autoCheckEnabled = true,
+                isChecking = false,
+                repoConfigured = true,
+                nowMs = AppUpdateChecker.PERIODIC_INTERVAL_MS + 200_000L,
+                lastSuccessfulCheckMs = 200_000L + 1L,
+                lastAttemptInSessionMs = 0L,
+                forceImmediate = false
+            )
+        )
+        assertTrue(
+            SonoraViewModel.UpdateCheckRules.shouldTriggerAutomaticUpdateCheck(
+                autoCheckEnabled = true,
+                isChecking = false,
+                repoConfigured = true,
+                nowMs = AppUpdateChecker.PERIODIC_INTERVAL_MS + 200_000L,
+                lastSuccessfulCheckMs = 200_000L,
                 lastAttemptInSessionMs = 0L,
                 forceImmediate = false
             )
