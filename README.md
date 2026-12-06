@@ -5,7 +5,7 @@
 # 🎵 Davoo Player
 
 **Davoo Player** es un reproductor de música local nativo para Android diseñado para gestionar bibliotecas extensas de audio de alta fidelidad (**FLAC** y formatos sin pérdida), con una interfaz inmersiva y libre de fricciones, visor de letras sincronizadas con traducción por IA, estadísticas locales, telemetría de audio y un motor de ecualización avanzado.
-Desarrollo por DAVID MARIN (DavooPunk)w
+Desarrollo por DAVID MARIN (DavooPunk)
 ---
 
 ## ✨ Características Principales
