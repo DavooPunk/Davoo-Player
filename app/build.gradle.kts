@@ -139,3 +139,17 @@ dependencies {
   debugImplementation(libs.androidx.compose.ui.tooling)
   "ksp"(libs.androidx.room.compiler)
 }
+
+val copyPlayDebugApkForPreview =
+  tasks.register<Copy>("copyPlayDebugApkForPreview") {
+    val playDebugApk = layout.buildDirectory.file("outputs/apk/play/debug/app-play-debug.apk")
+    onlyIf { playDebugApk.get().asFile.exists() }
+    from(playDebugApk)
+    into(layout.buildDirectory.dir("outputs/apk/debug"))
+    rename { "app-debug.apk" }
+  }
+
+tasks.matching { it.name == "assemblePlayDebug" }.configureEach {
+  finalizedBy(copyPlayDebugApkForPreview)
+}
+
