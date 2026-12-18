@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import com.example.R
+import androidx.compose.ui.res.stringResource
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -406,7 +408,7 @@ fun LyricsBottomSheet(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.KeyboardArrowDown,
-                                contentDescription = "Cerrar letras",
+                                contentDescription = stringResource(R.string.action_close_lyrics),
                                 tint = palette.primaryFg,
                                 modifier = Modifier.size(28.dp)
                             )
@@ -424,7 +426,7 @@ fun LyricsBottomSheet(
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Share,
-                                    contentDescription = "Compartir letra o clip",
+                                    contentDescription = stringResource(R.string.action_share_lyrics),
                                     tint = palette.primaryFg,
                                     modifier = Modifier.size(22.dp)
                                 )
@@ -469,7 +471,9 @@ fun LyricsBottomSheet(
                             text = if (hasLoadedLyrics) {
                                 track.artist.ifBlank { lyrics?.sourceLabel.orEmpty() }
                             } else {
-                                track.artist.ifBlank { lyrics?.sourceLabel ?: "Letras y sincronización (.lrc)" }
+                                track.artist.ifBlank {
+                                    lyrics?.sourceLabel ?: stringResource(R.string.label_lyrics_and_sync_lrc)
+                                }
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = palette.secondaryFg,
@@ -557,7 +561,7 @@ fun LyricsBottomSheet(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.KeyboardArrowDown,
-                            contentDescription = "Cerrar letras",
+                            contentDescription = stringResource(R.string.action_close_lyrics),
                             tint = palette.primaryFg,
                             modifier = Modifier.size(30.dp)
                         )
@@ -586,7 +590,9 @@ fun LyricsBottomSheet(
                             text = if (hasLoadedLyrics) {
                                 track.artist.ifBlank { lyrics?.sourceLabel.orEmpty() }
                             } else {
-                                track.artist.ifBlank { lyrics?.sourceLabel ?: "Letras y sincronización (.lrc)" }
+                                track.artist.ifBlank {
+                                    lyrics?.sourceLabel ?: stringResource(R.string.label_lyrics_and_sync_lrc)
+                                }
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = palette.secondaryFg,
@@ -607,7 +613,7 @@ fun LyricsBottomSheet(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Share,
-                                contentDescription = "Compartir letra o clip",
+                                contentDescription = stringResource(R.string.action_share_lyrics),
                                 tint = palette.primaryFg,
                                 modifier = Modifier.size(22.dp)
                             )
@@ -793,11 +799,11 @@ fun LyricsContentPanel(
                 res.onSuccess { list ->
                     onlineResults = list
                     if (list.isEmpty()) {
-                        onlineSearchError = "No se encontraron coincidencias en NetEase ni LRCLIB. Prueba editar el texto o buscar en Lyricsify."
+                        onlineSearchError = context.getString(R.string.message_online_lyrics_no_matches)
                     }
                 }.onFailure {
                     onlineResults = emptyList()
-                    onlineSearchError = "No se pudo conectar con los proveedores de letras. Revisa tu conexión o busca en Lyricsify."
+                    onlineSearchError = context.getString(R.string.message_online_lyrics_connection_failed)
                 }
             }
         }
@@ -951,7 +957,10 @@ fun LyricsContentPanel(
                                 Icon(Icons.Rounded.CloudDownload, contentDescription = null, tint = brightAccentText, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = if (showOnlineSearch) "Ocultar búsqueda" else "Descargar letra",
+                                    text = stringResource(
+                                        if (showOnlineSearch) R.string.label_hide_search
+                                        else R.string.label_download_lyrics_lrc
+                                    ),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -969,7 +978,7 @@ fun LyricsContentPanel(
                             Icon(Icons.Rounded.UploadFile, contentDescription = null, tint = brightAccentText, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "Archivo .lrc",
+                                text = stringResource(R.string.label_lyrics_file_format),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -993,7 +1002,7 @@ fun LyricsContentPanel(
                                 ) {
                                     Icon(Icons.Rounded.Edit, contentDescription = null, tint = brightAccentText, modifier = Modifier.size(18.dp))
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Editar / Sincronizar", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(stringResource(R.string.label_edit_sync), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                             if (onForceReloadLyrics != null) {
@@ -1011,7 +1020,7 @@ fun LyricsContentPanel(
                                 ) {
                                     Icon(Icons.Rounded.Refresh, contentDescription = null, tint = brightAccentText, modifier = Modifier.size(18.dp))
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Forzar recarga", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(stringResource(R.string.action_force_reload), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         }
@@ -1061,7 +1070,7 @@ fun LyricsContentPanel(
                                         onClick = onOpenTranslatorSettings,
                                         modifier = Modifier.testTag("error_open_deepseek_settings_button")
                                     ) {
-                                        Text("Ir a Opciones")
+                                        Text(stringResource(R.string.label_open_settings))
                                     }
                                 }
                                 if (lyrics != null && onTranslateLyrics != null &&
@@ -1075,7 +1084,7 @@ fun LyricsContentPanel(
                                         },
                                         modifier = Modifier.testTag("error_switch_to_google_button")
                                     ) {
-                                        Text("Usar Google")
+                                        Text(stringResource(R.string.action_use_google))
                                     }
                                 }
                             }
@@ -1088,7 +1097,7 @@ fun LyricsContentPanel(
                                         onClick = { showManualTranslationEditor = true },
                                         modifier = Modifier.testTag("error_paste_translation_button")
                                     ) {
-                                        Text("Pegar traducción")
+                                        Text(stringResource(R.string.label_paste_translation))
                                     }
                                 }
                                 if (lyrics != null && onTranslateLyrics != null) {
@@ -1098,7 +1107,7 @@ fun LyricsContentPanel(
                                         },
                                         modifier = Modifier.testTag("retry_translation_button")
                                     ) {
-                                        Text("Reintentar")
+                                        Text(stringResource(R.string.action_retry))
                                     }
                                 }
                             }
@@ -1128,7 +1137,7 @@ fun LyricsContentPanel(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Traducción humana / edición offline",
+                                text = stringResource(R.string.label_search_lyrics_offline),
                                 style = MaterialTheme.typography.titleSmall,
                                 color = brightAccentText
                             )
@@ -1136,11 +1145,11 @@ fun LyricsContentPanel(
                                 onClick = { showManualTranslationEditor = false },
                                 modifier = Modifier.size(28.dp)
                             ) {
-                                Icon(Icons.Rounded.Close, contentDescription = "Cerrar editor", tint = primaryFg.copy(alpha = 0.8f))
+                                Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.action_close_editor), tint = primaryFg.copy(alpha = 0.8f))
                             }
                         }
                         Text(
-                            text = "Pega una traducción línea por línea (o archivo .lrc) y se sincronizará y guardará en tu dispositivo.",
+                            text = stringResource(R.string.label_translation_help),
                             style = MaterialTheme.typography.bodySmall,
                             color = secondaryFg
                         )
@@ -1165,7 +1174,7 @@ fun LyricsContentPanel(
                                 ) {
                                     Icon(Icons.Rounded.OpenInBrowser, contentDescription = null, tint = brightAccentText, modifier = Modifier.size(16.dp))
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Letras.com", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(stringResource(R.string.label_single_lyrics), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                                 OutlinedButton(
                                     onClick = {
@@ -1182,7 +1191,7 @@ fun LyricsContentPanel(
                                 ) {
                                     Icon(Icons.Rounded.OpenInBrowser, contentDescription = null, tint = brightAccentText, modifier = Modifier.size(16.dp))
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text("LyricsTranslate", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(stringResource(R.string.label_lyrics_translate), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         }
@@ -1190,8 +1199,15 @@ fun LyricsContentPanel(
                         OutlinedTextField(
                             value = manualTranslationDraft,
                             onValueChange = { manualTranslationDraft = it },
-                            label = { Text("Traducción (${selectedTargetLanguage.displayName})") },
-                            placeholder = { Text("Pega aquí la letra traducida, una línea por verso…") },
+                            label = {
+                                Text(
+                                    stringResource(
+                                        R.string.label_lyrics_translate_language,
+                                        stringResource(selectedTargetLanguage.displayNameRes)
+                                    )
+                                )
+                            },
+                            placeholder = { Text(stringResource(R.string.placeholder_paste_translation)) },
                             minLines = 2,
                             maxLines = 4,
                             colors = OutlinedTextFieldDefaults.colors(
@@ -1223,7 +1239,7 @@ fun LyricsContentPanel(
                                     colors = ButtonDefaults.textButtonColors(contentColor = brightAccentText),
                                     modifier = Modifier.testTag("clear_saved_translation_button")
                                 ) {
-                                    Text("Eliminar")
+                                    Text(stringResource(R.string.action_delete))
                                 }
                             }
                             Button(
@@ -1246,7 +1262,7 @@ fun LyricsContentPanel(
                             ) {
                                 Icon(Icons.Rounded.Save, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Guardar offline")
+                                Text(stringResource(R.string.label_save_lyrics_offline))
                             }
                         }
                     }
@@ -1274,7 +1290,7 @@ fun LyricsContentPanel(
                             OutlinedTextField(
                                 value = onlineQuery,
                                 onValueChange = { onlineQuery = it },
-                                label = { Text("Artista y canción") },
+                                label = { Text(stringResource(R.string.label_search_lyrics)) },
                                 singleLine = true,
                                 colors = OutlinedTextFieldDefaults.colors(
                                     focusedTextColor = primaryFg,
@@ -1296,7 +1312,7 @@ fun LyricsContentPanel(
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Search,
-                                    contentDescription = "Buscar letra en línea",
+                                    contentDescription = stringResource(R.string.label_search_lyrics_online),
                                     tint = brightAccentText
                                 )
                             }
@@ -1306,7 +1322,7 @@ fun LyricsContentPanel(
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Close,
-                                    contentDescription = "Ocultar búsqueda",
+                                    contentDescription = stringResource(R.string.label_hide_search),
                                     tint = primaryFg.copy(alpha = 0.8f)
                                 )
                             }
@@ -1401,7 +1417,7 @@ fun LyricsContentPanel(
                                             }
                                             Icon(
                                                 imageVector = Icons.Rounded.Download,
-                                                contentDescription = "Guardar letra",
+                                                contentDescription = stringResource(R.string.label_save_lyrics),
                                                 tint = brightAccentText
                                             )
                                         }
@@ -1417,7 +1433,7 @@ fun LyricsContentPanel(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "¿Prefieres Lyricsify?",
+                                    text = stringResource(R.string.label_prefer_lyricsify),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = secondaryFg,
                                     maxLines = 1,
@@ -1432,7 +1448,7 @@ fun LyricsContentPanel(
                                 ) {
                                     Icon(Icons.Rounded.OpenInBrowser, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Buscar en Lyricsify", maxLines = 1)
+                                    Text(stringResource(R.string.label_search_lyricsify), maxLines = 1)
                                 }
                             }
                         }
@@ -1466,14 +1482,14 @@ fun LyricsContentPanel(
                                 verticalArrangement = Arrangement.Center
                             ) {
                                 Text(
-                                    text = "No se encontró letra para esta canción",
+                                    text = stringResource(R.string.label_no_lyrics_for_track),
                                     style = MaterialTheme.typography.titleSmall,
                                     color = primaryFg,
                                     textAlign = TextAlign.Center
                                 )
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Text(
-                                    text = "Davoo Player busca letras en NetEase y LRCLIB, con respaldo en Lyricsify o archivo .lrc local.",
+                                    text = stringResource(R.string.label_lyrics_sources),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = secondaryFg,
                                     textAlign = TextAlign.Center
@@ -1556,7 +1572,7 @@ fun LyricsContentPanel(
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Translate,
-                                    contentDescription = "Traducir o cambiar idioma de letra",
+                                    contentDescription = stringResource(R.string.label_translate_or_language),
                                     tint = if (isTranslationShown) {
                                         brightAccentText
                                     } else {
@@ -1582,11 +1598,22 @@ fun LyricsContentPanel(
                                     text = {
                                         Text(
                                             text = if (isTranslating) {
-                                                "Traduciendo con ${selectedEngine.shortLabel}…"
+                                                stringResource(
+                                                    R.string.label_translating_with_engine,
+                                                    selectedEngine.shortLabel
+                                                )
                                             } else if (hasAnyTranslation) {
-                                                "Volver a traducir (${selectedEngine.shortLabel} · ${selectedTargetLanguage.displayName})"
+                                                stringResource(
+                                                    R.string.label_retranslate_with_engine,
+                                                    selectedEngine.shortLabel,
+                                                    stringResource(selectedTargetLanguage.displayNameRes)
+                                                )
                                             } else {
-                                                "Traducir letra (${selectedEngine.shortLabel} · ${selectedTargetLanguage.displayName})"
+                                                stringResource(
+                                                    R.string.label_translate_with_engine,
+                                                    selectedEngine.shortLabel,
+                                                    stringResource(selectedTargetLanguage.displayNameRes)
+                                                )
                                             },
                                             color = primaryFg,
                                             fontWeight = FontWeight.SemiBold
@@ -1615,14 +1642,14 @@ fun LyricsContentPanel(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Text(
-                                            text = "Vista de letra",
+                                            text = stringResource(R.string.label_lyrics_view),
                                             style = MaterialTheme.typography.labelMedium,
                                             color = secondaryFg
                                         )
                                         if (hasNativeBilingual || activeTranslationSuccess?.isSavedOffline == true) {
                                             Icon(
                                                 imageVector = Icons.Rounded.OfflinePin,
-                                                contentDescription = "Disponible sin conexión",
+                                                contentDescription = stringResource(R.string.label_available_offline),
                                                 tint = brightAccentText,
                                                 modifier = Modifier
                                                     .size(16.dp)
@@ -1642,7 +1669,12 @@ fun LyricsContentPanel(
                                             FilterChip(
                                                 selected = isModeSelected,
                                                 onClick = { onDisplayModeChange(mode) },
-                                                label = { Text(mode.label, style = MaterialTheme.typography.labelSmall) },
+                                                label = {
+                                                    Text(
+                                                        stringResource(mode.labelRes),
+                                                        style = MaterialTheme.typography.labelSmall
+                                                    )
+                                                },
                                                 colors = FilterChipDefaults.filterChipColors(
                                                     containerColor = primaryFg.copy(alpha = 0.06f),
                                                     labelColor = primaryFg.copy(alpha = 0.85f),
@@ -1672,7 +1704,7 @@ fun LyricsContentPanel(
                                     verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     Text(
-                                        text = "Motor de traducción",
+                                        text = stringResource(R.string.label_translation_engine),
                                         style = MaterialTheme.typography.labelMedium,
                                         color = secondaryFg
                                     )
@@ -1727,7 +1759,7 @@ fun LyricsContentPanel(
                                                 verticalArrangement = Arrangement.spacedBy(2.dp)
                                             ) {
                                                 Text(
-                                                    text = "Configura tu API Key de DeepSeek para usar este motor.",
+                                                    text = stringResource(R.string.label_configure_deepseek),
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = primaryFg
                                                 )
@@ -1741,7 +1773,7 @@ fun LyricsContentPanel(
                                                         modifier = Modifier.testTag("lyrics_deepseek_configure_button")
                                                     ) {
                                                         Text(
-                                                            text = "Opciones > Traductor de letras",
+                                                            text = stringResource(R.string.label_lyrics_settings_path),
                                                             style = MaterialTheme.typography.labelSmall,
                                                             fontWeight = FontWeight.SemiBold,
                                                             color = brightAccentText
@@ -1758,7 +1790,7 @@ fun LyricsContentPanel(
                                     verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     Text(
-                                        text = "Idioma destino",
+                                        text = stringResource(R.string.label_target_language),
                                         style = MaterialTheme.typography.labelMedium,
                                         color = secondaryFg
                                     )
@@ -1806,7 +1838,7 @@ fun LyricsContentPanel(
                                 DropdownMenuItem(
                                     text = {
                                         Text(
-                                            text = "Editar / pegar traducción offline",
+                                            text = stringResource(R.string.label_edit_paste_translation),
                                             color = primaryFg
                                         )
                                     },
@@ -1834,7 +1866,11 @@ fun LyricsContentPanel(
                     // Subtle centered translation status indicator only when translated
                     if (hasAnyTranslation && displayMode != LyricsDisplayMode.ORIGINAL) {
                         Text(
-                            text = "${selectedTargetLanguage.code.uppercase()} · ${displayMode.label}",
+                            text = stringResource(
+                                R.string.label_translation_language_mode,
+                                selectedTargetLanguage.code.uppercase(),
+                                stringResource(displayMode.labelRes)
+                            ),
                             style = MaterialTheme.typography.labelSmall,
                             color = brightAccentText
                         )
@@ -1866,7 +1902,7 @@ fun LyricsContentPanel(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.Share,
-                                        contentDescription = "Compartir letra o clip",
+                                        contentDescription = stringResource(R.string.action_share_lyrics),
                                         tint = primaryFg.copy(alpha = 0.9f),
                                         modifier = Modifier.size(20.dp)
                                     )
@@ -1890,7 +1926,7 @@ fun LyricsContentPanel(
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.CloudDownload,
-                                    contentDescription = "Opciones de descarga y archivo .lrc",
+                                    contentDescription = stringResource(R.string.label_download_options),
                                     tint = primaryFg.copy(alpha = 0.9f),
                                     modifier = Modifier.size(20.dp)
                                 )
@@ -1907,7 +1943,7 @@ fun LyricsContentPanel(
                         ) {
                             if (onForceReloadLyrics != null) {
                                 DropdownMenuItem(
-                                    text = { Text("Forzar recarga de letra", color = primaryFg, fontWeight = FontWeight.SemiBold) },
+                                    text = { Text(stringResource(R.string.label_force_lyrics_reload), color = primaryFg, fontWeight = FontWeight.SemiBold) },
                                     leadingIcon = {
                                         Icon(Icons.Rounded.Refresh, contentDescription = null, tint = brightAccentText)
                                     },
@@ -1921,7 +1957,7 @@ fun LyricsContentPanel(
                             }
                             if (onSearchOnlineLyrics != null) {
                                 DropdownMenuItem(
-                                    text = { Text("Buscar nueva letra (ELRC / LRCLIB)", color = primaryFg) },
+                                    text = { Text(stringResource(R.string.label_lyrics_new), color = primaryFg) },
                                     leadingIcon = {
                                         Icon(Icons.Rounded.CloudDownload, contentDescription = null, tint = brightAccentText)
                                     },
@@ -1933,7 +1969,7 @@ fun LyricsContentPanel(
                                 )
                             }
                             DropdownMenuItem(
-                                text = { Text("Seleccionar archivo .lrc local", color = primaryFg) },
+                                text = { Text(stringResource(R.string.label_select_lrc), color = primaryFg) },
                                 leadingIcon = {
                                     Icon(Icons.Rounded.UploadFile, contentDescription = null, tint = brightAccentText)
                                 },
@@ -1945,7 +1981,7 @@ fun LyricsContentPanel(
                             )
                             if (onSaveEditedLyrics != null) {
                                 DropdownMenuItem(
-                                    text = { Text("Editar / Sincronizar letra", color = primaryFg) },
+                                    text = { Text(stringResource(R.string.label_lyrics_edit_sync), color = primaryFg) },
                                     leadingIcon = {
                                         Icon(Icons.Rounded.Edit, contentDescription = null, tint = brightAccentText)
                                     },
@@ -1958,7 +1994,7 @@ fun LyricsContentPanel(
                             }
                             if (onOpenLyricsify != null) {
                                 DropdownMenuItem(
-                                    text = { Text("Buscar en Lyricsify", color = primaryFg) },
+                                    text = { Text(stringResource(R.string.label_search_lyricsify), color = primaryFg) },
                                     leadingIcon = {
                                         Icon(Icons.Rounded.OpenInBrowser, contentDescription = null, tint = primaryFg.copy(alpha = 0.85f))
                                     },
@@ -1991,7 +2027,10 @@ fun LyricsContentPanel(
                                             modifier = Modifier.size(16.dp)
                                         )
                                         Text(
-                                            text = "Sincronización: ${formatLyricsOffsetLabel(lyrics.offsetMs)}",
+                                            text = stringResource(
+                                                R.string.label_lyrics_sync_offset,
+                                                formatLyricsOffsetLabel(lyrics.offsetMs)
+                                            ),
                                             style = MaterialTheme.typography.labelMedium,
                                             color = primaryFg,
                                             fontWeight = FontWeight.SemiBold
@@ -2008,7 +2047,7 @@ fun LyricsContentPanel(
                                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                                             modifier = Modifier.testTag("lyrics_offset_minus_button")
                                         ) {
-                                            Text("-0.5s", style = MaterialTheme.typography.labelMedium)
+                                            Text(stringResource(R.string.label_timeline_minus_half), style = MaterialTheme.typography.labelMedium)
                                         }
                                         OutlinedButton(
                                             onClick = { onResetOffset?.invoke() },
@@ -2018,7 +2057,7 @@ fun LyricsContentPanel(
                                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                                             modifier = Modifier.testTag("lyrics_offset_reset_button")
                                         ) {
-                                            Text("0.0s", style = MaterialTheme.typography.labelMedium)
+                                            Text(stringResource(R.string.label_timeline_zero), style = MaterialTheme.typography.labelMedium)
                                         }
                                         OutlinedButton(
                                             onClick = { onAdjustOffset(500L) },
@@ -2027,14 +2066,14 @@ fun LyricsContentPanel(
                                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                                             modifier = Modifier.testTag("lyrics_offset_plus_button")
                                         ) {
-                                            Text("+0.5s", style = MaterialTheme.typography.labelMedium)
+                                            Text(stringResource(R.string.label_timeline_plus_half), style = MaterialTheme.typography.labelMedium)
                                         }
                                     }
                                 }
                             }
                             if (hasLoadedLyrics && (onExportSaveLrc != null || onExportShareLrc != null)) {
                                 DropdownMenuItem(
-                                    text = { Text("Exportar / Compartir .lrc", color = primaryFg) },
+                                    text = { Text(stringResource(R.string.action_export_lrc), color = primaryFg) },
                                     leadingIcon = {
                                         Icon(Icons.Rounded.Share, contentDescription = null, tint = brightAccentText)
                                     },
@@ -2054,7 +2093,7 @@ fun LyricsContentPanel(
                                 DropdownMenuItem(
                                     text = {
                                         Text(
-                                            text = "Eliminar letra actual",
+                                            text = stringResource(R.string.label_delete_current_lyrics),
                                             color = MaterialTheme.colorScheme.error
                                         )
                                     },
@@ -2085,24 +2124,27 @@ fun LyricsContentPanel(
         }
         AlertDialog(
             onDismissRequest = { showExportDialog = false },
-            title = { Text("Exportar letra .lrc") },
+            title = { Text(stringResource(R.string.label_export_lyrics_lrc)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        text = "Archivo: $suggestedName",
+                        text = stringResource(R.string.label_export_filename, suggestedName),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     if (lyrics.offsetMs != 0L) {
                         Text(
-                            text = "Se incluirá el ajuste de sincronización (${formatLyricsOffsetLabel(lyrics.offsetMs)}).",
+                            text = stringResource(
+                                R.string.label_lyrics_sync_included,
+                                formatLyricsOffsetLabel(lyrics.offsetMs)
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.primary
                         )
                     }
                     if (hasAnyTranslation) {
                         Text(
-                            text = "Contenido a exportar",
+                            text = stringResource(R.string.label_export_content),
                             style = MaterialTheme.typography.labelMedium
                         )
                         Row(
@@ -2112,13 +2154,13 @@ fun LyricsContentPanel(
                             FilterChip(
                                 selected = !exportIncludeTranslation,
                                 onClick = { exportIncludeTranslation = false },
-                                label = { Text("Original") },
+                                label = { Text(stringResource(R.string.label_original)) },
                                 modifier = Modifier.testTag("export_mode_original")
                             )
                             FilterChip(
                                 selected = exportIncludeTranslation,
                                 onClick = { exportIncludeTranslation = true },
-                                label = { Text("Bilingüe") },
+                                label = { Text(stringResource(R.string.label_bilingual)) },
                                 modifier = Modifier.testTag("export_mode_bilingual")
                             )
                         }
@@ -2137,7 +2179,7 @@ fun LyricsContentPanel(
                         ) {
                             Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Compartir")
+                            Text(stringResource(R.string.action_share))
                         }
                     }
                     if (onExportSaveLrc != null) {
@@ -2150,14 +2192,14 @@ fun LyricsContentPanel(
                         ) {
                             Icon(Icons.Rounded.Save, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Guardar .lrc")
+                            Text(stringResource(R.string.action_save_lrc))
                         }
                     }
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showExportDialog = false }) {
-                    Text("Cancelar")
+                    Text(stringResource(R.string.action_cancel))
                 }
             },
             modifier = Modifier.testTag("lyrics_export_dialog")
@@ -2182,9 +2224,9 @@ fun LyricsContentPanel(
     }
 }
 
-private enum class LyricsEditorTab(val label: String, val tag: String) {
-    TEXT("Modo Texto", "lyrics_editor_mode_text"),
-    SYNC("Sincronizador en vivo", "lyrics_editor_mode_sync")
+private enum class LyricsEditorTab(val labelRes: Int, val tag: String) {
+    TEXT(R.string.label_lyrics_editor_text, "lyrics_editor_mode_text"),
+    SYNC(R.string.label_lyrics_editor_sync, "lyrics_editor_mode_sync")
 }
 
 private data class EditableSyncLine(
@@ -2209,7 +2251,7 @@ private fun parseRawTextForSyncEditor(rawText: String): Pair<List<String>, List<
         }
         val tsMatch = editorTimestampLineRegex.find(trimmed)
         if (tsMatch != null) {
-            val parsed = AudioTagParsers.parseLrcText(trimmed, "Editor")
+            val parsed = AudioTagParsers.parseLrcText(trimmed, context.getString(R.string.label_editor))
             val firstLine = parsed?.lines?.firstOrNull()
             val cleanBody = firstLine?.text?.trim()?.ifEmpty { trimmed.replace(Regex("\\[\\d{1,3}:\\d{2}(?:[.:]\\d{1,3})?\\]"), "").trim() }
                 ?: trimmed.replace(Regex("\\[\\d{1,3}:\\d{2}(?:[.:]\\d{1,3})?\\]"), "").trim()
@@ -2358,13 +2400,13 @@ private fun LyricsEditorAndSyncSheet(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Close,
-                            contentDescription = "Cerrar editor de letras",
+                            contentDescription = stringResource(R.string.label_close_lyrics_editor),
                             tint = palette.primaryFg
                         )
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Editar y sincronizar letra",
+                            text = stringResource(R.string.label_edit_sync_lyrics),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = palette.primaryFg,
@@ -2412,7 +2454,7 @@ private fun LyricsEditorAndSyncSheet(
                             Icon(Icons.Rounded.Save, contentDescription = null, modifier = Modifier.size(16.dp))
                         }
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Guardar")
+                        Text(stringResource(R.string.action_save))
                     }
                 }
 
@@ -2440,7 +2482,7 @@ private fun LyricsEditorAndSyncSheet(
                             },
                             label = {
                                 Text(
-                                    text = tab.label,
+                                    text = stringResource(tab.labelRes),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -2475,14 +2517,14 @@ private fun LyricsEditorAndSyncSheet(
                     }
                 } else if (activeTab == LyricsEditorTab.TEXT) {
                     Text(
-                        text = "Escribe o pega la letra línea por línea (admite marcas [mm:ss.xx] y <mm:ss.xx>). Se guarda en la base de datos y como archivo .lrc junto a la pista cuando Android lo permite.",
+                        text = stringResource(R.string.label_edit_lyrics_help),
                         style = MaterialTheme.typography.bodySmall,
                         color = palette.secondaryFg
                     )
                     OutlinedTextField(
                         value = rawTextDraft,
                         onValueChange = { rawTextDraft = it },
-                        placeholder = { Text("Pega o escribe la letra de la canción aquí…") },
+                        placeholder = { Text(stringResource(R.string.placeholder_edit_lyrics)) },
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedTextColor = palette.primaryFg,
                             unfocusedTextColor = palette.primaryFg,
@@ -2514,7 +2556,11 @@ private fun LyricsEditorAndSyncSheet(
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Text(
-                                    text = "${formatDuration(currentPosMs)} / ${formatDuration(totalDurationMs)}",
+                                    text = stringResource(
+                                        R.string.label_playback_position_duration,
+                                        formatDuration(currentPosMs),
+                                        formatDuration(totalDurationMs)
+                                    ),
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.Bold,
                                     color = palette.brightAccentText,
@@ -2535,7 +2581,7 @@ private fun LyricsEditorAndSyncSheet(
                                     ) {
                                         Icon(Icons.Rounded.Replay, contentDescription = null, modifier = Modifier.size(16.dp))
                                         Spacer(modifier = Modifier.width(4.dp))
-                                        Text("-3s", style = MaterialTheme.typography.labelMedium)
+                                        Text(stringResource(R.string.label_timeline_minus_three), style = MaterialTheme.typography.labelMedium)
                                     }
                                     if (onTogglePlayPause != null) {
                                         Surface(
@@ -2549,7 +2595,9 @@ private fun LyricsEditorAndSyncSheet(
                                             Box(contentAlignment = Alignment.Center) {
                                                 Icon(
                                                     imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                                    contentDescription = if (isPlaying) "Pausar" else "Reproducir",
+                                                    contentDescription = stringResource(
+                                                        if (isPlaying) R.string.action_pause else R.string.action_play
+                                                    ),
                                                     tint = palette.onAccentContent
                                                 )
                                             }
@@ -2564,9 +2612,13 @@ private fun LyricsEditorAndSyncSheet(
                             ) {
                                 Text(
                                     text = if (syncLines.isEmpty()) {
-                                        "Agrega versos en Modo Texto primero"
+                                        stringResource(R.string.message_add_verses_in_text_mode_first)
                                     } else {
-                                        "Línea ${currentSyncIndex + 1} de ${syncLines.size}"
+                                        stringResource(
+                                            R.string.label_sync_line_position,
+                                            currentSyncIndex + 1,
+                                            syncLines.size
+                                        )
                                     },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = palette.secondaryFg
@@ -2590,7 +2642,7 @@ private fun LyricsEditorAndSyncSheet(
                                     enabled = syncLines.isNotEmpty() && currentSyncIndex > 0,
                                     modifier = Modifier.testTag("sync_step_back_button")
                                 ) {
-                                    Text("Reajustar línea anterior", color = palette.brightAccentText)
+                                    Text(stringResource(R.string.label_adjust_previous_line), color = palette.brightAccentText)
                                 }
                             }
                         }
@@ -2604,7 +2656,7 @@ private fun LyricsEditorAndSyncSheet(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = "Pega o escribe la letra en «Modo Texto» para comenzar a marcar tiempos.",
+                                text = stringResource(R.string.label_text_mode_hint),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = palette.secondaryFg,
                                 textAlign = TextAlign.Center
@@ -2711,7 +2763,7 @@ private fun LyricsEditorAndSyncSheet(
                         Icon(Icons.Rounded.Timer, contentDescription = null, modifier = Modifier.size(20.dp))
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Marcar línea actual (⏱)",
+                            text = stringResource(R.string.label_mark_current_line),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold
                         )
@@ -2800,10 +2852,10 @@ fun TagEditorBottomSheet(
             res.onSuccess { items ->
                 deezerSuggestions = items
                 if (items.isEmpty()) {
-                    deezerError = "Sin coincidencias en Deezer. Ajusta la búsqueda e inténtalo de nuevo."
+                    deezerError = context.getString(R.string.message_deezer_no_matches)
                 }
             }.onFailure { err ->
-                deezerError = err.message ?: "No se pudo consultar la API pública de Deezer."
+                deezerError = err.message ?: context.getString(R.string.message_deezer_api_failed)
             }
         }
     }
@@ -2828,14 +2880,14 @@ fun TagEditorBottomSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Editar etiquetas y archivo", style = MaterialTheme.typography.titleLarge)
+                Text(stringResource(R.string.label_edit_tags_file), style = MaterialTheme.typography.titleLarge)
                 IconButton(
                     onClick = onDismiss,
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
                         .testTag("close_tag_editor_button")
                 ) {
-                    Icon(Icons.Rounded.Close, contentDescription = "Cerrar editor")
+                    Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.action_close_editor))
                 }
             }
 
@@ -2870,7 +2922,7 @@ fun TagEditorBottomSheet(
                     ) {
                         Icon(Icons.Rounded.Image, contentDescription = null)
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Cambiar carátula")
+                        Text(stringResource(R.string.label_change_artwork))
                     }
                     if (pickedArtworkUri != null || deezerArtworkUri != null) {
                         TextButton(
@@ -2881,7 +2933,7 @@ fun TagEditorBottomSheet(
                         ) {
                             Icon(Icons.Rounded.Restore, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Usar carátula original")
+                            Text(stringResource(R.string.label_original_artwork))
                         }
                     }
                 }
@@ -2902,7 +2954,7 @@ fun TagEditorBottomSheet(
             ) {
                 Icon(Icons.Rounded.AutoFixHigh, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Autocompletar metadatos desde Deezer")
+                Text(stringResource(R.string.label_metadata_from_deezer))
             }
 
             AnimatedVisibility(visible = deezerAppliedNotice != null) {
@@ -2953,7 +3005,7 @@ fun TagEditorBottomSheet(
                             OutlinedTextField(
                                 value = deezerQuery,
                                 onValueChange = { deezerQuery = it },
-                                label = { Text("Buscar en Deezer (Artista / Canción)") },
+                                label = { Text(stringResource(R.string.label_search_deezer)) },
                                 singleLine = true,
                                 modifier = Modifier
                                     .weight(1f)
@@ -2969,7 +3021,7 @@ fun TagEditorBottomSheet(
                                 if (isSearchingDeezer) {
                                     CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
                                 } else {
-                                    Icon(Icons.Rounded.Search, contentDescription = "Buscar en Deezer")
+                                    Icon(Icons.Rounded.Search, contentDescription = stringResource(R.string.label_search_deezer_short))
                                 }
                             }
                         }
@@ -2981,7 +3033,7 @@ fun TagEditorBottomSheet(
                             ) {
                                 CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                                 Text(
-                                    text = "Descargando carátula HD y metadatos…",
+                                    text = stringResource(R.string.label_downloading_artwork),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -3029,9 +3081,9 @@ fun TagEditorBottomSheet(
                                             isApplyingDeezer = false
                                             showDeezerPanel = false
                                             deezerAppliedNotice = if (!localCoverUri.isNullOrBlank()) {
-                                                "Etiquetas y carátula HD aplicadas desde Deezer. Pulsa Guardar cambios."
+                                                context.getString(R.string.message_deezer_tags_and_artwork_applied)
                                             } else {
-                                                "Etiquetas aplicadas desde Deezer. Pulsa Guardar cambios."
+                                                context.getString(R.string.message_deezer_tags_applied)
                                             }
                                         }
                                     }
@@ -3089,7 +3141,7 @@ fun TagEditorBottomSheet(
                 onValueChange = { raw ->
                     fileNameBase = raw.replace('/', '_').replace('\\', '_')
                 },
-                label = { Text("Nombre físico del archivo") },
+                label = { Text(stringResource(R.string.label_filename)) },
                 suffix = {
                     Text(
                         text = fileParts.extensionWithDot,
@@ -3098,7 +3150,7 @@ fun TagEditorBottomSheet(
                     )
                 },
                 supportingText = {
-                    Text("Se conservará automáticamente la extensión ${fileParts.extensionWithDot}")
+                    Text(stringResource(R.string.label_extension_saved, fileParts.extensionWithDot))
                 },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().testTag("tag_filename_input")
@@ -3107,28 +3159,28 @@ fun TagEditorBottomSheet(
             OutlinedTextField(
                 value = title,
                 onValueChange = { title = it },
-                label = { Text("Título") },
+                label = { Text(stringResource(R.string.label_title)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().testTag("tag_title_input")
             )
             OutlinedTextField(
                 value = artist,
                 onValueChange = { artist = it },
-                label = { Text("Artista") },
+                label = { Text(stringResource(R.string.label_artist)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().testTag("tag_artist_input")
             )
             OutlinedTextField(
                 value = album,
                 onValueChange = { album = it },
-                label = { Text("Álbum") },
+                label = { Text(stringResource(R.string.label_album)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().testTag("tag_album_input")
             )
             OutlinedTextField(
                 value = albumArtist,
                 onValueChange = { albumArtist = it },
-                label = { Text("Artista del álbum") },
+                label = { Text(stringResource(R.string.label_album_artist)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -3139,14 +3191,14 @@ fun TagEditorBottomSheet(
                 OutlinedTextField(
                     value = genre,
                     onValueChange = { genre = it },
-                    label = { Text("Género") },
+                    label = { Text(stringResource(R.string.label_genre)) },
                     singleLine = true,
                     modifier = Modifier.weight(1.4f)
                 )
                 OutlinedTextField(
                     value = yearStr,
                     onValueChange = { if (it.length <= 4 && it.all(Char::isDigit)) yearStr = it },
-                    label = { Text("Año") },
+                    label = { Text(stringResource(R.string.label_year)) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.weight(0.8f)
@@ -3154,7 +3206,7 @@ fun TagEditorBottomSheet(
                 OutlinedTextField(
                     value = trackNumStr,
                     onValueChange = { if (it.length <= 3 && it.all(Char::isDigit)) trackNumStr = it },
-                    label = { Text("N.º") },
+                    label = { Text(stringResource(R.string.label_track_number)) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.weight(0.7f)
@@ -3183,7 +3235,7 @@ fun TagEditorBottomSheet(
             ) {
                 Icon(Icons.Rounded.Save, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Guardar cambios")
+                Text(stringResource(R.string.action_save_changes))
             }
             }
         }
@@ -3221,9 +3273,9 @@ fun FoldersExclusionSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Carpetas y Tarjeta SD", style = MaterialTheme.typography.titleLarge)
+                    Text(stringResource(R.string.label_folder_sd_card), style = MaterialTheme.typography.titleLarge)
                     Text(
-                        text = "Vincula tu tarjeta SD u oculta carpetas que no quieras ver",
+                        text = stringResource(R.string.label_link_sd_instructions),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -3234,7 +3286,7 @@ fun FoldersExclusionSheet(
                         .minimumInteractiveComponentSize()
                         .testTag("close_folders_button")
                 ) {
-                    Icon(Icons.Rounded.Close, contentDescription = "Cerrar carpetas")
+                    Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.action_close_folders))
                 }
             }
 
@@ -3257,9 +3309,9 @@ fun FoldersExclusionSheet(
                     ) {
                         Icon(Icons.Rounded.SdCard, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Tarjeta SD / Carpetas externas", style = MaterialTheme.typography.titleSmall)
+                            Text(stringResource(R.string.label_sd_card_external), style = MaterialTheme.typography.titleSmall)
                             Text(
-                                text = "Selecciona tu tarjeta SD para leer música directamente sin duplicar archivos",
+                                text = stringResource(R.string.label_select_sd_card),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -3274,7 +3326,7 @@ fun FoldersExclusionSheet(
                     ) {
                         Icon(Icons.Rounded.SdCard, contentDescription = null)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Vincular carpeta o tarjeta SD")
+                        Text(stringResource(R.string.label_link_folder_sd))
                     }
 
                     removingSdFolders.forEach { (uri, name) ->
@@ -3294,7 +3346,7 @@ fun FoldersExclusionSheet(
                             )
                             Spacer(modifier = Modifier.width(10.dp))
                             Text(
-                                text = "Quitando «$name» en segundo plano…",
+                                text = stringResource(R.string.label_removing_folder_background, name),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -3331,7 +3383,7 @@ fun FoldersExclusionSheet(
                                     )
                                 )
                                 Text(
-                                    text = "${sd.trackCount} pistas indexadas",
+                                    text = stringResource(R.string.label_folder_tracks_indexed, sd.trackCount),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -3342,7 +3394,7 @@ fun FoldersExclusionSheet(
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.DeleteOutline,
-                                    contentDescription = "Desvincular ${sd.displayName}",
+                                    contentDescription = stringResource(R.string.label_unlink_sd_card, sd.displayName),
                                     tint = MaterialTheme.colorScheme.error
                                 )
                             }
@@ -3352,7 +3404,7 @@ fun FoldersExclusionSheet(
             }
 
             Text(
-                text = "Visibilidad de carpetas detectadas",
+                text = stringResource(R.string.label_folder_visibility),
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -3365,7 +3417,7 @@ fun FoldersExclusionSheet(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "Aún no se han detectado carpetas.",
+                        text = stringResource(R.string.label_no_detected_folders),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -3414,7 +3466,14 @@ fun FoldersExclusionSheet(
                                         )
                                     )
                                     Text(
-                                        text = "${folder.tracks.size} pistas · ${if (folder.isExcluded) "Oculta" else "Visible"}",
+                                        text = stringResource(
+                                            R.string.label_folder_track_visibility,
+                                            folder.tracks.size,
+                                            stringResource(
+                                                if (folder.isExcluded) R.string.label_folder_hidden
+                                                else R.string.label_folder_visible
+                                            )
+                                        ),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -3466,7 +3525,7 @@ private fun BoxScope.LyricsSyncResumeOverlay(
                 modifier = Modifier.size(16.dp)
             )
             Spacer(modifier = Modifier.width(6.dp))
-            Text("Sincronizar", fontWeight = FontWeight.SemiBold)
+            Text(stringResource(R.string.action_sync), fontWeight = FontWeight.SemiBold)
         }
     }
 }
@@ -3704,7 +3763,9 @@ private fun LyricsScrubberSection(
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                            contentDescription = if (isPlaying) "Pausar" else "Reproducir",
+                            contentDescription = stringResource(
+                                if (isPlaying) R.string.action_pause else R.string.action_play
+                            ),
                             tint = onAccentContent,
                             modifier = Modifier.size(20.dp)
                         )

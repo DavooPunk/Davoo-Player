@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import com.example.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -84,6 +86,7 @@ fun Media3FloatingBottomBar(
     onSkipNext: (() -> Unit)? = null,
     onSkipPrevious: (() -> Unit)? = null
 ) {
+    val noTrackSelectedLabel = stringResource(R.string.label_no_track_selected)
     var hasCurrentTrack by remember(player) { mutableStateOf(player.currentMediaItem != null) }
     var isPlaying by remember(player) { mutableStateOf(player.isPlaying || player.playWhenReady) }
     var positionMs by remember(player) { mutableLongStateOf(player.currentPosition.coerceAtLeast(0L)) }
@@ -103,7 +106,7 @@ fun Media3FloatingBottomBar(
 
         val meta = currentItem?.mediaMetadata ?: player.mediaMetadata
         val extras = meta.extras
-        title = meta.title?.toString()?.takeIf { it.isNotBlank() } ?: "Sin pista seleccionada"
+        title = meta.title?.toString()?.takeIf { it.isNotBlank() } ?: noTrackSelectedLabel
         artist = meta.artist?.toString().orEmpty()
         album = meta.albumTitle?.toString().orEmpty()
         audioUri = currentItem?.localConfiguration?.uri?.toString().orEmpty()
@@ -296,7 +299,7 @@ fun Media3FloatingBottomBar(
                 ) {
                     Icon(
                         imageVector = UiIconProvider.skipPrevious(iconStyle),
-                        contentDescription = "Pista anterior",
+                        contentDescription = stringResource(R.string.action_previous_track),
                         tint = MaterialTheme.colorScheme.onSurface
                     )
                 }
@@ -325,7 +328,9 @@ fun Media3FloatingBottomBar(
                 ) {
                     Icon(
                         imageVector = if (isPlaying) UiIconProvider.pause(iconStyle) else UiIconProvider.play(iconStyle),
-                        contentDescription = if (isPlaying) "Pausar" else "Reproducir"
+                        contentDescription = stringResource(
+                            if (isPlaying) R.string.action_pause else R.string.action_play
+                        )
                     )
                 }
 
@@ -341,7 +346,7 @@ fun Media3FloatingBottomBar(
                 ) {
                     Icon(
                         imageVector = UiIconProvider.skipNext(iconStyle),
-                        contentDescription = "Siguiente pista",
+                        contentDescription = stringResource(R.string.action_next_track),
                         tint = MaterialTheme.colorScheme.onSurface
                     )
                 }
@@ -419,9 +424,8 @@ fun ExoPlayerControlBar(
     var isPlaying by remember(player) { mutableStateOf(player.isPlaying || player.playWhenReady) }
     var positionMs by remember(player) { mutableLongStateOf(player.currentPosition.coerceAtLeast(0L)) }
     var durationMs by remember(player) { mutableLongStateOf(player.duration.coerceAtLeast(0L)) }
-    var title by remember(player) {
-        mutableStateOf(player.mediaMetadata.title?.toString() ?: "Sin pista")
-    }
+    val noTrackLabel = stringResource(R.string.label_no_track)
+    var title by remember(player) { mutableStateOf(player.mediaMetadata.title?.toString() ?: noTrackLabel) }
     var artist by remember(player) {
         mutableStateOf(player.mediaMetadata.artist?.toString().orEmpty())
     }
@@ -435,7 +439,7 @@ fun ExoPlayerControlBar(
         durationMs = player.duration.coerceAtLeast(0L)
         title = player.mediaMetadata.title?.toString()
             ?: player.currentMediaItem?.mediaMetadata?.title?.toString()
-            ?: "Sin pista"
+            ?: noTrackLabel
         artist = player.mediaMetadata.artist?.toString()
             ?: player.currentMediaItem?.mediaMetadata?.artist?.toString()
             ?: ""
@@ -639,7 +643,11 @@ fun PlaybackControlBar(
                     }
                 }
                 Text(
-                    text = "${formatDuration(if (isDragging) (dragFraction * safeDuration).toLong() else positionMs)} / ${formatDuration(durationMs)}",
+                    text = stringResource(
+                        R.string.label_playback_position_duration,
+                        formatDuration(if (isDragging) (dragFraction * safeDuration).toLong() else positionMs),
+                        formatDuration(durationMs)
+                    ),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -681,7 +689,7 @@ fun PlaybackControlBar(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.SkipPrevious,
-                        contentDescription = "Pista anterior",
+                        contentDescription = stringResource(R.string.action_previous_track),
                         tint = MaterialTheme.colorScheme.onSurface
                     )
                 }
@@ -694,7 +702,7 @@ fun PlaybackControlBar(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Replay10,
-                        contentDescription = "Retroceder 10 segundos",
+                        contentDescription = stringResource(R.string.action_rewind_ten),
                         tint = MaterialTheme.colorScheme.onSurface
                     )
                 }
@@ -712,7 +720,7 @@ fun PlaybackControlBar(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.PlayArrow,
-                        contentDescription = "Reproducir"
+                        contentDescription = stringResource(R.string.action_play)
                     )
                 }
 
@@ -729,7 +737,7 @@ fun PlaybackControlBar(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Pause,
-                        contentDescription = "Pausar"
+                        contentDescription = stringResource(R.string.action_pause)
                     )
                 }
 
@@ -741,7 +749,7 @@ fun PlaybackControlBar(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Forward10,
-                        contentDescription = "Adelantar 10 segundos",
+                        contentDescription = stringResource(R.string.action_forward_ten),
                         tint = MaterialTheme.colorScheme.onSurface
                     )
                 }
@@ -754,7 +762,7 @@ fun PlaybackControlBar(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.SkipNext,
-                        contentDescription = "Siguiente pista",
+                        contentDescription = stringResource(R.string.action_next_track),
                         tint = MaterialTheme.colorScheme.onSurface
                     )
                 }

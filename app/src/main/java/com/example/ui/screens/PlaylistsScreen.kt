@@ -157,12 +157,12 @@ fun PlaylistsScreen(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "CURACIÓN PERSONAL",
+                        text = stringResource(R.string.label_playlist_curated),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary
                     )
                     Text(
-                        text = "Listas (${playlists.size})",
+                        text = stringResource(R.string.label_playlists_count, playlists.size),
                         style = MaterialTheme.typography.headlineMedium
                     )
                 }
@@ -176,7 +176,7 @@ fun PlaylistsScreen(
                     ) {
                         Icon(Icons.Rounded.FileUpload, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Importar .m3u")
+                        Text(stringResource(R.string.action_import_m3u))
                     }
                     Surface(
                         onClick = onOpenGlobalSearch,
@@ -193,7 +193,7 @@ fun PlaylistsScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Search,
-                                contentDescription = "Buscar en toda la biblioteca",
+                                contentDescription = stringResource(R.string.action_global_search),
                                 tint = MaterialTheme.colorScheme.onSurface
                             )
                         }
@@ -216,7 +216,7 @@ fun PlaylistsScreen(
                 item(span = { GridItemSpan(maxLineSpan) }, key = "smart_playlists_section") {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            text = "Listas inteligentes",
+                            text = stringResource(R.string.label_smart_playlists),
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface
                         )
@@ -244,7 +244,7 @@ fun PlaylistsScreen(
                                     ) {
                                         Icon(icon, contentDescription = null, tint = tint)
                                         Text(
-                                            text = type.title,
+                                            text = stringResource(type.titleRes),
                                             style = MaterialTheme.typography.titleSmall,
                                             maxLines = 1,
                                             softWrap = false,
@@ -255,7 +255,7 @@ fun PlaylistsScreen(
                                             )
                                         )
                                         Text(
-                                            text = "$count canciones",
+                                            text = stringResource(R.string.label_song_count_plain, count),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -265,7 +265,7 @@ fun PlaylistsScreen(
                         }
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = "Tus listas personalizadas",
+                            text = stringResource(R.string.label_custom_playlists),
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface
                         )
@@ -357,7 +357,11 @@ fun PlaylistsScreen(
                                     )
                                 )
                                 Text(
-                                    text = "${playlist.trackCount} canciones · ${formatDuration(playlist.totalDurationMs)}",
+                                    text = stringResource(
+                                        R.string.label_playlist_track_duration,
+                                        playlist.trackCount,
+                                        formatDuration(playlist.totalDurationMs)
+                                    ),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
@@ -411,7 +415,7 @@ fun SmartPlaylistDetailScreen(
         TopAppBar(
             title = {
                 Text(
-                    text = type.title,
+                    text = stringResource(type.titleRes),
                     maxLines = 1,
                     softWrap = false,
                     modifier = Modifier.basicMarquee(
@@ -423,7 +427,7 @@ fun SmartPlaylistDetailScreen(
             },
             navigationIcon = {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Volver")
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.action_back))
                 }
             },
             colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
@@ -447,12 +451,16 @@ fun SmartPlaylistDetailScreen(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = type.subtitle,
+                            text = stringResource(type.subtitleRes),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
-                            text = "${tracks.size} canciones · ${formatDuration(tracks.sumOf { it.durationMs })}",
+                            text = stringResource(
+                                R.string.label_song_duration,
+                                tracks.size,
+                                formatDuration(tracks.sumOf { it.durationMs })
+                            ),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary
                         )
@@ -467,7 +475,7 @@ fun SmartPlaylistDetailScreen(
                             ) {
                                 Icon(Icons.Rounded.PlayArrow, contentDescription = null)
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("Reproducir")
+                                Text(stringResource(R.string.action_play))
                             }
                             OutlinedButton(
                                 onClick = { onShuffleTracks(tracks) },
@@ -476,7 +484,7 @@ fun SmartPlaylistDetailScreen(
                             ) {
                                 Icon(Icons.Rounded.Shuffle, contentDescription = null)
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("Aleatorio")
+                                Text(stringResource(R.string.action_shuffle))
                             }
                         }
                     }
@@ -490,7 +498,7 @@ fun SmartPlaylistDetailScreen(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
-                                text = "Aún no hay canciones en esta lista inteligente.",
+                                text = stringResource(R.string.empty_smart_playlist),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center,
@@ -822,7 +830,7 @@ fun PlaylistDetailScreen(
         TopAppBar(
             title = {
                 Text(
-                    text = playlist?.name ?: "Lista",
+                    text = playlist?.name ?: stringResource(R.string.label_playlist),
                     maxLines = 1,
                     softWrap = false,
                     modifier = Modifier.basicMarquee(
@@ -834,7 +842,7 @@ fun PlaylistDetailScreen(
             },
             navigationIcon = {
                 IconButton(onClick = onBack, modifier = Modifier.testTag("playlist_back_button")) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Volver")
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.action_back))
                 }
             },
             actions = {
@@ -853,7 +861,10 @@ fun PlaylistDetailScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Checklist,
-                                contentDescription = if (isSelectionMode) "Salir de selección múltiple" else "Seleccionar canciones",
+                                contentDescription = stringResource(
+                                    if (isSelectionMode) R.string.action_exit_multi_select
+                                    else R.string.action_select_songs
+                                ),
                                 tint = if (isSelectionMode) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                             )
                         }
@@ -862,14 +873,14 @@ fun PlaylistDetailScreen(
                         onClick = { overflowMenuExpanded = true },
                         modifier = Modifier.testTag("playlist_actions_menu_button")
                     ) {
-                        Icon(Icons.Rounded.MoreVert, contentDescription = "Más acciones")
+                        Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.label_more_actions))
                     }
                     DropdownMenu(
                         expanded = overflowMenuExpanded,
                         onDismissRequest = { overflowMenuExpanded = false }
                     ) {
                         DropdownMenuItem(
-                            text = { Text("Exportar .m3u") },
+                            text = { Text(stringResource(R.string.action_export_m3u)) },
                             leadingIcon = { Icon(Icons.Rounded.FileDownload, contentDescription = null) },
                             enabled = playlist.tracks.isNotEmpty(),
                             onClick = {
@@ -879,7 +890,7 @@ fun PlaylistDetailScreen(
                             modifier = Modifier.testTag("export_m3u_button")
                         )
                         DropdownMenuItem(
-                            text = { Text("Editar lista") },
+                            text = { Text(stringResource(R.string.action_edit_playlist)) },
                             leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
                             onClick = {
                                 overflowMenuExpanded = false
@@ -888,7 +899,7 @@ fun PlaylistDetailScreen(
                             modifier = Modifier.testTag("edit_playlist_button")
                         )
                         DropdownMenuItem(
-                            text = { Text("Eliminar lista") },
+                            text = { Text(stringResource(R.string.action_delete_playlist)) },
                             leadingIcon = {
                                 Icon(
                                     Icons.Rounded.DeleteOutline,
@@ -935,10 +946,10 @@ fun PlaylistDetailScreen(
                             .minimumInteractiveComponentSize()
                             .testTag("playlist_selection_close_button")
                     ) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Cancelar selección")
+                        Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.action_close_selection))
                     }
                     Text(
-                        text = "${selectedTracks.size} sel.",
+                        text = stringResource(R.string.label_selected_tracks_short, selectedTracks.size),
                         style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.Bold,
@@ -965,7 +976,9 @@ fun PlaylistDetailScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.DoneAll,
-                            contentDescription = if (allSelected) "Deseleccionar todo" else "Seleccionar todo",
+                            contentDescription = stringResource(
+                                if (allSelected) R.string.action_deselect_all else R.string.action_select_all
+                            ),
                             tint = if (allSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                         )
                     }
@@ -982,7 +995,7 @@ fun PlaylistDetailScreen(
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.PlaylistAdd,
-                            contentDescription = "Añadir seleccionadas a otra lista",
+                            contentDescription = stringResource(R.string.label_add_selected_to_other_playlist),
                             tint = if (selectedTracks.isNotEmpty()) MaterialTheme.colorScheme.primary
                             else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
                         )
@@ -1000,7 +1013,7 @@ fun PlaylistDetailScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.DeleteOutline,
-                            contentDescription = "Quitar seleccionadas de la lista",
+                            contentDescription = stringResource(R.string.label_remove_selected_from_playlist),
                             tint = if (selectedTracks.isNotEmpty()) MaterialTheme.colorScheme.error
                             else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
                         )
@@ -1011,7 +1024,7 @@ fun PlaylistDetailScreen(
 
         if (playlist == null) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("Lista no encontrada", style = MaterialTheme.typography.bodyLarge)
+                Text(stringResource(R.string.empty_playlist_detail), style = MaterialTheme.typography.bodyLarge)
             }
             return
         }
@@ -1122,7 +1135,11 @@ fun PlaylistDetailScreen(
                             )
                         }
                         Text(
-                            text = "${playlist.trackCount} canciones · ${formatDuration(playlist.totalDurationMs)}",
+                            text = stringResource(
+                                R.string.label_playlist_track_duration,
+                                playlist.trackCount,
+                                formatDuration(playlist.totalDurationMs)
+                            ),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary
                         )
@@ -1142,7 +1159,7 @@ fun PlaylistDetailScreen(
                             ) {
                                 Icon(Icons.Rounded.PlayArrow, contentDescription = null)
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("Reproducir")
+                                Text(stringResource(R.string.action_play))
                             }
                             OutlinedButton(
                                 onClick = { onShuffleTracks(playlist.tracks) },
@@ -1153,7 +1170,7 @@ fun PlaylistDetailScreen(
                             ) {
                                 Icon(Icons.Rounded.Shuffle, contentDescription = null)
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("Aleatorio")
+                                Text(stringResource(R.string.action_shuffle))
                             }
                         }
 
@@ -1165,7 +1182,7 @@ fun PlaylistDetailScreen(
                         ) {
                             Icon(Icons.Rounded.Add, contentDescription = null)
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Agregar canciones de la biblioteca")
+                            Text(stringResource(R.string.action_add_library_songs))
                         }
                     }
                 }
@@ -1185,11 +1202,11 @@ fun PlaylistDetailScreen(
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Text(
-                                    text = "Esta lista está vacía",
+                                    text = stringResource(R.string.empty_playlist_title),
                                     style = MaterialTheme.typography.titleMedium
                                 )
                                 Text(
-                                    text = "Pulsa «Agregar canciones de la biblioteca» para añadir temas.",
+                                    text = stringResource(R.string.empty_playlist_add_hint),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     textAlign = TextAlign.Center
@@ -1341,7 +1358,7 @@ fun PlaylistDetailScreen(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.DragHandle,
-                                        contentDescription = "Arrastrar para reordenar"
+                                        contentDescription = stringResource(R.string.action_reorder)
                                     )
                                 }
                             },
@@ -1352,7 +1369,7 @@ fun PlaylistDetailScreen(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.RemoveCircleOutline,
-                                        contentDescription = "Quitar de la lista",
+                                        contentDescription = stringResource(R.string.action_remove_playlist),
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(19.dp)
                                     )
@@ -1378,8 +1395,8 @@ fun PlaylistDetailScreen(
 
     if (showEditDialog && playlist != null) {
         CreateOrEditPlaylistDialog(
-            title = "Editar lista",
-            confirmLabel = "Guardar",
+            title = stringResource(R.string.action_edit_playlist),
+            confirmLabel = stringResource(R.string.action_save),
             initialName = playlist.name,
             initialDescription = playlist.description,
             onDismiss = { showEditDialog = false },
@@ -1393,8 +1410,8 @@ fun PlaylistDetailScreen(
     if (showDeleteConfirm && playlist != null) {
         AlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
-            title = { Text("Eliminar «${playlist.name}»") },
-            text = { Text("Se borrará la lista personalizada, pero tus archivos de audio seguirán intactos en el dispositivo.") },
+            title = { Text(stringResource(R.string.label_playlist_name_delete, playlist.name)) },
+            text = { Text(stringResource(R.string.dialog_playlist_delete_message)) },
             confirmButton = {
                 Button(
                     onClick = {
@@ -1403,12 +1420,12 @@ fun PlaylistDetailScreen(
                         onBack()
                     }
                 ) {
-                    Text("Eliminar")
+                    Text(stringResource(R.string.action_delete))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showDeleteConfirm = false }) {
-                    Text("Cancelar")
+                    Text(stringResource(R.string.action_cancel))
                 }
             }
         )
@@ -1419,10 +1436,16 @@ fun PlaylistDetailScreen(
         AlertDialog(
             onDismissRequest = { showBatchRemoveConfirm = false },
             title = {
-                Text("Quitar $count ${if (count == 1) "canción" else "canciones"}")
+                Text(
+                    stringResource(
+                        if (count == 1) R.string.label_playlist_remove_count_one
+                        else R.string.label_playlist_remove_count,
+                        count
+                    )
+                )
             },
             text = {
-                Text("Se quitarán de «${playlist.name}», pero tus archivos seguirán intactos en el dispositivo.")
+                Text(stringResource(R.string.label_playlist_remove_details, playlist.name))
             },
             confirmButton = {
                 Button(
@@ -1441,12 +1464,12 @@ fun PlaylistDetailScreen(
                     ),
                     modifier = Modifier.testTag("confirm_playlist_batch_remove_button")
                 ) {
-                    Text("Quitar")
+                    Text(stringResource(R.string.action_remove))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showBatchRemoveConfirm = false }) {
-                    Text("Cancelar")
+                    Text(stringResource(R.string.action_cancel))
                 }
             }
         )
@@ -1563,12 +1586,12 @@ private fun BatchAddTracksSheet(
                             .minimumInteractiveComponentSize()
                             .testTag("batch_add_close_button")
                     ) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Cerrar selector")
+                        Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.label_close_selector))
                     }
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Agregar canciones", style = MaterialTheme.typography.titleLarge)
+                        Text(stringResource(R.string.action_add_songs), style = MaterialTheme.typography.titleLarge)
                         Text(
-                            text = "${selectedTracks.size} seleccionadas",
+                            text = stringResource(R.string.label_selected_tracks_count, selectedTracks.size),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.primary
                         )
@@ -1591,7 +1614,12 @@ private fun BatchAddTracksSheet(
                             },
                             modifier = Modifier.testTag("batch_add_select_all_button")
                         ) {
-                            Text(if (allFilteredSelected) "Limpiar" else "Todo")
+                            Text(
+                                stringResource(
+                                    if (allFilteredSelected) R.string.label_playlist_filter_clear
+                                    else R.string.label_playlist_filter_all
+                                )
+                            )
                         }
                     }
                     Spacer(modifier = Modifier.width(4.dp))
@@ -1600,7 +1628,7 @@ private fun BatchAddTracksSheet(
                         enabled = selectedTracks.isNotEmpty(),
                         modifier = Modifier.testTag("confirm_batch_add_button")
                     ) {
-                        Text("Agregar")
+                        Text(stringResource(R.string.action_add))
                     }
                 }
 
@@ -1614,12 +1642,12 @@ private fun BatchAddTracksSheet(
                     OutlinedTextField(
                         value = searchQuery,
                         onValueChange = { searchQuery = it },
-                        placeholder = { Text("Buscar canción o artista…") },
+                        placeholder = { Text(stringResource(R.string.placeholder_search_song_artist)) },
                         leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                         trailingIcon = {
                             if (searchQuery.isNotEmpty()) {
                                 IconButton(onClick = { searchQuery = "" }) {
-                                    Icon(Icons.Rounded.Clear, contentDescription = "Limpiar búsqueda")
+                                    Icon(Icons.Rounded.Clear, contentDescription = stringResource(R.string.action_clear_search))
                                 }
                             }
                         },
@@ -1641,7 +1669,7 @@ private fun BatchAddTracksSheet(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "Todas las canciones disponibles ya están en esta lista.",
+                            text = stringResource(R.string.empty_playlist_all_added),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center
@@ -1655,7 +1683,7 @@ private fun BatchAddTracksSheet(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "Sin coincidencias para «$searchQuery».",
+                            text = stringResource(R.string.label_playlists_search_none, searchQuery),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center

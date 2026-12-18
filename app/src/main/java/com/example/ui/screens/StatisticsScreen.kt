@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -108,9 +110,9 @@ fun StatisticsScreen(
         TopAppBar(
             title = {
                 Column {
-                    Text("Estadísticas", fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.label_statistics), fontWeight = FontWeight.Bold)
                     Text(
-                        text = "Reproducciones guardadas localmente",
+                        text = stringResource(R.string.label_local_plays),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -139,7 +141,7 @@ fun StatisticsScreen(
                 FilterChip(
                     selected = selectedPeriod == period,
                     onClick = { selectedPeriodName = period.name },
-                    label = { Text(period.label) },
+                    label = { Text(stringResource(period.labelRes)) },
                     modifier = Modifier.testTag("statistics_period_${period.name.lowercase()}")
                 )
             }
@@ -156,7 +158,7 @@ fun StatisticsScreen(
                 FilterChip(
                     selected = selectedSection == section,
                     onClick = { selectedSectionName = section.name },
-                    label = { Text(section.label) },
+                    label = { Text(stringResource(section.labelRes)) },
                     modifier = Modifier.testTag("statistics_section_${section.name.lowercase()}")
                 )
             }
@@ -169,7 +171,7 @@ fun StatisticsScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "$displayedCount canciones · ${formatDuration(totalDuration)}",
+                text = stringResource(R.string.label_song_duration, displayedCount, formatDuration(totalDuration)),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f)
@@ -181,7 +183,7 @@ fun StatisticsScreen(
                 ) {
                     Icon(Icons.Rounded.DeleteOutline, contentDescription = null)
                     Spacer(Modifier.width(6.dp))
-                    Text("Limpiar")
+                    Text(stringResource(R.string.action_clear))
                 }
             }
         }
@@ -197,9 +199,9 @@ fun StatisticsScreen(
             ) {
                 Text(
                     text = when (selectedSection) {
-                        StatisticsSection.TOP_TRACKS -> "Aún no hay reproducciones en este periodo."
-                        StatisticsSection.FAVORITES -> "Todavía no tienes canciones favoritas."
-                        StatisticsSection.HISTORY -> "Tu historial aparecerá aquí cuando reproduzcas música."
+                        StatisticsSection.TOP_TRACKS -> stringResource(R.string.label_statistics_empty_top_tracks)
+                        StatisticsSection.FAVORITES -> stringResource(R.string.label_statistics_empty_favorites)
+                        StatisticsSection.HISTORY -> stringResource(R.string.label_statistics_empty_history)
                     },
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -244,7 +246,7 @@ fun StatisticsScreen(
                             onEditTags = { onEditTags(track) },
                             trailingExtraContent = {
                                 Text(
-                                    text = "${entry.playCount}×",
+                                    text = stringResource(R.string.label_play_count_times, entry.playCount),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.padding(horizontal = 8.dp)
@@ -303,8 +305,8 @@ fun StatisticsScreen(
     if (showClearHistoryDialog) {
         AlertDialog(
             onDismissRequest = { showClearHistoryDialog = false },
-            title = { Text("Limpiar historial") },
-            text = { Text("Se borrará el historial local y se reiniciarán las estadísticas de reproducciones.") },
+            title = { Text(stringResource(R.string.dialog_history_delete)) },
+            text = { Text(stringResource(R.string.dialog_history_delete_message)) },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -313,12 +315,12 @@ fun StatisticsScreen(
                     },
                     modifier = Modifier.testTag("confirm_clear_play_history_button")
                 ) {
-                    Text("Limpiar")
+                    Text(stringResource(R.string.action_clear))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showClearHistoryDialog = false }) {
-                    Text("Cancelar")
+                    Text(stringResource(R.string.action_cancel))
                 }
             }
         )

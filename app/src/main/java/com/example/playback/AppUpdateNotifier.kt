@@ -38,10 +38,10 @@ object AppUpdateNotifier {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 UPDATE_CHANNEL_ID,
-                "Actualizaciones de Davoo Player",
+                context.getString(R.string.update_notification_channel_name),
                 NotificationManager.IMPORTANCE_DEFAULT
             ).apply {
-                description = "Avisos opcionales cuando hay una nueva versión disponible en GitHub"
+                description = context.getString(R.string.update_notification_channel_description)
             }
             manager.createNotificationChannel(channel)
         }
@@ -54,11 +54,11 @@ object AppUpdateNotifier {
 
         val notification = NotificationCompat.Builder(context, UPDATE_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification_music)
-            .setContentTitle("Nueva versión disponible: v${info.latestVersion}")
-            .setContentText("Pulsa para abrir GitHub en tu navegador y descargar la actualización")
+            .setContentTitle(context.getString(R.string.update_notification_title, info.latestVersion))
+            .setContentText(context.getString(R.string.update_notification_content))
             .setStyle(
                 NotificationCompat.BigTextStyle().bigText(
-                    "Davoo Player v${info.latestVersion} ya está disponible en GitHub. Pulsa para abrir el enlace en tu navegador."
+                    context.getString(R.string.update_notification_big_text, info.latestVersion)
                 )
             )
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)

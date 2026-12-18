@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import com.example.R
+import androidx.compose.ui.res.stringResource
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -642,7 +644,7 @@ fun LyricsShareSheet(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
-                        contentDescription = "Cerrar compartir"
+                        contentDescription = stringResource(R.string.label_close_share)
                     )
                 }
                 Column(
@@ -651,14 +653,14 @@ fun LyricsShareSheet(
                         .padding(horizontal = 6.dp)
                 ) {
                     Text(
-                        text = "Compartir fragmento",
+                        text = stringResource(R.string.label_share_clip),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "${track.title} · ${track.artist}",
+                        text = stringResource(R.string.label_current_track_line, track.title, track.artist),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -671,7 +673,7 @@ fun LyricsShareSheet(
                     border = BorderStroke(1.dp, cardHighlightAccent.copy(alpha = 0.45f))
                 ) {
                     Text(
-                        text = "${formatDuration(clipDurationMs)} / 01:30",
+                        text = stringResource(R.string.label_clip_counter, formatDuration(clipDurationMs)),
                         style = MaterialTheme.typography.labelMedium,
                         color = cardHighlightAccent,
                         fontWeight = FontWeight.SemiBold,
@@ -719,15 +721,24 @@ fun LyricsShareSheet(
                             ) {
                                 Icon(
                                     imageVector = if (isPreviewPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                    contentDescription = if (isPreviewPlaying) "Pausar vista previa" else "Reproducir vista previa",
+                                    contentDescription = stringResource(
+                                        if (isPreviewPlaying) R.string.action_pause_preview
+                                        else R.string.action_play_preview
+                                    ),
                                     tint = cardHighlightAccent,
                                     modifier = Modifier.size(20.dp)
                                 )
                                 Text(
                                     text = if (isPreviewPlaying) {
-                                        "Bucle en vivo · ${formatDurationDecimal(clipStartMs + previewElapsedMs)}"
+                                        stringResource(
+                                            R.string.label_preview_playing_time,
+                                            formatDurationDecimal(clipStartMs + previewElapsedMs)
+                                        )
                                     } else {
-                                        "Pausado · ${formatDurationDecimal(clipStartMs + previewElapsedMs)}"
+                                        stringResource(
+                                            R.string.label_preview_paused_time,
+                                            formatDurationDecimal(clipStartMs + previewElapsedMs)
+                                        )
                                     },
                                     style = MaterialTheme.typography.labelLarge,
                                     color = MaterialTheme.colorScheme.onSurface
@@ -770,7 +781,11 @@ fun LyricsShareSheet(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                     Text(
-                                        text = "${formatDurationDecimal(clipStartMs + previewElapsedMs)} / ${formatDurationDecimal(clipEndMs)}",
+                                        text = stringResource(
+                                            R.string.label_elapsed_duration,
+                                            formatDurationDecimal(clipStartMs + previewElapsedMs),
+                                            formatDurationDecimal(clipEndMs)
+                                        ),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = cardHighlightAccent,
                                         fontWeight = FontWeight.Medium
@@ -804,7 +819,7 @@ fun LyricsShareSheet(
                 item(key = "format_selector") {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            text = "Formato de exportación",
+                            text = stringResource(R.string.label_export_format),
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -828,7 +843,7 @@ fun LyricsShareSheet(
                                             modifier = Modifier.size(18.dp)
                                         )
                                     },
-                                    label = { Text(fmt.shortLabel) },
+                                    label = { Text(stringResource(fmt.shortLabelRes)) },
                                     colors = FilterChipDefaults.filterChipColors(
                                         selectedContainerColor = cardHighlightAccent.copy(alpha = 0.22f),
                                         selectedLabelColor = cardHighlightAccent,
@@ -853,7 +868,7 @@ fun LyricsShareSheet(
                 item(key = "template_orientation_selector") {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            text = "Diseño y orientación",
+                            text = stringResource(R.string.label_layout_orientation),
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -889,7 +904,7 @@ fun LyricsShareSheet(
                                     },
                                     label = {
                                         Text(
-                                            text = tmpl.shortLabel,
+                                            text = stringResource(tmpl.shortLabelRes),
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -931,7 +946,7 @@ fun LyricsShareSheet(
                                     },
                                     label = {
                                         Text(
-                                            text = orient.shortLabel,
+                                            text = stringResource(orient.shortLabelRes),
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -954,7 +969,7 @@ fun LyricsShareSheet(
                 item(key = "style_selector") {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            text = "Estilo visual y fondo",
+                            text = stringResource(R.string.label_visual_style_background),
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -972,7 +987,7 @@ fun LyricsShareSheet(
                                             modifier = Modifier.size(16.dp)
                                         )
                                     },
-                                    label = { Text("Solo letra") },
+                                    label = { Text(stringResource(R.string.label_only_lyrics)) },
                                     colors = FilterChipDefaults.filterChipColors(
                                         selectedContainerColor = cardHighlightAccent.copy(alpha = 0.22f),
                                         selectedLabelColor = cardHighlightAccent,
@@ -1015,7 +1030,7 @@ fun LyricsShareSheet(
                                             )
                                         }
                                     },
-                                    label = { Text(style.label) },
+                                    label = { Text(stringResource(style.labelRes)) },
                                     colors = FilterChipDefaults.filterChipColors(
                                         selectedContainerColor = cardHighlightAccent.copy(alpha = 0.22f),
                                         selectedLabelColor = cardHighlightAccent,
@@ -1053,7 +1068,10 @@ fun LyricsShareSheet(
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = if (customPhotoUri != null) "Cambiar foto" else "Foto de galería",
+                                    text = stringResource(
+                                        if (customPhotoUri != null) R.string.label_change_photo
+                                        else R.string.label_gallery_photo
+                                    ),
                                     maxLines = 1
                                 )
                             }
@@ -1062,7 +1080,7 @@ fun LyricsShareSheet(
                                     onClick = { customPhotoUri = null },
                                     modifier = Modifier.testTag("share_clear_photo_button")
                                 ) {
-                                    Text("Quitar foto")
+                                    Text(stringResource(R.string.action_remove_photo))
                                 }
                             }
                         }
@@ -1085,13 +1103,16 @@ fun LyricsShareSheet(
                                             modifier = Modifier.size(16.dp)
                                         )
                                         Text(
-                                            text = "Brillo y contraste de fondo",
+                                            text = stringResource(R.string.label_brightness_contrast),
                                             style = MaterialTheme.typography.labelMedium,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
                                     Text(
-                                        text = "${(backgroundBrightness * 100f).roundToInt()}%",
+                                        text = stringResource(
+                                            R.string.label_percent_value,
+                                            (backgroundBrightness * 100f).roundToInt()
+                                        ),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = cardHighlightAccent
                                     )
@@ -1117,7 +1138,7 @@ fun LyricsShareSheet(
                 item(key = "text_size_selector") {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(
-                            text = "Tamaño de letra",
+                            text = stringResource(R.string.label_font_size),
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -1133,7 +1154,7 @@ fun LyricsShareSheet(
                                 FilterChip(
                                     selected = selected,
                                     onClick = { selectedTextSize = textSize },
-                                    label = { Text(textSize.label) },
+                                    label = { Text(stringResource(textSize.labelRes)) },
                                     colors = FilterChipDefaults.filterChipColors(
                                         selectedContainerColor = cardHighlightAccent.copy(alpha = 0.22f),
                                         selectedLabelColor = cardHighlightAccent
@@ -1144,7 +1165,7 @@ fun LyricsShareSheet(
                         }
 
                         Text(
-                            text = "Tipografía",
+                            text = stringResource(R.string.label_typeface),
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -1162,7 +1183,7 @@ fun LyricsShareSheet(
                                     onClick = { selectedFont = font },
                                     label = {
                                         Text(
-                                            text = font.label,
+                                            text = stringResource(font.labelRes),
                                             fontFamily = resolveComposeFontFamily(font)
                                         )
                                     },
@@ -1190,7 +1211,7 @@ fun LyricsShareSheet(
                                         modifier = Modifier.size(16.dp)
                                     )
                                 },
-                                label = { Text("Izquierda") },
+                                label = { Text(stringResource(R.string.label_left)) },
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = cardHighlightAccent.copy(alpha = 0.22f),
                                     selectedLabelColor = cardHighlightAccent,
@@ -1210,7 +1231,7 @@ fun LyricsShareSheet(
                                         modifier = Modifier.size(16.dp)
                                     )
                                 },
-                                label = { Text("Centrado") },
+                                label = { Text(stringResource(R.string.label_center)) },
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = cardHighlightAccent.copy(alpha = 0.22f),
                                     selectedLabelColor = cardHighlightAccent,
@@ -1229,15 +1250,15 @@ fun LyricsShareSheet(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Mostrar marca de agua",
+                                    text = stringResource(R.string.label_show_watermark),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
                                     text = if (lyricsOnlyMode) {
-                                        "Oculta automáticamente en modo Solo letra"
+                                        stringResource(R.string.label_watermark_hidden_lyrics_only)
                                     } else {
-                                        "Muestra \"Davoo Player\" en la parte inferior"
+                                        stringResource(R.string.label_watermark_shown)
                                     },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -1258,7 +1279,7 @@ fun LyricsShareSheet(
                     item(key = "resolution_selector") {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text(
-                                text = "Resolución de video",
+                                text = stringResource(R.string.label_video_resolution),
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -1273,7 +1294,7 @@ fun LyricsShareSheet(
                                         onClick = { selectedResolution = resolution },
                                         label = {
                                             Text(
-                                                text = resolution.label,
+                                                text = stringResource(resolution.labelRes),
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
@@ -1331,7 +1352,7 @@ fun LyricsShareSheet(
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Text(
-                                    text = "Idioma de la letra",
+                                    text = stringResource(R.string.label_lyrics_language),
                                     style = MaterialTheme.typography.labelLarge,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -1352,7 +1373,7 @@ fun LyricsShareSheet(
                                     FilterChip(
                                         selected = contentMode == mode,
                                         onClick = { contentMode = mode },
-                                        label = { Text(mode.label) },
+                                        label = { Text(stringResource(mode.labelRes)) },
                                         colors = FilterChipDefaults.filterChipColors(
                                             selectedContainerColor = cardHighlightAccent.copy(alpha = 0.22f),
                                             selectedLabelColor = cardHighlightAccent
@@ -1394,19 +1415,23 @@ fun LyricsShareSheet(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "Selecciona versos (máx. 1:30)",
+                                    text = stringResource(R.string.label_choose_verses),
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.SemiBold
                                 )
                                 Text(
-                                    text = "$selectedCount ${if (selectedCount == 1) "verso" else "versos"}",
+                                    text = stringResource(
+                                        if (selectedCount == 1) R.string.label_selected_verse
+                                        else R.string.label_selected_verses,
+                                        selectedCount
+                                    ),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = cardHighlightAccent
                                 )
                             }
                             if (syncedWindow?.wasClampedToMaxDuration == true) {
                                 Text(
-                                    text = "Clip ajustado automáticamente al máximo de 1:30 (90 segundos).",
+                                    text = stringResource(R.string.label_auto_clip_limit),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -1603,7 +1628,10 @@ fun LyricsShareSheet(
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Text(
-                                        text = savedToDeviceNotice ?: "Listo: ${exportState.fileName}",
+                                        text = savedToDeviceNotice ?: stringResource(
+                                            R.string.label_export_ready_filename,
+                                            exportState.fileName
+                                        ),
                                         style = MaterialTheme.typography.labelMedium,
                                         color = if (savedToDeviceNotice != null) cardHighlightAccent else MaterialTheme.colorScheme.onSurface,
                                         maxLines = 1,
@@ -1621,7 +1649,7 @@ fun LyricsShareSheet(
                                         modifier = Modifier.size(15.dp)
                                     )
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Otro", style = MaterialTheme.typography.labelSmall)
+                                    Text(stringResource(R.string.label_other), style = MaterialTheme.typography.labelSmall)
                                 }
                             }
                             Row(
@@ -1645,7 +1673,11 @@ fun LyricsShareSheet(
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
-                                        text = if (isSavingToDevice) "Guardando…" else "Guardar",
+                                        text = if (isSavingToDevice) {
+                                            stringResource(R.string.label_save_in_progress)
+                                        } else {
+                                            stringResource(R.string.action_save)
+                                        },
                                         maxLines = 1,
                                         fontWeight = FontWeight.SemiBold
                                     )
@@ -1669,7 +1701,7 @@ fun LyricsShareSheet(
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
-                                        text = "Compartir",
+                                        text = stringResource(R.string.action_share),
                                         maxLines = 1,
                                         fontWeight = FontWeight.Bold
                                     )
@@ -1714,9 +1746,9 @@ fun LyricsShareSheet(
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
                                     text = if (selectedFormat == ShareOutputFormat.VIDEO_MP4) {
-                                        "Exportar Video (.mp4)"
+                                        stringResource(R.string.action_export_video)
                                     } else {
-                                        "Exportar Imagen (.png)"
+                                        stringResource(R.string.action_export_image)
                                     },
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.Bold
@@ -1732,7 +1764,7 @@ fun LyricsShareSheet(
         if (isExportingActive) {
             val progress = (exportState as? ShareExportUiState.Exporting)?.progress ?: 0f
             val stageLabel = (exportState as? ShareExportUiState.Exporting)?.stageLabel
-                ?: "Preparando archivo…"
+                ?: stringResource(R.string.label_preparing_file)
 
             Box(
                 modifier = Modifier
@@ -1758,12 +1790,12 @@ fun LyricsShareSheet(
                         Text(
                             text = if (selectedFormat == ShareOutputFormat.VIDEO_MP4) {
                                 if (selectedOrientation == ShareOrientation.LANDSCAPE) {
-                                    "Generando video 16:9…"
+                                    stringResource(R.string.label_generating_video_landscape)
                                 } else {
-                                    "Generando video 9:16…"
+                                    stringResource(R.string.label_generating_video_portrait)
                                 }
                             } else {
-                                "Generando tarjeta PNG…"
+                                stringResource(R.string.label_generating_png_card)
                             },
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
@@ -1785,7 +1817,10 @@ fun LyricsShareSheet(
                                 .testTag("share_export_progress_bar")
                         )
                         Text(
-                            text = "${(progress * 100f).roundToInt().coerceIn(0, 100)}%",
+                            text = stringResource(
+                                R.string.label_percent_value,
+                                (progress * 100f).roundToInt().coerceIn(0, 100)
+                            ),
                             style = MaterialTheme.typography.labelLarge,
                             color = cardHighlightAccent,
                             fontWeight = FontWeight.SemiBold
@@ -1794,7 +1829,7 @@ fun LyricsShareSheet(
                             onClick = onCancelExport,
                             modifier = Modifier.testTag("share_cancel_export_button")
                         ) {
-                            Text("Cancelar")
+                            Text(stringResource(R.string.action_cancel))
                         }
                     }
                 }
@@ -1871,7 +1906,7 @@ private fun ManualVideoTrimCard(
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
-                        text = "Recorte manual (${formatDurationDecimal(durationMs)})",
+                        text = stringResource(R.string.label_manual_crop, formatDurationDecimal(durationMs)),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -1882,7 +1917,7 @@ private fun ManualVideoTrimCard(
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                         modifier = Modifier.testTag("share_trim_reset_button")
                     ) {
-                        Text("Restablecer", style = MaterialTheme.typography.labelSmall)
+                        Text(stringResource(R.string.action_reset), style = MaterialTheme.typography.labelSmall)
                     }
                 }
             }
@@ -1909,14 +1944,14 @@ private fun ManualVideoTrimCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Inicio · ${formatDurationDecimal(startMs)}",
+                    text = stringResource(R.string.label_clip_start, formatDurationDecimal(startMs)),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier.testTag("share_trim_start_label")
                 )
                 Text(
-                    text = "Fin · ${formatDurationDecimal(endMs)}",
+                    text = stringResource(R.string.label_clip_end, formatDurationDecimal(endMs)),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                     fontWeight = FontWeight.Medium,
@@ -2326,7 +2361,7 @@ private fun PreviewFooterProgress(
                             .background(accentColor)
                     )
                     Text(
-                        text = "Davoo Player",
+                        text = stringResource(R.string.app_name),
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = if (compact) 5.8.sp else 6.8.sp),
                         fontWeight = FontWeight.Bold,
                         color = Color.White.copy(alpha = 0.85f)
@@ -2743,12 +2778,16 @@ private fun UnsyncedClipRangeSelectorCard(
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Selector de fragmento (15s – 1:30)",
+                        text = stringResource(R.string.label_clip_selector),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        text = "Inicio ${formatDuration(startMs)} · Fin ${formatDuration(startMs + durationMs)}",
+                        text = stringResource(
+                            R.string.label_clip_start_end,
+                            formatDuration(startMs),
+                            formatDuration(startMs + durationMs)
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -2757,7 +2796,7 @@ private fun UnsyncedClipRangeSelectorCard(
 
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    text = "Posición en la canción",
+                    text = stringResource(R.string.label_excerpt_position),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -2779,14 +2818,14 @@ private fun UnsyncedClipRangeSelectorCard(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text("0:00", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(R.string.label_time_zero), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(formatDuration(trackDurationMs), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    text = "Duración del clip: ${formatDuration(durationMs)} (máx. 1:30)",
+                    text = stringResource(R.string.label_clip_duration_max, formatDuration(durationMs)),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -2829,7 +2868,7 @@ private fun UnsyncedClipRangeSelectorCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Mostrar extracto de letra en la tarjeta",
+                        text = stringResource(R.string.label_show_lyrics_excerpt),
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.weight(1f)
                     )

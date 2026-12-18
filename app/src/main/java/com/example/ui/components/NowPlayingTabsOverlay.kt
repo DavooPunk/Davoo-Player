@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import com.example.R
+import androidx.compose.ui.res.stringResource
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -87,13 +89,13 @@ import com.example.playback.rememberAudioOutputDeviceInfo
 import kotlinx.coroutines.flow.StateFlow
 
 enum class NowPlayingTab(
-    val label: String,
+    val labelRes: Int,
     val tag: String,
     val icon: ImageVector
 ) {
-    QUEUE("Cola", "now_playing_tab_queue", Icons.AutoMirrored.Rounded.QueueMusic),
-    LYRICS("Letras", "now_playing_tab_lyrics", Icons.Rounded.Lyrics),
-    INFO("Info", "now_playing_tab_info", Icons.Rounded.Info)
+    QUEUE(R.string.label_queue, "now_playing_tab_queue", Icons.AutoMirrored.Rounded.QueueMusic),
+    LYRICS(R.string.label_lyrics, "now_playing_tab_lyrics", Icons.Rounded.Lyrics),
+    INFO(R.string.label_info, "now_playing_tab_info", Icons.Rounded.Info)
 }
 
 @Composable
@@ -208,7 +210,7 @@ fun NowPlayingTabsOverlay(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.KeyboardArrowDown,
-                                contentDescription = "Colapsar vista",
+                                contentDescription = stringResource(R.string.action_collapse_view),
                                 tint = palette.primaryFg,
                                 modifier = Modifier.size(28.dp)
                             )
@@ -227,7 +229,9 @@ fun NowPlayingTabsOverlay(
                             ) {
                                 Icon(
                                     imageVector = if (playbackState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                    contentDescription = if (playbackState.isPlaying) "Pausar" else "Reproducir",
+                                    contentDescription = stringResource(
+                                        if (playbackState.isPlaying) R.string.action_pause else R.string.action_play
+                                    ),
                                     tint = palette.onAccentContent,
                                     modifier = Modifier.size(22.dp)
                                 )
@@ -317,7 +321,7 @@ fun NowPlayingTabsOverlay(
                                     )
                                     Spacer(modifier = Modifier.width(4.dp))
                                     Text(
-                                        text = tab.label,
+                                        text = stringResource(tab.labelRes),
                                         style = MaterialTheme.typography.labelMedium,
                                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                         color = if (selected) palette.primaryFg else palette.secondaryFg,
@@ -428,7 +432,9 @@ fun NowPlayingTabsOverlay(
                     ) {
                         Icon(
                             imageVector = if (playbackState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                            contentDescription = if (playbackState.isPlaying) "Pausar" else "Reproducir",
+                            contentDescription = stringResource(
+                                if (playbackState.isPlaying) R.string.action_pause else R.string.action_play
+                            ),
                             tint = palette.onAccentContent,
                             modifier = Modifier.size(22.dp)
                         )
@@ -442,7 +448,7 @@ fun NowPlayingTabsOverlay(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.KeyboardArrowDown,
-                        contentDescription = "Colapsar vista",
+                        contentDescription = stringResource(R.string.action_collapse_view),
                         tint = palette.primaryFg,
                         modifier = Modifier.size(28.dp)
                     )
@@ -490,7 +496,7 @@ fun NowPlayingTabsOverlay(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = tab.label,
+                                text = stringResource(tab.labelRes),
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                 color = if (selected) palette.primaryFg else palette.secondaryFg,
@@ -633,56 +639,52 @@ private fun NowPlayingInfoTabBody(
         ?: track.format.label
     val sizeStr = formatFileSize(track.sizeBytes)
 
-    val infoEntries = remember(
-        track.id,
-        resolvedTitle,
-        resolvedArtist,
-        resolvedAlbum,
-        resolvedAlbumArtist,
-        resolvedGenre,
-        resolvedYear,
-        resolvedTrackNum,
-        resolvedDuration,
-        techBadge,
-        sizeStr,
-        metadata?.hasEmbeddedArtwork,
-        outputDevice.shortBadgeLabel,
-        outputDevice.supportedSampleRatesHz,
-        outputDevice.maxBitDepthLabel
-    ) {
-        buildList {
-            add(InfoDetailEntry("title", "Título", resolvedTitle))
-            add(InfoDetailEntry("artist", "Artista", resolvedArtist))
-            add(InfoDetailEntry("album", "Álbum", resolvedAlbum))
-            add(InfoDetailEntry("album_artist", "Artista del álbum", resolvedAlbumArtist))
-            if (resolvedGenre.isNotBlank()) add(InfoDetailEntry("genre", "Género", resolvedGenre))
-            if (resolvedYear != null) add(InfoDetailEntry("year", "Año", resolvedYear))
-            if (resolvedTrackNum != null) add(InfoDetailEntry("track_num", "N.º de pista", resolvedTrackNum))
-            add(InfoDetailEntry("duration", "Duración", resolvedDuration))
-            add(InfoDetailEntry("format", "Calidad y formato", techBadge))
-            if (sizeStr.isNotEmpty()) add(InfoDetailEntry("size", "Tamaño", sizeStr))
-            add(InfoDetailEntry("folder", "Carpeta", track.folderName))
+    val infoEntries = buildList {
+            add(InfoDetailEntry("title", stringResource(R.string.label_metadata_title), resolvedTitle))
+            add(InfoDetailEntry("artist", stringResource(R.string.label_metadata_artist), resolvedArtist))
+            add(InfoDetailEntry("album", stringResource(R.string.label_metadata_album), resolvedAlbum))
+            add(InfoDetailEntry("album_artist", stringResource(R.string.label_metadata_album_artist), resolvedAlbumArtist))
+            if (resolvedGenre.isNotBlank()) {
+                add(InfoDetailEntry("genre", stringResource(R.string.label_metadata_genre), resolvedGenre))
+            }
+            if (resolvedYear != null) {
+                add(InfoDetailEntry("year", stringResource(R.string.label_metadata_year), resolvedYear))
+            }
+            if (resolvedTrackNum != null) {
+                add(InfoDetailEntry("track_num", stringResource(R.string.label_metadata_track_number), resolvedTrackNum))
+            }
+            add(InfoDetailEntry("duration", stringResource(R.string.label_metadata_duration), resolvedDuration))
+            add(InfoDetailEntry("format", stringResource(R.string.label_metadata_quality_format), techBadge))
+            if (sizeStr.isNotEmpty()) {
+                add(InfoDetailEntry("size", stringResource(R.string.label_metadata_size), sizeStr))
+            }
+            add(InfoDetailEntry("folder", stringResource(R.string.label_metadata_folder), track.folderName))
             add(
                 InfoDetailEntry(
                     "embedded_art",
-                    "Carátula incrustada",
+                    stringResource(R.string.label_metadata_embedded_artwork),
                     if (metadata?.hasEmbeddedArtwork == true || track.albumArtUri != null) {
-                        "Disponible"
-                    } else "No detectada"
+                        stringResource(R.string.label_available)
+                    } else stringResource(R.string.label_not_detected)
                 )
             )
-            add(InfoDetailEntry("output_device", "Salida activa", outputDevice.shortBadgeLabel))
+            add(
+                InfoDetailEntry(
+                    "output_device",
+                    stringResource(R.string.label_metadata_active_output),
+                    outputDevice.shortBadgeLabel
+                )
+            )
             if (outputDevice.supportedSampleRatesHz.isNotEmpty()) {
                 val ratesSummary = outputDevice.supportedSampleRatesHz
                     .takeLast(4)
                     .joinToString(" / ") { hz ->
                         if (hz % 1000 == 0) "${hz / 1000} kHz" else "${hz / 1000.0} kHz"
                     }
-                add(InfoDetailEntry("dac_rates", "Frecuencias DAC", ratesSummary))
+                add(InfoDetailEntry("dac_rates", stringResource(R.string.label_metadata_dac_frequencies), ratesSummary))
             }
             outputDevice.maxBitDepthLabel?.let { depth ->
-                add(InfoDetailEntry("bit_depth", "Profundidad salida", depth))
-            }
+                add(InfoDetailEntry("bit_depth", stringResource(R.string.label_metadata_output_bit_depth), depth))
         }
     }
 
@@ -719,7 +721,11 @@ private fun NowPlayingInfoTabBody(
                             color = palette.primaryFg
                         )
                         Text(
-                            text = "Salida: ${outputDevice.shortBadgeLabel}${if (sizeStr.isNotEmpty()) " · $sizeStr" else ""}",
+                            text = stringResource(
+                                R.string.label_audio_output,
+                                outputDevice.shortBadgeLabel,
+                                if (sizeStr.isNotEmpty()) " · $sizeStr" else ""
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = palette.secondaryFg
                         )
@@ -745,7 +751,7 @@ private fun NowPlayingInfoTabBody(
                         ) {
                             Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Etiquetas", maxLines = 1)
+                            Text(stringResource(R.string.label_tags), maxLines = 1)
                         }
                     }
                     if (onOpenArtist != null && resolvedArtist.isNotBlank()) {
@@ -759,7 +765,7 @@ private fun NowPlayingInfoTabBody(
                         ) {
                             Icon(Icons.Rounded.Person, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Artista", maxLines = 1)
+                            Text(stringResource(R.string.label_artist), maxLines = 1)
                         }
                     }
                     if (onOpenAlbum != null && resolvedAlbum.isNotBlank()) {
@@ -773,7 +779,7 @@ private fun NowPlayingInfoTabBody(
                         ) {
                             Icon(Icons.Rounded.Album, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Álbum", maxLines = 1)
+                            Text(stringResource(R.string.label_album), maxLines = 1)
                         }
                     }
                 }

@@ -87,6 +87,23 @@ object AudioTagWriter {
         AudioFormat.OGG -> ".ogg"
     }
 
+    fun createAlbumWritePermissionSender(
+        context: Context,
+        tracks: List<AudioTrack>
+    ): IntentSender? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
+        val mediaStoreUris = tracks
+            .filterNot { it.isSafImported || it.isDocumentTreeTrack }
+            .mapNotNull { track ->
+                Uri.parse(track.contentUri).takeIf { uri ->
+                    uri.scheme == "content" && uri.authority == MediaStore.AUTHORITY
+                }
+            }
+            .distinct()
+        if (mediaStoreUris.isEmpty()) return null
+        return MediaStore.createWriteRequest(context.contentResolver, mediaStoreUris).intentSender
+    }
+
     fun splitFileName(track: AudioTrack, context: Context? = null): TrackFileNameParts {
         val rawFromPath = track.filePath
             .substringAfterLast('/')

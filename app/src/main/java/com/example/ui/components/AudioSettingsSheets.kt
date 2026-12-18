@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import com.example.R
+import androidx.compose.ui.res.stringResource
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -185,11 +187,11 @@ fun EqualizerAndDspSheet(
                     )
                     Column {
                         Text(
-                            text = "Ecualizador Pro y DSP",
+                            text = stringResource(R.string.label_eq_professional),
                             style = MaterialTheme.typography.titleLarge
                         )
                         Text(
-                            text = "Curva interactiva · 10 bandas · Preamp · AutoEq",
+                            text = stringResource(R.string.label_eq_summary),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -201,7 +203,7 @@ fun EqualizerAndDspSheet(
                         .minimumInteractiveComponentSize()
                         .testTag("close_equalizer_button")
                 ) {
-                    Icon(Icons.Rounded.Close, contentDescription = "Cerrar ecualizador")
+                    Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.label_close_equalizer))
                 }
             }
 
@@ -237,15 +239,20 @@ fun EqualizerAndDspSheet(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Ecualizador de 10 bandas",
+                            text = stringResource(R.string.label_eq_ten_band),
                             style = MaterialTheme.typography.titleSmall
                         )
-                        val activeLabel = draftSettings.activeProfileName ?: draftSettings.eqPreset.label
+                        val activeLabel = draftSettings.activeProfileName
+                            ?: stringResource(draftSettings.eqPreset.labelRes)
                         Text(
                             text = if (draftSettings.eqEnabled) {
-                                "Activo: $activeLabel · Preamp ${String.format(Locale.US, "%+.1f dB", draftSettings.preampDb)}"
+                                stringResource(
+                                    R.string.label_eq_active_preamp,
+                                    activeLabel,
+                                    String.format(Locale.US, "%+.1f dB", draftSettings.preampDb)
+                                )
                             } else {
-                                "Desactivado (respuesta plana)"
+                                stringResource(R.string.label_eq_disabled_flat_response)
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = if (draftSettings.eqEnabled) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -282,11 +289,11 @@ fun EqualizerAndDspSheet(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Preamp (Preamplificador)",
+                                text = stringResource(R.string.label_preamp),
                                 style = MaterialTheme.typography.titleSmall
                             )
                             Text(
-                                text = "Compensa picos positivos para evitar distorsión (clipping)",
+                                text = stringResource(R.string.label_preamp_clipping),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -303,7 +310,7 @@ fun EqualizerAndDspSheet(
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                                 modifier = Modifier.testTag("preamp_auto_button")
                             ) {
-                                Text("Auto", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
+                                Text(stringResource(R.string.label_equalizer_auto), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
                             }
                             Text(
                                 text = String.format(Locale.US, "%+.1f dB", draftSettings.preampDb),
@@ -322,7 +329,7 @@ fun EqualizerAndDspSheet(
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.RestartAlt,
-                                    contentDescription = "Restablecer preamp a 0 dB",
+                                    contentDescription = stringResource(R.string.label_reset_preamp),
                                     modifier = Modifier.size(18.dp),
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -376,7 +383,7 @@ fun EqualizerAndDspSheet(
                                 modifier = Modifier.size(18.dp)
                             )
                             Text(
-                                text = "Perfiles de audífonos (AutoEq)",
+                                text = stringResource(R.string.label_headphone_profiles),
                                 style = MaterialTheme.typography.titleSmall,
                                 color = MaterialTheme.colorScheme.primary,
                                 maxLines = 1,
@@ -398,7 +405,7 @@ fun EqualizerAndDspSheet(
                         ) {
                             Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Importar .txt", style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(stringResource(R.string.action_import_txt), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         OutlinedButton(
                             onClick = {
@@ -412,7 +419,7 @@ fun EqualizerAndDspSheet(
                         ) {
                             Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Guardar perfil", style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(stringResource(R.string.action_save_profile), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
 
@@ -421,7 +428,7 @@ fun EqualizerAndDspSheet(
                         onValueChange = { headphoneQuery = it },
                         placeholder = {
                             Text(
-                                text = "Buscar modelo (Sony, AirPods, HD 600, KZ…)",
+                                text = stringResource(R.string.placeholder_headphone_model),
                                 style = MaterialTheme.typography.bodySmall
                             )
                         },
@@ -431,7 +438,7 @@ fun EqualizerAndDspSheet(
                         trailingIcon = {
                             if (headphoneQuery.isNotEmpty()) {
                                 IconButton(onClick = { headphoneQuery = "" }) {
-                                    Icon(Icons.Rounded.Clear, contentDescription = "Limpiar filtro de audífonos")
+                                    Icon(Icons.Rounded.Clear, contentDescription = stringResource(R.string.label_clear_headphone_filter))
                                 }
                             }
                         },
@@ -450,7 +457,7 @@ fun EqualizerAndDspSheet(
 
                     if (filteredProfiles.isEmpty()) {
                         Text(
-                            text = "No se encontraron perfiles para «$headphoneQuery»",
+                            text = stringResource(R.string.label_headphone_no_profiles, headphoneQuery),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -538,7 +545,10 @@ fun EqualizerAndDspSheet(
                                                     ) {
                                                         Icon(
                                                             imageVector = Icons.Rounded.Edit,
-                                                            contentDescription = "Renombrar perfil ${profile.model}",
+                                                            contentDescription = stringResource(
+                                                                R.string.label_rename_profile_dynamic,
+                                                                profile.model
+                                                            ),
                                                             tint = MaterialTheme.colorScheme.primary,
                                                             modifier = Modifier.size(16.dp)
                                                         )
@@ -551,7 +561,10 @@ fun EqualizerAndDspSheet(
                                                     ) {
                                                         Icon(
                                                             imageVector = Icons.Rounded.DeleteOutline,
-                                                            contentDescription = "Eliminar perfil ${profile.model}",
+                                                            contentDescription = stringResource(
+                                                                R.string.label_delete_profile_dynamic,
+                                                                profile.model
+                                                            ),
                                                             tint = MaterialTheme.colorScheme.error,
                                                             modifier = Modifier.size(16.dp)
                                                         )
@@ -566,7 +579,11 @@ fun EqualizerAndDspSheet(
                                             overflow = TextOverflow.Ellipsis
                                         )
                                         Text(
-                                            text = "${profile.formFactor} · ${String.format(Locale.US, "%+.1f dB", profile.preampDb)}",
+                                            text = stringResource(
+                                                R.string.label_profile_preamp,
+                                                profile.formFactor,
+                                                String.format(Locale.US, "%+.1f dB", profile.preampDb)
+                                            ),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 1,
@@ -616,7 +633,7 @@ fun EqualizerAndDspSheet(
                                 )
                             )
                         },
-                        label = { Text(preset.label) },
+                        label = { Text(stringResource(preset.labelRes)) },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.2f),
                             selectedLabelColor = MaterialTheme.colorScheme.secondary
@@ -643,7 +660,7 @@ fun EqualizerAndDspSheet(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Curva de respuesta interactiva",
+                            text = stringResource(R.string.label_interactive_curve),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.SemiBold
@@ -653,7 +670,7 @@ fun EqualizerAndDspSheet(
                             val freq = if (hz >= 1000) "${hz / 1000} kHz" else "$hz Hz"
                             val dbVal = draftSettings.bandGainsMb.getOrElse(bIdx) { 0 } / 100f
                             "$freq · ${String.format(Locale.US, "%+.1f dB", dbVal)}"
-                        } ?: "Desliza sobre la gráfica"
+                        } ?: stringResource(R.string.label_swipe_chart)
                         Text(
                             text = activeBandLabel,
                             style = MaterialTheme.typography.labelSmall,
@@ -809,14 +826,14 @@ fun EqualizerAndDspSheet(
                         )
                         Column {
                             Text(
-                                text = "Normalizar volumen",
+                                text = stringResource(R.string.label_normalize_volume),
                                 style = MaterialTheme.typography.titleSmall
                             )
                             Text(
                                 text = if (draftSettings.replayGainEnabled) {
-                                    "Activo · Equilibra pistas automáticamente (ReplayGain + nivelador)"
+                                    stringResource(R.string.label_replaygain_enabled)
                                 } else {
-                                    "Desactivado · Volumen original de cada canción"
+                                    stringResource(R.string.label_replaygain_disabled)
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = if (draftSettings.replayGainEnabled) MaterialTheme.colorScheme.secondary
@@ -836,7 +853,7 @@ fun EqualizerAndDspSheet(
 
             // Bass Boost & Virtualizer
             Text(
-                text = "Refuerzo y espacialidad",
+                text = stringResource(R.string.label_spatial_audio),
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.primary
             )
@@ -854,9 +871,9 @@ fun EqualizerAndDspSheet(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text("Refuerzo de graves (Bass Boost)", style = MaterialTheme.typography.bodyMedium)
+                        Text(stringResource(R.string.label_bass_boost), style = MaterialTheme.typography.bodyMedium)
                         Text(
-                            text = "${draftSettings.bassBoostStrength / 10}%",
+                            text = stringResource(R.string.label_strength_percent, draftSettings.bassBoostStrength / 10),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary
                         )
@@ -876,9 +893,9 @@ fun EqualizerAndDspSheet(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text("Virtualizador envolvente (3D)", style = MaterialTheme.typography.bodyMedium)
+                        Text(stringResource(R.string.label_virtualizer), style = MaterialTheme.typography.bodyMedium)
                         Text(
-                            text = "${draftSettings.virtualizerStrength / 10}%",
+                            text = stringResource(R.string.label_strength_percent, draftSettings.virtualizerStrength / 10),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.secondary
                         )
@@ -904,7 +921,7 @@ fun EqualizerAndDspSheet(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Icon(Icons.Rounded.Tune, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-                Text("Transición, velocidad y balance", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                Text(stringResource(R.string.label_transition_speed_balance), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -914,19 +931,23 @@ fun EqualizerAndDspSheet(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Crossfade entre canciones", style = MaterialTheme.typography.bodyMedium)
+                        Text(stringResource(R.string.label_crossfade), style = MaterialTheme.typography.bodyMedium)
                         Text(
                             text = if (draftSettings.crossfadeSeconds > 0) {
-                                "Mezcla continua con solapamiento real de ${draftSettings.crossfadeSeconds} s"
+                                stringResource(R.string.label_crossfade_enabled, draftSettings.crossfadeSeconds)
                             } else {
-                                "Desactivado · Cambio directo según modo Gapless"
+                                stringResource(R.string.label_crossfade_disabled)
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     Text(
-                        text = if (draftSettings.crossfadeSeconds == 0) "Off" else "${draftSettings.crossfadeSeconds} s",
+                        text = if (draftSettings.crossfadeSeconds == 0) {
+                            stringResource(R.string.label_off)
+                        } else {
+                            stringResource(R.string.label_crossfade_seconds, draftSettings.crossfadeSeconds)
+                        },
                         style = MaterialTheme.typography.labelLarge,
                         color = if (draftSettings.crossfadeSeconds > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.testTag("crossfade_value_label")
@@ -956,7 +977,12 @@ fun EqualizerAndDspSheet(
                         FilterChip(
                             selected = draftSettings.crossfadeSeconds == sec,
                             onClick = { commitImmediate(draftSettings.copy(crossfadeSeconds = sec)) },
-                            label = { Text(if (sec == 0) "Off" else "${sec} s") },
+                            label = {
+                                Text(
+                                    if (sec == 0) stringResource(R.string.label_off)
+                                    else stringResource(R.string.label_seconds, sec)
+                                )
+                            },
                             modifier = Modifier.testTag("crossfade_chip_$sec")
                         )
                     }
@@ -969,7 +995,7 @@ fun EqualizerAndDspSheet(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Icon(Icons.Rounded.Speed, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Text("Velocidad de reproducción", style = MaterialTheme.typography.bodyMedium)
+                    Text(stringResource(R.string.label_playback_speed), style = MaterialTheme.typography.bodyMedium)
                 }
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(
@@ -981,7 +1007,7 @@ fun EqualizerAndDspSheet(
                         FilterChip(
                             selected = isSel,
                             onClick = { commitImmediate(draftSettings.copy(playbackSpeed = spd)) },
-                            label = { Text("${spd}x") },
+                            label = { Text(stringResource(R.string.label_speed, spd)) },
                             modifier = Modifier.testTag("speed_chip_${spd}")
                         )
                     }
@@ -994,11 +1020,17 @@ fun EqualizerAndDspSheet(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Balance estéreo (L / R)", style = MaterialTheme.typography.bodyMedium)
+                    Text(stringResource(R.string.label_balance), style = MaterialTheme.typography.bodyMedium)
                     val balText = when {
-                        draftSettings.stereoBalance < -0.05f -> "Izquierda ${(kotlin.math.abs(draftSettings.stereoBalance) * 100).roundToInt()}%"
-                        draftSettings.stereoBalance > 0.05f -> "Derecha ${(draftSettings.stereoBalance * 100).roundToInt()}%"
-                        else -> "Centro"
+                        draftSettings.stereoBalance < -0.05f -> stringResource(
+                            R.string.label_stereo_balance_left,
+                            (kotlin.math.abs(draftSettings.stereoBalance) * 100).roundToInt()
+                        )
+                        draftSettings.stereoBalance > 0.05f -> stringResource(
+                            R.string.label_stereo_balance_right,
+                            (draftSettings.stereoBalance * 100).roundToInt()
+                        )
+                        else -> stringResource(R.string.label_stereo_balance_center)
                     }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -1014,7 +1046,7 @@ fun EqualizerAndDspSheet(
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.RestartAlt,
-                                    contentDescription = "Centrar balance estéreo",
+                                    contentDescription = stringResource(R.string.label_stereo_balance),
                                     modifier = Modifier.size(18.dp),
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -1036,8 +1068,8 @@ fun EqualizerAndDspSheet(
 
             // Gapless Playback
             SettingToggleRow(
-                title = "Reproducción sin pausas (Gapless)",
-                subtitle = "Encadena álbumes en vivo o conceptuales sin silencios",
+                title = stringResource(R.string.label_gapless),
+                subtitle = stringResource(R.string.label_gapless_desc),
                 checked = draftSettings.gaplessEnabled,
                 onCheckedChange = { commitImmediate(draftSettings.copy(gaplessEnabled = it)) },
                 testTag = "gapless_switch"
@@ -1049,22 +1081,25 @@ fun EqualizerAndDspSheet(
     if (showSaveProfileDialog) {
         AlertDialog(
             onDismissRequest = { showSaveProfileDialog = false },
-            title = { Text("Guardar perfil de ecualización") },
+            title = { Text(stringResource(R.string.dialog_save_eq_profile)) },
             text = {
                 Column(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.testTag("custom_eq_profile_dialog")
                 ) {
                     Text(
-                        text = "Guarda la curva actual de 10 bandas y el preamp (${String.format(Locale.US, "%+.1f dB", draftSettings.preampDb)}) como perfil reutilizable.",
+                        text = stringResource(
+                            R.string.label_save_profile_description,
+                            String.format(Locale.US, "%+.1f dB", draftSettings.preampDb)
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     OutlinedTextField(
                         value = customProfileNameDraft,
                         onValueChange = { customProfileNameDraft = it },
-                        label = { Text("Nombre del perfil o audífonos") },
-                        placeholder = { Text("Ej. Mis IEMs, Studio Nocturno…") },
+                        label = { Text(stringResource(R.string.label_equalizer_profile)) },
+                        placeholder = { Text(stringResource(R.string.placeholder_equalizer_profile)) },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1084,12 +1119,12 @@ fun EqualizerAndDspSheet(
                     enabled = customProfileNameDraft.trim().isNotEmpty(),
                     modifier = Modifier.testTag("confirm_save_eq_profile_button")
                 ) {
-                    Text("Guardar")
+                    Text(stringResource(R.string.action_save))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showSaveProfileDialog = false }) {
-                    Text("Cancelar")
+                    Text(stringResource(R.string.action_cancel))
                 }
             }
         )
@@ -1098,7 +1133,7 @@ fun EqualizerAndDspSheet(
         val target = renameTargetProfile
         AlertDialog(
             onDismissRequest = { renameTargetProfile = null },
-            title = { Text("Renombrar perfil") },
+            title = { Text(stringResource(R.string.action_rename_profile)) },
             text = {
                 Column(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -1107,7 +1142,7 @@ fun EqualizerAndDspSheet(
                     OutlinedTextField(
                         value = renameProfileDraft,
                         onValueChange = { renameProfileDraft = it },
-                        label = { Text("Nuevo nombre del perfil") },
+                        label = { Text(stringResource(R.string.label_new_profile_name)) },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1127,12 +1162,12 @@ fun EqualizerAndDspSheet(
                     enabled = renameProfileDraft.trim().isNotEmpty(),
                     modifier = Modifier.testTag("confirm_rename_eq_profile_button")
                 ) {
-                    Text("Renombrar")
+                    Text(stringResource(R.string.label_rename))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { renameTargetProfile = null }) {
-                    Text("Cancelar")
+                    Text(stringResource(R.string.action_cancel))
                 }
             }
         )
@@ -1401,7 +1436,7 @@ fun SleepTimerSheet(
                         modifier = Modifier.weight(1f)
                     ) {
                         Icon(Icons.Rounded.Bedtime, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        Text("Temporizador de apagado", style = MaterialTheme.typography.titleLarge)
+                        Text(stringResource(R.string.label_sleep_timer), style = MaterialTheme.typography.titleLarge)
                     }
                     IconButton(
                         onClick = onDismiss,
@@ -1409,7 +1444,7 @@ fun SleepTimerSheet(
                             .minimumInteractiveComponentSize()
                             .testTag("close_sleep_timer_button")
                     ) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Cerrar temporizador")
+                        Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.label_close_timer))
                     }
                 }
 
@@ -1428,9 +1463,12 @@ fun SleepTimerSheet(
                     ) {
                         Text(
                             text = if (stopAfterCurrentTrack) {
-                                "Se detendrá al terminar esta canción"
+                                stringResource(R.string.label_sleep_timer_end_of_track)
                             } else {
-                                "Tiempo restante: ${formatDuration(remainingMs ?: 0L)}"
+                                stringResource(
+                                    R.string.label_sleep_timer_remaining,
+                                    formatDuration(remainingMs ?: 0L)
+                                )
                             },
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
@@ -1443,14 +1481,14 @@ fun SleepTimerSheet(
                             },
                             modifier = Modifier.testTag("cancel_sleep_timer_button")
                         ) {
-                            Text("Cancelar")
+                            Text(stringResource(R.string.action_cancel))
                         }
                     }
                 }
             }
 
             Text(
-                text = "Detener reproducción automáticamente después de:",
+                text = stringResource(R.string.label_stop_playback_after),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -1469,7 +1507,7 @@ fun SleepTimerSheet(
                             .weight(1f)
                             .testTag("sleep_timer_${mins}m")
                     ) {
-                        Text("$mins min")
+                        Text(stringResource(R.string.label_minute_count, mins))
                     }
                 }
             }
@@ -1487,7 +1525,7 @@ fun SleepTimerSheet(
                             .weight(1f)
                             .testTag("sleep_timer_${mins}m")
                     ) {
-                        Text("$mins min")
+                        Text(stringResource(R.string.label_minute_count, mins))
                     }
                 }
             }
@@ -1503,7 +1541,7 @@ fun SleepTimerSheet(
             ) {
                 Icon(Icons.Rounded.Bedtime, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Al finalizar la canción actual")
+                Text(stringResource(R.string.label_sleep_timer_finish))
             }
             }
         }

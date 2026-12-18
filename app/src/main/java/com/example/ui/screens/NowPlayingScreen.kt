@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
@@ -17,6 +19,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -47,6 +50,7 @@ import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.BluetoothAudio
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.Headphones
@@ -114,6 +118,7 @@ import com.example.model.VisualizerDensity
 import com.example.model.VisualizerPreferences
 import com.example.model.VisualizerStyle
 import com.example.playback.PlaybackPositionState
+import com.example.playback.PlaybackShuffleMode
 import com.example.playback.PlaybackUiState
 import com.example.playback.rememberAudioOutputDeviceInfo
 import com.example.ui.components.AudioAlbumArtThumbnail
@@ -144,7 +149,9 @@ fun NowPlayingScreen(
     onSeekForward: () -> Unit = {},
     onSkipPrevious: () -> Unit,
     onSkipNext: () -> Unit,
-    onToggleShuffle: () -> Unit,
+    onSkipCategory: (Int) -> Unit = {},
+    onToggleShuffle: () -> Unit = {},
+    onSetShuffleMode: (PlaybackShuffleMode) -> Unit = { onToggleShuffle() },
     onCycleRepeat: () -> Unit,
     onOpenQueue: () -> Unit,
     onAddToPlaylist: (AudioTrack) -> Unit,
@@ -175,6 +182,7 @@ fun NowPlayingScreen(
     val artworkStyle = uiCustomization.artworkStyle
     val progressStyle = uiCustomization.progressStyle
     val secondaryControls = uiCustomization.nowPlayingControls
+    var shuffleMenuExpanded by remember { mutableStateOf(false) }
     val customSliderTrackColor = remember(uiCustomization.sliderTrackArgb) {
         uiCustomization.sliderTrackArgb?.let { Color(it.toInt()) }
     }
@@ -285,9 +293,9 @@ fun NowPlayingScreen(
                 verticalArrangement = Arrangement.Center
             ) {
                 IconButton(onClick = onCollapse) {
-                    Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Cerrar")
+                    Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = stringResource(R.string.action_close))
                 }
-                Text("No hay ninguna pista seleccionada", style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.empty_track_selection), style = MaterialTheme.typography.titleMedium)
             }
             return
         }
@@ -351,7 +359,7 @@ fun NowPlayingScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.KeyboardArrowDown,
-                            contentDescription = "Minimizar reproductor",
+                            contentDescription = stringResource(R.string.action_minimize_player),
                             modifier = Modifier.size(28.dp)
                         )
                     }
@@ -363,7 +371,7 @@ fun NowPlayingScreen(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
-                            text = "REPRODUCIENDO DESDE",
+                            text = stringResource(R.string.label_playback_source),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -390,7 +398,7 @@ fun NowPlayingScreen(
                         ) {
                             Icon(
                                 imageVector = UiIconProvider.moreVert(iconStyle),
-                                contentDescription = "Más opciones de reproducción"
+                                contentDescription = stringResource(R.string.action_playback_options)
                             )
                         }
 
@@ -400,7 +408,7 @@ fun NowPlayingScreen(
                             modifier = Modifier.testTag("now_playing_more_dropdown")
                         ) {
                             DropdownMenuItem(
-                                text = { Text("Cola de reproducción") },
+                                text = { Text(stringResource(R.string.queue_title)) },
                                 leadingIcon = {
                                     Icon(Icons.AutoMirrored.Rounded.QueueMusic, contentDescription = null)
                                 },
@@ -413,8 +421,11 @@ fun NowPlayingScreen(
                             DropdownMenuItem(
                                 text = {
                                     Text(
-                                        if (audioSettings.eqEnabled) "Ecualizador (${audioSettings.eqPreset.label})"
-                                        else "Ecualizador y DSP"
+                                        if (audioSettings.eqEnabled) stringResource(
+                                            R.string.label_equalizer_preset,
+                                            stringResource(audioSettings.eqPreset.labelRes)
+                                        )
+                                        else stringResource(R.string.label_equalizer_and_dsp)
                                     )
                                 },
                                 leadingIcon = {
@@ -437,7 +448,7 @@ fun NowPlayingScreen(
                                 }
                             )
                             DropdownMenuItem(
-                                text = { Text("Guardar en lista") },
+                                text = { Text(stringResource(R.string.action_save_to_playlist)) },
                                 leadingIcon = {
                                     Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, contentDescription = null)
                                 },
@@ -448,7 +459,7 @@ fun NowPlayingScreen(
                                 modifier = Modifier.testTag("now_playing_menu_add_playlist")
                             )
                             DropdownMenuItem(
-                                text = { Text("Editar etiquetas") },
+                                text = { Text(stringResource(R.string.action_edit_tags)) },
                                 leadingIcon = {
                                     Icon(Icons.Rounded.Edit, contentDescription = null)
                                 },
@@ -459,7 +470,7 @@ fun NowPlayingScreen(
                                 modifier = Modifier.testTag("now_playing_menu_edit_tags")
                             )
                             DropdownMenuItem(
-                                text = { Text("Metadatos técnicos") },
+                                text = { Text(stringResource(R.string.action_technical_metadata)) },
                                 leadingIcon = {
                                     Icon(Icons.Rounded.Info, contentDescription = null)
                                 },
@@ -684,7 +695,7 @@ fun NowPlayingScreen(
                             ) {
                                 Icon(
                                     imageVector = outputIcon,
-                                    contentDescription = "Salida de audio activa",
+                                    contentDescription = stringResource(R.string.action_active_audio_output),
                                     tint = if (isExternalOutput) accentColor else badgeTextColor.copy(alpha = 0.85f),
                                     modifier = Modifier.size(12.dp)
                                 )
@@ -821,7 +832,9 @@ fun NowPlayingScreen(
                             ) {
                                 Icon(
                                     imageVector = UiIconProvider.favorite(iconStyle, track.isFavorite),
-                                    contentDescription = if (track.isFavorite) "Quitar de favoritas" else "Marcar favorita",
+                                    contentDescription = stringResource(
+                                        if (track.isFavorite) R.string.action_remove_favorite else R.string.action_add_favorite
+                                    ),
                                     tint = if (track.isFavorite) accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(26.dp)
                                 )
@@ -846,30 +859,89 @@ fun NowPlayingScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         if (secondaryControls.showShuffle) {
-                            IconButton(
-                                onClick = onToggleShuffle,
+                            Box(
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()
+                                    .size(48.dp)
+                                    .combinedClickable(
+                                        onClick = { shuffleMenuExpanded = true },
+                                        onLongClick = { shuffleMenuExpanded = true }
+                                    )
                                     .testTag("now_playing_shuffle_button")
                             ) {
-                                Icon(
-                                    imageVector = UiIconProvider.shuffle(iconStyle),
-                                    contentDescription = "Modo aleatorio",
-                                    tint = if (playbackState.shuffleEnabled) accentColor else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                                Box(
+                                    modifier = Modifier.align(Alignment.Center),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = UiIconProvider.shuffle(iconStyle),
+                                        contentDescription = stringResource(R.string.action_shuffle_mode),
+                                        tint = if (playbackState.shuffleEnabled) accentColor else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    if (playbackState.shuffleMode != PlaybackShuffleMode.OFF) {
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = accentColor,
+                                            modifier = Modifier
+                                                .align(Alignment.BottomEnd)
+                                                .padding(start = 16.dp, top = 14.dp)
+                                        ) {
+                                            Text(
+                                                text = stringResource(playbackState.shuffleMode.badgeRes),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = ThemePalette.bestContrastingTextColor(accentColor),
+                                                modifier = Modifier.padding(horizontal = 3.dp, vertical = 1.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                                DropdownMenu(
+                                    expanded = shuffleMenuExpanded,
+                                    onDismissRequest = { shuffleMenuExpanded = false }
+                                ) {
+                                    PlaybackShuffleMode.entries.forEach { mode ->
+                                        val labelRes = when (mode) {
+                                            PlaybackShuffleMode.OFF -> R.string.shuffle_mode_off
+                                            PlaybackShuffleMode.ALL -> R.string.shuffle_mode_all
+                                            PlaybackShuffleMode.SONGS -> R.string.shuffle_mode_songs
+                                            PlaybackShuffleMode.CATEGORIES -> R.string.shuffle_mode_categories
+                                            PlaybackShuffleMode.SONGS_AND_CATEGORIES -> R.string.shuffle_mode_songs_and_categories
+                                        }
+                                        DropdownMenuItem(
+                                            text = {
+                                                Text(stringResource(labelRes))
+                                            },
+                                            trailingIcon = {
+                                                if (playbackState.shuffleMode == mode) {
+                                                    Icon(Icons.Rounded.Check, contentDescription = null)
+                                                }
+                                            },
+                                            onClick = {
+                                                shuffleMenuExpanded = false
+                                                onSetShuffleMode(mode)
+                                            },
+                                            modifier = Modifier.testTag("shuffle_mode_${mode.name.lowercase()}")
+                                        )
+                                    }
+                                }
                             }
                         }
 
-                        IconButton(
-                            onClick = onSkipPrevious,
+                        Box(
                             modifier = Modifier
                                 .size(48.dp)
+                                .combinedClickable(
+                                    onClick = onSkipPrevious,
+                                    onLongClick = { onSkipCategory(-1) }
+                                )
                                 .testTag("now_playing_prev_button")
                         ) {
                             Icon(
                                 imageVector = UiIconProvider.skipPrevious(iconStyle),
-                                contentDescription = "Pista anterior",
-                                modifier = Modifier.size(32.dp)
+                                contentDescription = stringResource(R.string.action_previous_track),
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .align(Alignment.Center)
                             )
                         }
 
@@ -890,21 +962,28 @@ fun NowPlayingScreen(
                                 } else {
                                     UiIconProvider.play(iconStyle)
                                 },
-                                contentDescription = if (playbackState.isPlaying) "Pausar" else "Reproducir",
+                                contentDescription = stringResource(
+                                    if (playbackState.isPlaying) R.string.action_pause else R.string.action_play
+                                ),
                                 modifier = Modifier.size(34.dp)
                             )
                         }
 
-                        IconButton(
-                            onClick = onSkipNext,
+                        Box(
                             modifier = Modifier
                                 .size(48.dp)
+                                .combinedClickable(
+                                    onClick = onSkipNext,
+                                    onLongClick = { onSkipCategory(1) }
+                                )
                                 .testTag("now_playing_next_button")
                         ) {
                             Icon(
                                 imageVector = UiIconProvider.skipNext(iconStyle),
-                                contentDescription = "Siguiente pista",
-                                modifier = Modifier.size(32.dp)
+                                contentDescription = stringResource(R.string.action_next_track),
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .align(Alignment.Center)
                             )
                         }
 
@@ -921,7 +1000,7 @@ fun NowPlayingScreen(
                                         iconStyle,
                                         repeatOne = playbackState.repeatMode == Player.REPEAT_MODE_ONE
                                     ),
-                                    contentDescription = "Modo repetición",
+                                    contentDescription = stringResource(R.string.action_repeat),
                                     tint = if (repeatActive) accentColor else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
@@ -1033,13 +1112,13 @@ private fun NowPlayingYtTabButton(
         ) {
             Icon(
                 imageVector = tab.icon,
-                contentDescription = tab.label,
+                contentDescription = stringResource(tab.labelRes),
                 tint = accentColor,
                 modifier = Modifier.size(18.dp)
             )
             Spacer(modifier = Modifier.width(6.dp))
             Text(
-                text = tab.label,
+                text = stringResource(tab.labelRes),
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
@@ -1062,9 +1141,12 @@ private fun NowPlayingTimerMenuItem(
     val remainingMs = if (sleepTimerRemainingFlow != null) liveRemainingMs else fallbackRemainingMs
     val stopAfterCurrentTrack = if (stopAfterCurrentFlow != null) (liveStopAfter == true) else fallbackStopAfterCurrent
     val timerLabel = when {
-        stopAfterCurrentTrack -> "Temporizador: Al terminar"
-        remainingMs != null -> "Temporizador: ${formatDuration(remainingMs)}"
-        else -> "Temporizador"
+        stopAfterCurrentTrack -> stringResource(R.string.label_sleep_timer_end_of_track)
+        remainingMs != null -> stringResource(
+            R.string.label_sleep_timer_remaining,
+            formatDuration(remainingMs)
+        )
+        else -> stringResource(R.string.label_sleep_timer)
     }
     DropdownMenuItem(
         text = { Text(timerLabel) },

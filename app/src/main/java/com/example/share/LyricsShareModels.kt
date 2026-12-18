@@ -38,106 +38,106 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 enum class ShareOutputFormat(
-    val label: String,
-    val shortLabel: String,
+    val labelRes: Int,
+    val shortLabelRes: Int,
     val mimeType: String,
     val extension: String
 ) {
     VIDEO_MP4(
-        label = "Video con audio (.mp4)",
-        shortLabel = "Video .mp4",
+        labelRes = R.string.share_format_video,
+        shortLabelRes = R.string.share_format_video_short,
         mimeType = "video/mp4",
         extension = "mp4"
     ),
     IMAGE_PNG(
-        label = "Imagen estática (.png)",
-        shortLabel = "Imagen .png",
+        labelRes = R.string.share_format_image,
+        shortLabelRes = R.string.share_format_image_short,
         mimeType = "image/png",
         extension = "png"
     )
 }
 
 enum class ShareCardStyle(
-    val label: String,
-    val description: String
+    val labelRes: Int,
+    val descriptionRes: Int
 ) {
     DYNAMIC_ARTWORK(
-        label = "Color dinámico",
-        description = "Degradado extraído de la carátula"
+        labelRes = R.string.share_card_dynamic,
+        descriptionRes = R.string.share_card_dynamic_description
     ),
     COPPER_AMBER_DARK(
-        label = "Oscuro ámbar",
-        description = "Fondo elegante con acento CopperAmber"
+        labelRes = R.string.share_card_copper,
+        descriptionRes = R.string.share_card_copper_description
     ),
     BLURRED_ARTWORK(
-        label = "Carátula difuminada",
-        description = "Arte del álbum suavizado al fondo"
+        labelRes = R.string.share_card_blurred,
+        descriptionRes = R.string.share_card_blurred_description
     )
 }
 
 enum class ShareLyricsTextSize(
-    val label: String,
-    val shortLabel: String,
+    val labelRes: Int,
+    val shortLabelRes: Int,
     val multiplier: Float
 ) {
-    COMPACT("Estándar", "Estándar", 1.0f),
-    MEDIUM("Mediano", "Mediano", 1.25f),
-    LARGE("Grande", "Grande", 1.48f),
-    EXTRA_LARGE("Muy grande", "Extra", 1.72f)
+    COMPACT(R.string.share_text_size_compact, R.string.share_text_size_compact, 1.0f),
+    MEDIUM(R.string.share_text_size_medium, R.string.share_text_size_medium, 1.25f),
+    LARGE(R.string.share_text_size_large, R.string.share_text_size_large, 1.48f),
+    EXTRA_LARGE(R.string.share_text_size_extra_large, R.string.share_text_size_extra_short, 1.72f)
 }
 
 enum class ShareLyricsContentMode(
-    val label: String,
-    val shortLabel: String
+    val labelRes: Int,
+    val shortLabelRes: Int
 ) {
-    ORIGINAL("Original", "Original"),
-    BILINGUAL("Bilingüe", "Bilingüe"),
-    TRANSLATION_ONLY("Solo traducción", "Traducción")
+    ORIGINAL(R.string.share_content_original, R.string.share_content_original),
+    BILINGUAL(R.string.share_content_bilingual, R.string.share_content_bilingual),
+    TRANSLATION_ONLY(R.string.share_content_translation_only, R.string.share_content_translation_short)
 }
 
 enum class ShareLyricsFont(
-    val label: String
+    val labelRes: Int
 ) {
-    SANS("Sans"),
-    SERIF("Serif"),
-    PLUS_JAKARTA("Jakarta"),
-    OUTFIT("Outfit"),
-    JETBRAINS_MONO("Mono"),
-    CURSIVE("Cursiva")
+    SANS(R.string.share_font_sans),
+    SERIF(R.string.share_font_serif),
+    PLUS_JAKARTA(R.string.share_font_jakarta),
+    OUTFIT(R.string.share_font_outfit),
+    JETBRAINS_MONO(R.string.share_font_mono),
+    CURSIVE(R.string.share_font_cursive)
 }
 
 enum class ShareLyricsAlignment(
-    val label: String
+    val labelRes: Int
 ) {
-    LEFT("Izquierda"),
-    CENTER("Centrado")
+    LEFT(R.string.label_left),
+    CENTER(R.string.label_center)
 }
 
 enum class ShareOrientation(
-    val label: String,
-    val shortLabel: String
+    val labelRes: Int,
+    val shortLabelRes: Int
 ) {
-    PORTRAIT("Vertical (9:16)", "Vertical 9:16"),
-    LANDSCAPE("Horizontal (16:9)", "Horizontal 16:9")
+    PORTRAIT(R.string.share_orientation_portrait, R.string.share_orientation_portrait_short),
+    LANDSCAPE(R.string.share_orientation_landscape, R.string.share_orientation_landscape_short)
 }
 
 enum class ShareCardTemplate(
-    val label: String,
-    val shortLabel: String
+    val labelRes: Int,
+    val shortLabelRes: Int
 ) {
-    LYRICS_MENU("Menú de letras", "Menú letras"),
-    LANDSCAPE_PLAYER("Reproductor horizontal", "Repr. horizontal")
+    LYRICS_MENU(R.string.share_template_lyrics_menu, R.string.share_template_lyrics_menu_short),
+    LANDSCAPE_PLAYER(R.string.share_template_landscape_player, R.string.share_template_landscape_player_short)
 }
 
 enum class ShareVideoResolution(
-    val label: String,
-    val shortLabel: String,
+    val labelRes: Int,
+    val shortLabelRes: Int,
     val width: Int,
     val height: Int,
     val bitrateBps: Int
 ) {
-    HD_720P("720p HD (Ligero)", "720p", 720, 1280, 3_500_000),
-    FHD_1080P("1080p Full HD", "1080p", 1080, 1920, 6_500_000);
+    HD_720P(R.string.share_resolution_720p, R.string.share_resolution_720p_short, 720, 1280, 3_500_000),
+    FHD_1080P(R.string.share_resolution_1080p, R.string.share_resolution_1080p_short, 1080, 1920, 6_500_000);
 
     fun widthFor(orientation: ShareOrientation): Int =
         if (orientation == ShareOrientation.LANDSCAPE) height else width
@@ -1595,7 +1595,7 @@ object LyricsShareCardRenderer {
             typeface = uiBold
         }
         val titleLayout = buildBoundedStaticLayout(
-            text = spec.track.title.ifBlank { "Sin título" },
+            text = spec.track.title.ifBlank { context.getString(R.string.label_untitled_track) },
             paint = titlePaint,
             width = leftPaneWidth.toInt().coerceAtLeast(80),
             maxLines = 2,
@@ -1607,7 +1607,7 @@ object LyricsShareCardRenderer {
             typeface = uiRegular
         }
         val artistLayout = buildBoundedStaticLayout(
-            text = spec.track.artist.ifBlank { "Artista desconocido" },
+            text = spec.track.artist.ifBlank { context.getString(R.string.label_unknown_artist) },
             paint = artistPaint,
             width = leftPaneWidth.toInt().coerceAtLeast(80),
             maxLines = 1,
@@ -1775,7 +1775,7 @@ object LyricsShareCardRenderer {
             typeface = uiBold
         }
         val titleLayout = buildBoundedStaticLayout(
-            text = spec.track.title.ifBlank { "Sin título" },
+            text = spec.track.title.ifBlank { context.getString(R.string.label_untitled_track) },
             paint = titlePaint,
             width = headerTextWidth,
             maxLines = 2
@@ -1786,7 +1786,7 @@ object LyricsShareCardRenderer {
             typeface = uiRegular
         }
         val artistLayout = buildBoundedStaticLayout(
-            text = spec.track.artist.ifBlank { "Artista desconocido" },
+            text = spec.track.artist.ifBlank { context.getString(R.string.label_unknown_artist) },
             paint = artistPaint,
             width = headerTextWidth,
             maxLines = 1

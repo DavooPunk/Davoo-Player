@@ -127,6 +127,7 @@ import com.example.ai.LyricsTranslationUiState
 import com.example.data.repository.LrcLibLyricsFetcher
 import com.example.data.repository.PhysicalTagEditOutcome
 import com.example.data.repository.TrackTagEditRequest
+import com.example.data.repository.AudioTagWriter
 import com.example.model.AudioFormat
 import com.example.model.AudioTrack
 import com.example.model.AudioTrackMetadata
@@ -134,11 +135,17 @@ import com.example.model.ArtistGroup
 import com.example.model.LyricsData
 import com.example.model.NavTabId
 import com.example.model.PlaylistSummary
+import com.example.playback.PlaybackCategory
+import com.example.playback.PlaybackCategoryContext
+import com.example.playback.PlaybackCategoryType
+import com.example.playback.orderTracksByDiscAndTrack
 import com.example.model.SmartPlaylistType
 import com.example.model.UiConfigImportResult
 import com.example.model.UiCustomizationConfig
 import com.example.share.ShareExportUiState
 import com.example.ui.components.AppearanceCustomizationSheet
+import com.example.ui.components.AlbumMetadataEdit
+import com.example.ui.components.AlbumMetadataEditorDialog
 import com.example.ui.components.AudioAlbumArtThumbnail
 import com.example.ui.components.BatchAddToPlaylistBottomSheet
 import com.example.ui.components.BatchAutoTagSheet
@@ -195,7 +202,7 @@ sealed interface Route {
     data object Statistics : Route
 
     @Serializable
-    data class AlbumDetail(val albumName: String) : Route
+    data class AlbumDetail(val albumName: String, val artistName: String? = null) : Route
 
     @Serializable
     data class ArtistDetail(val artistName: String) : Route
@@ -266,6 +273,7 @@ fun SonoraApp(
     val lyricsTranslationState by viewModel.lyricsTranslationState.collectAsStateWithLifecycle()
     val preferredTranslationEngine by viewModel.preferredTranslationEngine.collectAsStateWithLifecycle()
     val deepSeekApiKey by viewModel.deepSeekApiKey.collectAsStateWithLifecycle()
+    val deepLApiKey by viewModel.deepLApiKey.collectAsStateWithLifecycle()
     val deepSeekTestState by viewModel.deepSeekConnectionTestState.collectAsStateWithLifecycle()
     val updateUiState by viewModel.updateUiState.collectAsStateWithLifecycle()
     val playHistory by viewModel.playHistory.collectAsStateWithLifecycle()
@@ -282,9 +290,20 @@ fun SonoraApp(
     val visualizerPreferences by viewModel.visualizerPreferences.collectAsStateWithLifecycle()
     val landscapeLyricsEnabled by viewModel.landscapeLyricsEnabled.collectAsStateWithLifecycle()
     val collectionLayoutPreferences by viewModel.collectionLayoutPreferences.collectAsStateWithLifecycle()
+    val fetchArtistInfoEnabled by viewModel.fetchArtistInfoEnabled.collectAsStateWithLifecycle()
+    val artistInfoState by viewModel.artistInfoState.collectAsStateWithLifecycle()
     val isBackupBusy by viewModel.isBackupBusy.collectAsStateWithLifecycle()
     val systemDark = isSystemInDarkTheme()
     var requestedSettingsTranslatorFocus by rememberSaveable { mutableStateOf(false) }
+    val albumPlaybackCategories = remember(uiState.albums) {
+        uiState.albums.map { album ->
+            PlaybackCategory(
+                id = "album:${album.artist}:${album.albumName}",
+                title = album.albumName,
+                tracks = orderTracksByDiscAndTrack(album.tracks)
+            )
+        }
+    }
 
     val visibleNavDestinations = remember(uiCustomization.navTabs, uiCustomization.iconStyle) {
         uiCustomization.navTabs
@@ -337,6 +356,12 @@ fun SonoraApp(
     var pendingMediaStoreDeleteTracks by remember { mutableStateOf<List<AudioTrack>>(emptyList()) }
     var pendingMediaStoreDeleteRequiresRetryAfterPerm by remember { mutableStateOf(false) }
     var pendingTagWriteRequest by remember { mutableStateOf<TrackTagEditRequest?>(null) }
+    var albumMetadataEditor by remember { mutableStateOf<com.example.model.AlbumGroup?>(null) }
+    var albumCoverUri by remember { mutableStateOf<String?>(null) }
+    var albumMetadataSaving by remember { mutableStateOf(false) }
+    var pendingAlbumMetadataEdit by remember {
+        mutableStateOf<Pair<List<AudioTrack>, AlbumMetadataEdit>?>(null)
+    }
     var singleTrackPendingDeleteConfirm by remember { mutableStateOf<AudioTrack?>(null) }
     var showQueueSheet by rememberSaveable { mutableStateOf(false) }
     var showEqualizerSheet by rememberSaveable { mutableStateOf(false) }
@@ -570,6 +595,20 @@ fun SonoraApp(
         }
     }
 
+    val pickAlbumCoverImageLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            }
+            albumCoverUri = uri.toString()
+        }
+    }
+
     val pickLrcFileLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
@@ -678,22 +717,28 @@ fun SonoraApp(
                     if (deletedNow.isNotEmpty()) {
                         viewModel.onPhysicalTracksDeleted(
                             deletedNow,
-                            if (deletedNow.size == 1) "Canción eliminada del dispositivo"
-                            else "${deletedNow.size} canciones eliminadas del dispositivo"
+                            if (deletedNow.size == 1) {
+                                context.getString(R.string.label_song_deleted_device)
+                            } else {
+                                context.getString(R.string.label_many_songs_deleted_device, deletedNow.size)
+                            }
                         )
                     } else {
-                        viewModel.notifyMessage("No se pudieron eliminar las canciones seleccionadas")
+                        viewModel.notifyMessage(context.getString(R.string.label_delete_tracks_failed))
                     }
                 }
             } else if (targets.isNotEmpty()) {
                 viewModel.onPhysicalTracksDeleted(
                     targets,
-                    if (targets.size == 1) "Canción eliminada del dispositivo"
-                    else "${targets.size} canciones eliminadas del dispositivo"
+                    if (targets.size == 1) {
+                        context.getString(R.string.label_song_deleted_device)
+                    } else {
+                        context.getString(R.string.label_many_songs_deleted_device, targets.size)
+                    }
                 )
             }
         } else {
-            viewModel.notifyMessage("Eliminación cancelada")
+            viewModel.notifyMessage(context.getString(R.string.label_delete_cancelled))
         }
     }
 
@@ -706,11 +751,87 @@ fun SonoraApp(
             coroutineScope.launch {
                 val outcome = viewModel.commitPhysicalTagEdit(pendingReq)
                 if (outcome is PhysicalTagEditOutcome.NeedsWritePermission) {
-                    viewModel.notifyMessage("No se obtuvo permiso para modificar este archivo en disco")
+                    viewModel.notifyMessage(context.getString(R.string.label_tag_write_permission_denied))
                 }
             }
         } else if (pendingReq != null) {
-            viewModel.notifyMessage("Edición de etiquetas cancelada")
+            viewModel.notifyMessage(context.getString(R.string.label_tag_edit_cancelled))
+        }
+    }
+
+    suspend fun persistAlbumMetadata(tracks: List<AudioTrack>, edit: AlbumMetadataEdit) {
+        albumMetadataSaving = true
+        var updatedCount = 0
+        var failedCount = 0
+        var permissionFailure = false
+        for (track in tracks) {
+            val request = TrackTagEditRequest(
+                track = track,
+                newFileNameBase = AudioTagWriter.splitFileName(track, context).baseName,
+                title = track.title,
+                artist = edit.artist,
+                album = edit.albumName,
+                albumArtist = edit.albumArtist,
+                genre = edit.genre,
+                year = edit.year,
+                trackNumber = track.trackNumber,
+                customArtworkUri = edit.coverUri
+            )
+            when (val outcome = viewModel.commitPhysicalTagEdit(request)) {
+                is PhysicalTagEditOutcome.Success -> updatedCount++
+                is PhysicalTagEditOutcome.Failure -> failedCount++
+                is PhysicalTagEditOutcome.NeedsWritePermission -> {
+                    permissionFailure = true
+                    break
+                }
+            }
+        }
+        viewModel.refreshLibrary()
+        if (permissionFailure) {
+            viewModel.notifyMessage(context.getString(R.string.message_album_metadata_write_permission_required))
+        } else if (failedCount == 0) {
+            viewModel.notifyMessage(context.getString(R.string.message_album_metadata_updated, updatedCount))
+        } else {
+            viewModel.notifyMessage(
+                context.getString(R.string.message_album_metadata_partial_failure, updatedCount, failedCount)
+            )
+        }
+        albumMetadataSaving = false
+        if (failedCount == 0 && !permissionFailure) {
+            albumMetadataEditor = null
+            albumCoverUri = null
+        }
+    }
+
+    val albumWritePermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        val pendingEdit = pendingAlbumMetadataEdit
+        pendingAlbumMetadataEdit = null
+        if (result.resultCode == Activity.RESULT_OK && pendingEdit != null) {
+            coroutineScope.launch {
+                persistAlbumMetadata(pendingEdit.first, pendingEdit.second)
+            }
+        } else if (pendingEdit != null) {
+            viewModel.notifyMessage(context.getString(R.string.label_tag_edit_cancelled))
+        }
+    }
+
+    val requestAlbumMetadataSave: (List<AudioTrack>, AlbumMetadataEdit) -> Unit = { tracks, edit ->
+        val permissionSender = AudioTagWriter.createAlbumWritePermissionSender(context, tracks)
+        if (permissionSender != null) {
+            pendingAlbumMetadataEdit = tracks to edit
+            val launched = runCatching {
+                albumWritePermissionLauncher.launch(IntentSenderRequest.Builder(permissionSender).build())
+            }.isSuccess
+            if (!launched) {
+                pendingAlbumMetadataEdit = null
+                viewModel.notifyMessage(context.getString(R.string.label_write_permission_request_failed))
+            }
+        } else {
+            coroutineScope.launch {
+                persistAlbumMetadata(tracks, edit)
+            }
         }
     }
 
@@ -757,11 +878,11 @@ fun SonoraApp(
                 if (totalDeleted.isNotEmpty()) {
                     val msg = if (mediaStoreTracks.isEmpty() && removeOnlySaf.isEmpty()) {
                         if (deletedSd.isNotEmpty() && physicallyDeletedSaf.isEmpty()) {
-                            if (deletedSd.size == 1) "Canción eliminada de la tarjeta SD"
-                            else "${deletedSd.size} canciones eliminadas de la tarjeta SD"
+                            if (deletedSd.size == 1) context.getString(R.string.message_track_deleted_sd)
+                            else context.getString(R.string.message_tracks_deleted_sd, deletedSd.size)
                         } else {
-                            if (totalDeleted.size == 1) "Canción eliminada del dispositivo"
-                            else "${totalDeleted.size} canciones eliminadas del dispositivo"
+                            if (totalDeleted.size == 1) context.getString(R.string.message_track_deleted)
+                            else context.getString(R.string.message_tracks_deleted, totalDeleted.size)
                         }
                     } else null
                     viewModel.onPhysicalTracksDeleted(totalDeleted, msg)
@@ -770,10 +891,10 @@ fun SonoraApp(
                 if (removeOnlySaf.isNotEmpty()) {
                     viewModel.removeImportedTracks(removeOnlySaf, showFeedback = false)
                     if (totalDeleted.isEmpty() && mediaStoreTracks.isEmpty()) {
-                        viewModel.notifyMessage("Quitada de la biblioteca (el proveedor no permite borrado físico)")
+                        viewModel.notifyMessage(context.getString(R.string.label_removed_without_physical_delete))
                     }
                 } else if (sdTreeTracks.isNotEmpty() && deletedSd.isEmpty() && physicallyDeletedSaf.isEmpty() && mediaStoreTracks.isEmpty()) {
-                    viewModel.notifyMessage("Android no permitió eliminar archivos de esta tarjeta SD (solo lectura)")
+                    viewModel.notifyMessage(context.getString(R.string.label_sd_card_read_only))
                 }
             }
         }
@@ -796,7 +917,7 @@ fun SonoraApp(
                     if (!launched) {
                         pendingMediaStoreDeleteTracks = emptyList()
                         pendingMediaStoreDeleteRequiresRetryAfterPerm = false
-                        viewModel.notifyMessage("No se pudo abrir el diálogo de eliminación del sistema")
+                        viewModel.notifyMessage(context.getString(R.string.label_system_delete_dialog_failed))
                     }
                 } else {
                     coroutineScope.launch {
@@ -831,8 +952,8 @@ fun SonoraApp(
                             viewModel.onPhysicalTracksDeleted(
                                 deletedNow,
                                 message = if (recoverableSender == null) {
-                                    if (deletedNow.size == 1) "Canción eliminada del dispositivo"
-                                    else "${deletedNow.size} canciones eliminadas del dispositivo"
+                                    if (deletedNow.size == 1) context.getString(R.string.message_track_deleted)
+                                    else context.getString(R.string.message_tracks_deleted, deletedNow.size)
                                 } else null
                             )
                         }
@@ -842,7 +963,7 @@ fun SonoraApp(
                             pendingMediaStoreDeleteRequiresRetryAfterPerm = true
                             deleteTracksLauncher.launch(IntentSenderRequest.Builder(sender).build())
                         } else if (deletedNow.isEmpty() && safTracks.isEmpty() && sdTreeTracks.isEmpty()) {
-                            viewModel.notifyMessage("No se pudieron eliminar las canciones seleccionadas")
+                            viewModel.notifyMessage(context.getString(R.string.label_delete_tracks_failed))
                         }
                     }
                 }
@@ -1195,7 +1316,8 @@ fun SonoraApp(
                                 onBatchAutoTagTracks = { tracks ->
                                     viewModel.openBatchAutoTag(tracks, onlyMissingByDefault = false)
                                 },
-                                onBatchDownloadLyrics = viewModel::openBatchLyrics
+                                onBatchDownloadLyrics = viewModel::openBatchLyrics,
+                                fastScrollStyle = collectionLayoutPreferences.fastScrollStyle
                             )
                         }
 
@@ -1256,6 +1378,10 @@ fun SonoraApp(
                                 replayGainCachedCount = replayGainScanState.cachedTracksCount,
                                 onOpenReplayGainScanner = viewModel::openReplayGainScanner,
                                 deepSeekApiKey = deepSeekApiKey,
+                                deepLApiKey = deepLApiKey,
+                                fetchArtistInfoEnabled = fetchArtistInfoEnabled,
+                                onToggleFetchArtistInfo = viewModel::setFetchArtistInfoEnabled,
+                                onSaveDeepLApiKey = viewModel::saveDeepLApiKey,
                                 deepSeekTestState = deepSeekTestState,
                                 onSaveDeepSeekApiKey = viewModel::saveDeepSeekApiKey,
                                 onTestDeepSeekConnection = viewModel::testDeepSeekConnection,
@@ -1280,14 +1406,24 @@ fun SonoraApp(
                                 onAlbumClick = { album ->
                                     navController.navigate(Route.AlbumDetail(album.albumName))
                                 },
-                                onPlayTracks = { tracks, index ->
+                                onPlayTracksWithContext = { tracks, index, categoryContext ->
                                     ensureNotificationPermissionForPlayback()
-                                    viewModel.playTracks(tracks, index, shuffle = false)
+                                    viewModel.playTracks(
+                                        tracks,
+                                        index,
+                                        shuffle = false,
+                                        categoryContext = categoryContext
+                                    )
                                 },
-                                onShuffleTracks = { tracks ->
+                                onShuffleTracksWithContext = { tracks, categoryContext ->
                                     ensureNotificationPermissionForPlayback()
                                     val randomStart = tracks.indices.randomOrNull() ?: 0
-                                    viewModel.playTracks(tracks, randomStart, shuffle = true)
+                                    viewModel.playTracks(
+                                        tracks,
+                                        randomStart,
+                                        shuffle = true,
+                                        categoryContext = categoryContext
+                                    )
                                 },
                                 onPlayNext = viewModel::playNext,
                                 onAddToQueue = viewModel::enqueueTrack,
@@ -1296,6 +1432,10 @@ fun SonoraApp(
                                 onShowLyrics = { track -> openLyricsForTrack(track, false) },
                                 onEditTags = openTagEditorForTrack,
                                 onShowMetadata = openMetadataForTrack,
+                                onEditAlbumMetadata = { album ->
+                                    albumCoverUri = null
+                                    albumMetadataEditor = album
+                                },
                                 onDeleteTrack = { track -> singleTrackPendingDeleteConfirm = track },
                                 onToggleFolderExclude = viewModel::toggleFolderExclusion,
                                 onOpenGlobalSearch = viewModel::openGlobalSearch,
@@ -1312,19 +1452,60 @@ fun SonoraApp(
 
                         composable<Route.AlbumDetail> { entry ->
                             val detail = entry.toRoute<Route.AlbumDetail>()
-                            val album = uiState.albums.find { it.albumName == detail.albumName }
+                            val albumCandidates = uiState.albums.filter { it.albumName == detail.albumName }
+                            val album = if (detail.artistName.isNullOrBlank()) {
+                                albumCandidates.firstOrNull()
+                            } else {
+                                albumCandidates.firstOrNull { candidate ->
+                                    candidate.artist.equals(detail.artistName, ignoreCase = true) ||
+                                        candidate.tracks.any { track ->
+                                            track.artist.equals(detail.artistName, ignoreCase = true) ||
+                                                track.albumArtist.equals(detail.artistName, ignoreCase = true)
+                                        }
+                                } ?: albumCandidates.firstOrNull()
+                            }
+                            val albumScope = if (detail.artistName.isNullOrBlank()) {
+                                albumPlaybackCategories
+                            } else {
+                                albumPlaybackCategories.filter { category ->
+                                    category.tracks.any { track ->
+                                        track.artist.equals(detail.artistName, ignoreCase = true) ||
+                                            track.albumArtist.equals(detail.artistName, ignoreCase = true)
+                                    }
+                                }
+                            }
+                            val albumContext = album?.let { selectedAlbum ->
+                                createPlaybackCategoryContext(
+                                    type = if (detail.artistName.isNullOrBlank()) PlaybackCategoryType.ALBUM
+                                    else PlaybackCategoryType.ARTIST_ALBUM,
+                                    categories = albumScope,
+                                    selectedTracks = selectedAlbum.tracks,
+                                    preferredCategoryId = "album:${selectedAlbum.artist}:${selectedAlbum.albumName}"
+                                )
+                            }
                             AlbumDetailScreen(
                                 album = album,
                                 playbackState = playbackState,
                                 onBack = safePopBackStack,
-                                onPlayTrack = { tracks, index ->
+                                playbackContext = albumContext,
+                                onPlayTrack = { tracks, index, categoryContext ->
                                     ensureNotificationPermissionForPlayback()
-                                    viewModel.playTracks(tracks, index, shuffle = false)
+                                    viewModel.playTracks(
+                                        tracks,
+                                        index,
+                                        shuffle = false,
+                                        categoryContext = categoryContext
+                                    )
                                 },
-                                onShuffleAlbum = { tracks ->
+                                onShuffleAlbum = { tracks, categoryContext ->
                                     ensureNotificationPermissionForPlayback()
                                     val randomStart = tracks.indices.randomOrNull() ?: 0
-                                    viewModel.playTracks(tracks, randomStart, shuffle = true)
+                                    viewModel.playTracks(
+                                        tracks,
+                                        randomStart,
+                                        shuffle = true,
+                                        categoryContext = categoryContext
+                                    )
                                 },
                                 onPlayNext = viewModel::playNext,
                                 onAddToQueue = viewModel::enqueueTrack,
@@ -1334,6 +1515,10 @@ fun SonoraApp(
                                 onShowLyrics = { track -> openLyricsForTrack(track, false) },
                                 onEditTags = openTagEditorForTrack,
                                 onShowMetadata = openMetadataForTrack,
+                                onEditAlbumMetadata = { editedAlbum ->
+                                    albumCoverUri = null
+                                    albumMetadataEditor = editedAlbum
+                                },
                                 onDeleteTrack = { track -> singleTrackPendingDeleteConfirm = track }
                             )
                         }
@@ -1377,19 +1562,38 @@ fun SonoraApp(
                                 artist = matchedArtist,
                                 fallbackArtistName = detail.artistName,
                                 artistAlbums = artistAlbums,
+                                artistInfoState = artistInfoState,
+                                fetchArtistInfoEnabled = fetchArtistInfoEnabled,
+                                onLoadArtistInfo = viewModel::loadArtistInfo,
+                                albumSortOrder = collectionLayoutPreferences.artistAlbumSortOrder,
+                                onAlbumSortOrderChange = { order ->
+                                    viewModel.updateCollectionLayoutPreferences(
+                                        collectionLayoutPreferences.copy(artistAlbumSortOrder = order)
+                                    )
+                                },
                                 playbackState = playbackState,
                                 onBack = safePopBackStack,
                                 onAlbumClick = { album ->
-                                    navController.navigate(Route.AlbumDetail(album.albumName))
+                                    navController.navigate(Route.AlbumDetail(album.albumName, normalizedName))
                                 },
-                                onPlayTrack = { tracks, index ->
+                                onPlayTrackWithContext = { tracks, index, categoryContext ->
                                     ensureNotificationPermissionForPlayback()
-                                    viewModel.playTracks(tracks, index, shuffle = false)
+                                    viewModel.playTracks(
+                                        tracks,
+                                        index,
+                                        shuffle = false,
+                                        categoryContext = categoryContext
+                                    )
                                 },
-                                onShuffleArtist = { tracks ->
+                                onShuffleArtistWithContext = { tracks, categoryContext ->
                                     ensureNotificationPermissionForPlayback()
                                     val randomStart = tracks.indices.randomOrNull() ?: 0
-                                    viewModel.playTracks(tracks, randomStart, shuffle = true)
+                                    viewModel.playTracks(
+                                        tracks,
+                                        randomStart,
+                                        shuffle = true,
+                                        categoryContext = categoryContext
+                                    )
                                 },
                                 onPlayNext = viewModel::playNext,
                                 onAddToQueue = viewModel::enqueueTrack,
@@ -1436,6 +1640,14 @@ fun SonoraApp(
                                 SmartPlaylistType.FAVORITES -> uiState.favoriteTracks
                                 SmartPlaylistType.RECENTLY_ADDED -> uiState.recentTracks
                             }
+                            val smartPlaylistContext = createPlaybackCategoryContext(
+                                type = PlaybackCategoryType.PLAYLIST,
+                                categories = listOf(
+                                    PlaybackCategory("smart:${type.name}", context.getString(type.titleRes), tracks)
+                                ),
+                                selectedTracks = tracks,
+                                preferredCategoryId = "smart:${type.name}"
+                            )
                             SmartPlaylistDetailScreen(
                                 type = type,
                                 tracks = tracks,
@@ -1443,12 +1655,22 @@ fun SonoraApp(
                                 onBack = safePopBackStack,
                                 onPlayTracks = { list, index ->
                                     ensureNotificationPermissionForPlayback()
-                                    viewModel.playTracks(list, index, shuffle = false)
+                                    viewModel.playTracks(
+                                        list,
+                                        index,
+                                        shuffle = false,
+                                        categoryContext = smartPlaylistContext
+                                    )
                                 },
                                 onShuffleTracks = { list ->
                                     ensureNotificationPermissionForPlayback()
                                     val randomStart = list.indices.randomOrNull() ?: 0
-                                    viewModel.playTracks(list, randomStart, shuffle = true)
+                                    viewModel.playTracks(
+                                        list,
+                                        randomStart,
+                                        shuffle = true,
+                                        categoryContext = smartPlaylistContext
+                                    )
                                 },
                                 onPlayNext = viewModel::playNext,
                                 onAddToQueue = viewModel::enqueueTrack,
@@ -1465,6 +1687,23 @@ fun SonoraApp(
                         composable<Route.PlaylistDetail> { entry ->
                             val detail = entry.toRoute<Route.PlaylistDetail>()
                             val playlist = uiState.playlists.find { it.id == detail.playlistId }
+                            val playlistCategories = remember(uiState.playlists) {
+                                uiState.playlists.map { item ->
+                                    PlaybackCategory(
+                                        id = "playlist:${item.id}",
+                                        title = item.name,
+                                        tracks = item.tracks
+                                    )
+                                }
+                            }
+                            val playlistContext = playlist?.let { selectedPlaylist ->
+                                createPlaybackCategoryContext(
+                                    type = PlaybackCategoryType.PLAYLIST,
+                                    categories = playlistCategories,
+                                    selectedTracks = selectedPlaylist.tracks,
+                                    preferredCategoryId = "playlist:${selectedPlaylist.id}"
+                                )
+                            }
                             PlaylistDetailScreen(
                                 playlist = playlist,
                                 allTracks = uiState.allTracks,
@@ -1472,12 +1711,22 @@ fun SonoraApp(
                                 onBack = safePopBackStack,
                                 onPlayTracks = { tracks, index ->
                                     ensureNotificationPermissionForPlayback()
-                                    viewModel.playTracks(tracks, index, shuffle = false)
+                                    viewModel.playTracks(
+                                        tracks,
+                                        index,
+                                        shuffle = false,
+                                        categoryContext = playlistContext
+                                    )
                                 },
                                 onShuffleTracks = { tracks ->
                                     ensureNotificationPermissionForPlayback()
                                     val randomStart = tracks.indices.randomOrNull() ?: 0
-                                    viewModel.playTracks(tracks, randomStart, shuffle = true)
+                                    viewModel.playTracks(
+                                        tracks,
+                                        randomStart,
+                                        shuffle = true,
+                                        categoryContext = playlistContext
+                                    )
                                 },
                                 onPlayNext = viewModel::playNext,
                                 onAddToQueue = viewModel::enqueueTrack,
@@ -1536,7 +1785,8 @@ fun SonoraApp(
                                 onSeekForward = { viewModel.seekForward() },
                                 onSkipPrevious = viewModel::skipPrevious,
                                 onSkipNext = viewModel::skipNext,
-                                onToggleShuffle = viewModel::toggleShuffle,
+                                onSkipCategory = viewModel::skipCategory,
+                                onSetShuffleMode = viewModel::setShuffleMode,
                                 onCycleRepeat = viewModel::cycleRepeatMode,
                                 onOpenQueue = { showQueueSheet = true },
                                 onAddToPlaylist = { track -> tracksToAddToPlaylist = listOf(track) },
@@ -1548,7 +1798,14 @@ fun SonoraApp(
                                 onShowMetadata = openMetadataForTrack,
                                 onOpenAlbum = { albumName ->
                                     safePopBackStack()
-                                    navController.navigate(Route.AlbumDetail(albumName))
+                                    val artistName = if (
+                                        playbackState.activeCategoryType == PlaybackCategoryType.ARTIST_ALBUM
+                                    ) {
+                                        playbackState.currentTrack?.let { track ->
+                                            track.albumArtist.takeIf(String::isNotBlank) ?: track.artist
+                                        }
+                                    } else null
+                                    navController.navigate(Route.AlbumDetail(albumName, artistName))
                                 },
                                 onOpenArtist = { artistName ->
                                     safePopBackStack()
@@ -1691,7 +1948,7 @@ fun SonoraApp(
                         }.isSuccess
                         if (!opened) {
                             coroutineScope.launch {
-                                snackbarHostState.showSnackbar("No se encontró un navegador para abrir Lyricsify")
+                                snackbarHostState.showSnackbar(context.getString(R.string.label_no_browser_lyricsify))
                             }
                         }
                     },
@@ -1713,7 +1970,7 @@ fun SonoraApp(
                         }.isSuccess
                         if (!opened) {
                             coroutineScope.launch {
-                                snackbarHostState.showSnackbar("No se encontró un navegador para abrir $siteName")
+                                snackbarHostState.showSnackbar(context.getString(R.string.label_no_browser_site, siteName))
                             }
                         }
                     },
@@ -1762,11 +2019,11 @@ fun SonoraApp(
                             }
                             val opened = runCatching {
                                 context.startActivity(
-                                    Intent.createChooser(shareIntent, "Compartir archivo .lrc")
+                                    Intent.createChooser(shareIntent, context.getString(R.string.action_share_lrc_file))
                                 )
                             }.isSuccess
                             if (!opened) {
-                                snackbarHostState.showSnackbar("No se encontró una aplicación para compartir .lrc")
+                                snackbarHostState.showSnackbar(context.getString(R.string.label_no_lrc_share_app))
                             }
                         }
                     },
@@ -1796,7 +2053,12 @@ fun SonoraApp(
                     onOpenAlbum = { albumName ->
                         activeNowPlayingTabName = null
                         safePopBackStack()
-                        navController.navigate(Route.AlbumDetail(albumName))
+                        val artistName = if (
+                            playbackState.activeCategoryType == PlaybackCategoryType.ARTIST_ALBUM
+                        ) {
+                            target.albumArtist.takeIf(String::isNotBlank) ?: target.artist
+                        } else null
+                        navController.navigate(Route.AlbumDetail(albumName, artistName))
                     },
                     onOpenArtist = { artistName ->
                         activeNowPlayingTabName = null
@@ -1878,7 +2140,7 @@ fun SonoraApp(
                         }.isSuccess
                         if (!opened) {
                             coroutineScope.launch {
-                                snackbarHostState.showSnackbar("No se encontró un navegador para abrir Lyricsify")
+                                snackbarHostState.showSnackbar(context.getString(R.string.label_no_browser_lyricsify))
                             }
                         }
                     },
@@ -1900,7 +2162,7 @@ fun SonoraApp(
                         }.isSuccess
                         if (!opened) {
                             coroutineScope.launch {
-                                snackbarHostState.showSnackbar("No se encontró un navegador para abrir $siteName")
+                                snackbarHostState.showSnackbar(context.getString(R.string.label_no_browser_site, siteName))
                             }
                         }
                     },
@@ -1960,11 +2222,11 @@ fun SonoraApp(
                             }
                             val opened = runCatching {
                                 context.startActivity(
-                                    Intent.createChooser(shareIntent, "Compartir archivo .lrc")
+                                    Intent.createChooser(shareIntent, context.getString(R.string.action_share_lrc_file))
                                 )
                             }.isSuccess
                             if (!opened) {
-                                snackbarHostState.showSnackbar("No se encontró una aplicación para compartir .lrc")
+                                snackbarHostState.showSnackbar(context.getString(R.string.label_no_lrc_share_app))
                             }
                         }
                     },
@@ -2124,7 +2386,7 @@ fun SonoraApp(
                             }.isSuccess
                             if (!launched) {
                                 pendingTagWriteRequest = null
-                                viewModel.notifyMessage("No se pudo abrir la solicitud de permiso de escritura")
+                                viewModel.notifyMessage(context.getString(R.string.label_write_permission_request_failed))
                             }
                         }
                     }
@@ -2139,6 +2401,26 @@ fun SonoraApp(
                     if (!localUri.isNullOrBlank()) {
                         pickedCustomCoverUri = localUri
                     }
+                }
+            )
+        }
+
+        albumMetadataEditor?.let { album ->
+            AlbumMetadataEditorDialog(
+                album = album,
+                pickedCoverUri = albumCoverUri,
+                isSaving = albumMetadataSaving,
+                onChooseCover = {
+                    pickAlbumCoverImageLauncher.launch(
+                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                    )
+                },
+                onDismiss = {
+                    albumMetadataEditor = null
+                    albumCoverUri = null
+                },
+                onSave = { edit ->
+                    requestAlbumMetadataSave(album.tracks, edit)
                 }
             )
         }
@@ -2208,17 +2490,20 @@ fun SonoraApp(
                             type = ready.mimeType
                             putExtra(Intent.EXTRA_STREAM, ready.uri)
                             putExtra(Intent.EXTRA_SUBJECT, "${target.artist} - ${target.title}")
-                            putExtra(Intent.EXTRA_TEXT, "Compartido desde Davoo Player · ${target.title} — ${target.artist}")
+                            putExtra(
+                                Intent.EXTRA_TEXT,
+                                context.getString(R.string.label_shared_from_app, target.title, target.artist)
+                            )
                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         }
                         val opened = runCatching {
                             context.startActivity(
-                                Intent.createChooser(shareIntent, "Compartir fragmento")
+                                Intent.createChooser(shareIntent, context.getString(R.string.action_share_snippet))
                             )
                         }.isSuccess
                         if (!opened) {
                             coroutineScope.launch {
-                                snackbarHostState.showSnackbar("No se encontró una aplicación para compartir el archivo")
+                                snackbarHostState.showSnackbar(context.getString(R.string.label_no_file_share_app))
                             }
                         }
                     },
@@ -2253,8 +2538,8 @@ fun SonoraApp(
     // Create playlist dialog
     if (showCreatePlaylistDialog) {
         CreateOrEditPlaylistDialog(
-            title = "Nueva lista de reproducción",
-            confirmLabel = "Crear",
+            title = stringResource(R.string.dialog_new_playlist_title),
+            confirmLabel = stringResource(R.string.action_create),
             onDismiss = {
                 showCreatePlaylistDialog = false
                 pendingTracksForNewPlaylist = emptyList()
@@ -2312,10 +2597,10 @@ fun SonoraApp(
                     tint = MaterialTheme.colorScheme.error
                 )
             },
-            title = { Text("¿Eliminar del dispositivo?") },
+            title = { Text(stringResource(R.string.dialog_delete_device_title)) },
             text = {
                 Text(
-                    "Se eliminará permanentemente «${target.title}» del almacenamiento del dispositivo y se quitará de la cola y listas de reproducción. Esta acción no se puede deshacer."
+                    stringResource(R.string.label_delete_device_confirmation, target.title)
                 )
             },
             confirmButton = {
@@ -2330,12 +2615,12 @@ fun SonoraApp(
                     ),
                     modifier = Modifier.testTag("confirm_global_single_delete_button")
                 ) {
-                    Text("Eliminar")
+                    Text(stringResource(R.string.action_delete))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { singleTrackPendingDeleteConfirm = null }) {
-                    Text("Cancelar")
+                    Text(stringResource(R.string.action_cancel))
                 }
             }
         )
@@ -2351,19 +2636,19 @@ fun SonoraApp(
             icon = {
                 Icon(Icons.Rounded.SystemUpdate, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
             },
-            title = { Text("Repositorio de GitHub") },
+            title = { Text(stringResource(R.string.dialog_github_repo)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "Pega el enlace de tu repositorio en GitHub para comprobar nuevas versiones de Davoo Player:",
+                        text = stringResource(R.string.dialog_github_prompt),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     OutlinedTextField(
                         value = repoDraft,
                         onValueChange = { repoDraft = it },
-                        label = { Text("Enlace de GitHub") },
-                        placeholder = { Text("https://github.com/DavooPunk/Davoo-Player") },
+                        label = { Text(stringResource(R.string.dialog_github_repo_link)) },
+                        placeholder = { Text(stringResource(R.string.placeholder_github_url)) },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -2377,12 +2662,12 @@ fun SonoraApp(
                     enabled = repoDraft.isNotBlank(),
                     modifier = Modifier.testTag("save_github_repo_button")
                 ) {
-                    Text("Guardar y comprobar")
+                    Text(stringResource(R.string.dialog_github_save))
                 }
             },
             dismissButton = {
                 TextButton(onClick = viewModel::dismissConfigureGithubRepo) {
-                    Text("Cancelar")
+                    Text(stringResource(R.string.action_cancel))
                 }
             },
             modifier = Modifier.testTag("github_repo_dialog")
@@ -2396,11 +2681,11 @@ fun SonoraApp(
             icon = {
                 Icon(Icons.Rounded.SystemUpdate, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
             },
-            title = { Text("Nueva versión disponible: v${updateInfo.latestVersion}") },
+            title = { Text(stringResource(R.string.label_update_available, updateInfo.latestVersion)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "Se ha publicado Davoo Player v${updateInfo.latestVersion} en GitHub. Pulsa Actualizar para abrir la descarga en tu navegador.",
+                        text = stringResource(R.string.dialog_update_notice, updateInfo.latestVersion),
                         style = MaterialTheme.typography.bodySmall
                     )
                     if (updateInfo.releaseNotes.isNotBlank()) {
@@ -2427,18 +2712,18 @@ fun SonoraApp(
                         }.isSuccess
                         if (!opened) {
                             coroutineScope.launch {
-                                snackbarHostState.showSnackbar("No se encontró navegador para abrir GitHub")
+                                snackbarHostState.showSnackbar(context.getString(R.string.label_no_browser_github))
                             }
                         }
                     },
                     modifier = Modifier.testTag("open_github_update_button")
                 ) {
-                    Text("Actualizar")
+                    Text(stringResource(R.string.action_update))
                 }
             },
             dismissButton = {
                 TextButton(onClick = viewModel::dismissAvailableUpdate) {
-                    Text("Más tarde")
+                    Text(stringResource(R.string.action_later))
                 }
             },
             modifier = Modifier.testTag("app_update_available_dialog")
@@ -2502,7 +2787,7 @@ fun GlobalSearchOverlay(
                     },
                     placeholder = {
                         Text(
-                            text = "Buscar canciones, álbumes, artistas o listas…",
+                            text = stringResource(R.string.label_search_all),
                             style = MaterialTheme.typography.bodyMedium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -2520,7 +2805,7 @@ fun GlobalSearchOverlay(
                                 },
                                 modifier = Modifier.testTag("global_search_clear_button")
                             ) {
-                                Icon(Icons.Rounded.Clear, contentDescription = "Limpiar búsqueda")
+                                Icon(Icons.Rounded.Clear, contentDescription = stringResource(R.string.action_clear_search))
                             }
                         }
                     },
@@ -2557,7 +2842,7 @@ fun GlobalSearchOverlay(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Close,
-                            contentDescription = "Cerrar búsqueda global"
+                            contentDescription = stringResource(R.string.action_close_search)
                         )
                     }
                 }
@@ -2596,12 +2881,18 @@ fun GlobalSearchOverlay(
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Text(
-                                    text = "Búsqueda global en tiempo real",
+                                    text = stringResource(R.string.label_global_search_title),
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.SemiBold
                                 )
                                 Text(
-                                    text = "Escribe para filtrar al instante entre ${uiState.allTracks.size} canciones, ${uiState.albums.size} álbumes, ${uiState.artists.size} artistas y ${uiState.playlists.size} listas.",
+                                    text = stringResource(
+                                        R.string.label_global_search_input_counts,
+                                        uiState.allTracks.size,
+                                        uiState.albums.size,
+                                        uiState.artists.size,
+                                        uiState.playlists.size
+                                    ),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -2628,7 +2919,7 @@ fun GlobalSearchOverlay(
                                     color = MaterialTheme.colorScheme.primary
                                 )
                                 Text(
-                                    text = "Buscando «$trimmed»…",
+                                    text = stringResource(R.string.label_searching_track, trimmed),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -2650,11 +2941,11 @@ fun GlobalSearchOverlay(
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Text(
-                                    text = "Sin resultados para «$trimmed»",
+                                    text = stringResource(R.string.label_no_search_match, trimmed),
                                     style = MaterialTheme.typography.titleMedium
                                 )
                                 Text(
-                                    text = "Prueba con otro título, artista, álbum o nombre de lista.",
+                                    text = stringResource(R.string.label_search_try_again),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -2665,7 +2956,7 @@ fun GlobalSearchOverlay(
                     if (uiState.globalMatchingAlbums.isNotEmpty()) {
                         item(key = "section_albums") {
                             Text(
-                                text = "Álbumes (${uiState.globalMatchingAlbums.size})",
+                                text = stringResource(R.string.label_global_albums, uiState.globalMatchingAlbums.size),
                                 style = MaterialTheme.typography.titleSmall,
                                 color = MaterialTheme.colorScheme.primary,
                                 fontWeight = FontWeight.Bold
@@ -2710,7 +3001,11 @@ fun GlobalSearchOverlay(
                                             )
                                         )
                                         Text(
-                                            text = "${album.artist.ifBlank { "Álbum" }} · ${album.tracks.size} pistas",
+                                            text = stringResource(
+                                                R.string.label_global_search_album_row,
+                                                album.artist.ifBlank { stringResource(R.string.label_album) },
+                                                album.tracks.size
+                                            ),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 1,
@@ -2725,7 +3020,7 @@ fun GlobalSearchOverlay(
                     if (uiState.globalMatchingArtists.isNotEmpty()) {
                         item(key = "section_artists", contentType = "search_header") {
                             Text(
-                                text = "Artistas (${uiState.globalMatchingArtists.size})",
+                                text = stringResource(R.string.label_global_artists, uiState.globalMatchingArtists.size),
                                 style = MaterialTheme.typography.titleSmall,
                                 color = MaterialTheme.colorScheme.secondary,
                                 fontWeight = FontWeight.Bold
@@ -2776,7 +3071,11 @@ fun GlobalSearchOverlay(
                                             )
                                         )
                                         Text(
-                                            text = "${artist.albumCount} álbumes · ${artist.tracks.size} canciones",
+                                            text = stringResource(
+                                                R.string.label_global_search_artist_row,
+                                                artist.albumCount,
+                                                artist.tracks.size
+                                            ),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -2789,7 +3088,7 @@ fun GlobalSearchOverlay(
                     if (uiState.globalMatchingPlaylists.isNotEmpty()) {
                         item(key = "section_playlists", contentType = "search_header") {
                             Text(
-                                text = "Listas (${uiState.globalMatchingPlaylists.size})",
+                                text = stringResource(R.string.label_global_playlists, uiState.globalMatchingPlaylists.size),
                                 style = MaterialTheme.typography.titleSmall,
                                 color = MaterialTheme.colorScheme.primary,
                                 fontWeight = FontWeight.Bold
@@ -2833,7 +3132,11 @@ fun GlobalSearchOverlay(
                                             )
                                         )
                                         Text(
-                                            text = "${playlist.trackCount} canciones · ${formatDuration(playlist.totalDurationMs)}",
+                                            text = stringResource(
+                                                R.string.label_global_search_playlist_row,
+                                                playlist.trackCount,
+                                                formatDuration(playlist.totalDurationMs)
+                                            ),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -2846,7 +3149,7 @@ fun GlobalSearchOverlay(
                     if (uiState.globalMatchingTracks.isNotEmpty()) {
                         item(key = "section_tracks", contentType = "search_header") {
                             Text(
-                                text = "Canciones (${uiState.globalMatchingTracks.size})",
+                                text = stringResource(R.string.label_global_songs, uiState.globalMatchingTracks.size),
                                 style = MaterialTheme.typography.titleSmall,
                                 color = MaterialTheme.colorScheme.primary,
                                 fontWeight = FontWeight.Bold

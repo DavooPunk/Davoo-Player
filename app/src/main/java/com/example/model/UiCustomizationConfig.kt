@@ -1,6 +1,7 @@
 package com.example.model
 
 import androidx.compose.runtime.Immutable
+import com.example.R
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -14,11 +15,11 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.floatOrNull
 import kotlinx.serialization.json.longOrNull
 
-enum class UiThemeMode(val label: String, val description: String) {
-    SYSTEM("Sistema", "Sigue el tema claro u oscuro del sistema"),
-    LIGHT("Claro", "Superficies claras de alto contraste"),
-    DARK("Oscuro", "Tema oscuro clásico"),
-    AMOLED("AMOLED", "Fondo negro puro #000000 para pantallas OLED");
+enum class UiThemeMode(val labelRes: Int, val descriptionRes: Int) {
+    SYSTEM(R.string.ui_theme_system, R.string.ui_theme_system_description),
+    LIGHT(R.string.ui_theme_light, R.string.ui_theme_light_description),
+    DARK(R.string.ui_theme_dark, R.string.ui_theme_dark_description),
+    AMOLED(R.string.ui_theme_amoled, R.string.ui_theme_amoled_description);
 
     fun toLegacyAppThemeMode(): AppThemeMode = when (this) {
         SYSTEM -> AppThemeMode.SYSTEM
@@ -35,48 +36,48 @@ enum class UiThemeMode(val label: String, val description: String) {
     }
 }
 
-enum class UiFontFamily(val label: String, val description: String) {
-    SYSTEM("Sistema", "Tipografía editorial de Davoo Player"),
-    ROUNDED_SANS("Sans redondeada", "Sans-serif geométrica suave"),
-    SERIF("Serif", "Tipografía clásica con remates"),
-    MONOSPACE("Monospace", "Estilo técnico de ancho fijo")
+enum class UiFontFamily(val labelRes: Int, val descriptionRes: Int) {
+    SYSTEM(R.string.ui_font_system, R.string.ui_font_system_description),
+    ROUNDED_SANS(R.string.ui_font_rounded_sans, R.string.ui_font_rounded_sans_description),
+    SERIF(R.string.ui_font_serif, R.string.ui_font_serif_description),
+    MONOSPACE(R.string.ui_font_monospace, R.string.ui_font_monospace_description)
 }
 
 enum class UiCornerStyle(
-    val label: String,
+    val labelRes: Int,
     val cardRadiusDp: Int,
     val smallRadiusDp: Int,
     val controlRadiusDp: Int,
     val pillRadiusDp: Int
 ) {
-    SHARP("Recto", 2, 2, 2, 4),
-    SOFT("Suave", 10, 6, 8, 12),
-    ROUNDED("Redondeado", 18, 10, 14, 22),
-    PILL("Píldora", 28, 16, 22, 32)
+    SHARP(R.string.ui_corner_sharp, 2, 2, 2, 4),
+    SOFT(R.string.ui_corner_soft, 10, 6, 8, 12),
+    ROUNDED(R.string.ui_corner_rounded, 18, 10, 14, 22),
+    PILL(R.string.ui_corner_pill, 28, 16, 22, 32)
 }
 
-enum class UiIconStyle(val label: String) {
-    OUTLINED("Contorno"),
-    FILLED("Relleno"),
-    ROUNDED("Redondeado"),
-    SHARP("Afilado")
+enum class UiIconStyle(val labelRes: Int) {
+    OUTLINED(R.string.ui_icon_outlined),
+    FILLED(R.string.ui_icon_filled),
+    ROUNDED(R.string.ui_icon_rounded),
+    SHARP(R.string.ui_icon_sharp)
 }
 
-enum class LibraryViewMode(val label: String, val columns: Int) {
-    COMPACT_LIST("Lista compacta", 1),
-    DETAILED_LIST("Lista detallada", 1),
-    GRID_2("Cuadrícula 2", 2),
-    GRID_3("Cuadrícula 3", 3),
-    GRID_4("Cuadrícula 4", 4);
+enum class LibraryViewMode(val labelRes: Int, val columns: Int) {
+    COMPACT_LIST(R.string.ui_library_compact_list, 1),
+    DETAILED_LIST(R.string.ui_library_detailed_list, 1),
+    GRID_2(R.string.ui_library_grid_2, 2),
+    GRID_3(R.string.ui_library_grid_3, 3),
+    GRID_4(R.string.ui_library_grid_4, 4);
 
     val isGrid: Boolean get() = columns > 1
 }
 
-enum class NavTabId(val label: String) {
-    LIBRARY("Tu Música"),
-    ALBUMS("Colección"),
-    PLAYLISTS("Listas"),
-    STATISTICS("Estadísticas")
+enum class NavTabId(val labelRes: Int) {
+    LIBRARY(R.string.label_artist_collection),
+    ALBUMS(R.string.label_collection),
+    PLAYLISTS(R.string.label_nav_playlists),
+    STATISTICS(R.string.label_statistics)
 }
 
 @Immutable
@@ -85,16 +86,16 @@ data class NavTabConfig(
     val visible: Boolean = true
 )
 
-enum class NowPlayingArtworkStyle(val label: String) {
-    SQUARE("Cuadrada"),
-    ROUNDED("Redondeada"),
-    SPINNING_VINYL("Vinilo giratorio")
+enum class NowPlayingArtworkStyle(val labelRes: Int) {
+    SQUARE(R.string.ui_artwork_square),
+    ROUNDED(R.string.ui_artwork_rounded),
+    SPINNING_VINYL(R.string.ui_artwork_spinning_vinyl)
 }
 
-enum class NowPlayingProgressStyle(val label: String) {
-    LINE("Línea"),
-    PILL("Píldora"),
-    ANIMATED_WAVE("Onda animada")
+enum class NowPlayingProgressStyle(val labelRes: Int) {
+    LINE(R.string.ui_progress_line),
+    PILL(R.string.ui_progress_pill),
+    ANIMATED_WAVE(R.string.ui_progress_animated_wave)
 }
 
 @Immutable

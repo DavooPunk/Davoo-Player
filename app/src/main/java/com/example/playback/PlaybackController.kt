@@ -54,6 +54,9 @@ data class PlaybackUiState(
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
     val shuffleEnabled: Boolean = false,
+    val shuffleMode: PlaybackShuffleMode = PlaybackShuffleMode.OFF,
+    val activeCategoryTitle: String? = null,
+    val activeCategoryType: PlaybackCategoryType? = null,
     val repeatMode: Int = Player.REPEAT_MODE_OFF,
     val techSpecs: AudioTechSpecs? = null,
     val metadata: AudioTrackMetadata? = null,
@@ -69,9 +72,11 @@ class PlaybackController(
     private val bandHelper = AudioEffectsController()
 
     private data class PendingPlayRequest(
-        val tracks: List<AudioTrack>,
-        val startIndex: Int,
-        val shuffle: Boolean
+        val plan: PlaybackQueuePlan,
+        val context: PlaybackCategoryContext?,
+        val sourceTracks: List<AudioTrack>,
+        val libraryTracks: List<AudioTrack>,
+        val shuffleMode: PlaybackShuffleMode
     )
 
     private var controllerFuture: ListenableFuture<MediaController>? = null
@@ -95,6 +100,12 @@ class PlaybackController(
     private var fullQueueTrackIds: List<String> = emptyList()
     private var fullQueueWindowOffset: Int = 0
     private var lastPeriodicExactSaveMs: Long = 0L
+    private var activeCategoryContext: PlaybackCategoryContext? = null
+    private var activeSourceTracks: List<AudioTrack> = emptyList()
+    private var activeLibraryTracks: List<AudioTrack> = emptyList()
+    private var activePlanTracks: List<AudioTrack> = emptyList()
+    private var activeCategoryOrder: List<String> = emptyList()
+    private var activeCategoryIdByTrackIndex: List<String> = emptyList()
 
     // Cached timeline data to prevent repeated Binder IPC loops over 250+ MediaItems on ticks/events
     private var cachedQueue: List<AudioTrack> = emptyList()
@@ -108,7 +119,12 @@ class PlaybackController(
     private val _positionState = MutableStateFlow(PlaybackPositionState())
     val positionState: StateFlow<PlaybackPositionState> = _positionState.asStateFlow()
 
-    private val _uiState = MutableStateFlow(PlaybackUiState())
+    private val _uiState = MutableStateFlow(
+        PlaybackUiState(
+            shuffleMode = prefsStore.loadShuffleMode(),
+            shuffleEnabled = prefsStore.loadShuffleMode() != PlaybackShuffleMode.OFF
+        )
+    )
     val uiState: StateFlow<PlaybackUiState> = _uiState.asStateFlow()
 
     private val _audioSettings = MutableStateFlow(prefsStore.loadAudioSettings())
@@ -154,6 +170,7 @@ class PlaybackController(
                 mediaController?.pause()
             }
             mediaController?.let {
+                maybeAppendQueueWindow(it)
                 syncFromPlayer(it)
                 persistExactSessionSnapshot(it, queueStructureChanged = false, synchronous = true)
             }
@@ -211,10 +228,11 @@ class PlaybackController(
                     mediaController = controller
                     _playerFlow.value = controller
                     controller.addListener(playerListener)
+                    if (controller.shuffleModeEnabled) controller.shuffleModeEnabled = false
                     val pending = pendingPlayRequest
                     pendingPlayRequest = null
                     if (pending != null) {
-                        playTracks(pending.tracks, pending.startIndex, pending.shuffle)
+                        startPlaybackPlan(pending)
                     } else {
                         val pendingLib = pendingLibraryTracksForRestore
                         if (pendingLib != null &&
@@ -354,22 +372,64 @@ class PlaybackController(
         mediaController?.let { sendStopAfterCurrentToService(it, false) }
     }
 
-    fun playTracks(tracks: List<AudioTrack>, startIndex: Int = 0, shuffle: Boolean = false) {
+    fun playTracks(
+        tracks: List<AudioTrack>,
+        startIndex: Int = 0,
+        shuffle: Boolean = false,
+        categoryContext: PlaybackCategoryContext? = null,
+        libraryTracks: List<AudioTrack> = tracks,
+        requestedShuffleMode: PlaybackShuffleMode? = null
+    ) {
         if (tracks.isEmpty()) return
         userHasInitiatedPlayback = true
         hasRestoredFullLibrarySession = true
         val safeIndex = startIndex.coerceIn(0, tracks.lastIndex)
+        val savedMode = prefsStore.loadShuffleMode()
+        val mode = requestedShuffleMode ?: when {
+            shuffle && savedMode == PlaybackShuffleMode.OFF -> PlaybackShuffleMode.SONGS
+            else -> savedMode
+        }
+        val request = PendingPlayRequest(
+            plan = PlaybackQueuePlanner.create(
+                initialTracks = tracks,
+                initialTrackIndex = safeIndex,
+                context = categoryContext,
+                shuffleMode = mode,
+                libraryTracks = libraryTracks
+            ),
+            context = categoryContext,
+            sourceTracks = tracks,
+            libraryTracks = libraryTracks,
+            shuffleMode = mode
+        )
+        startPlaybackPlan(request)
+    }
+
+    private fun startPlaybackPlan(
+        request: PendingPlayRequest,
+        positionMs: Long = 0L,
+        shouldPlay: Boolean = true,
+        recordCurrentTrack: Boolean = true
+    ) {
+        val tracks = request.plan.tracks
+        if (tracks.isEmpty()) return
+        activeCategoryContext = request.context
+        activeSourceTracks = request.sourceTracks
+        activeLibraryTracks = request.libraryTracks
+        activePlanTracks = tracks
+        activeCategoryOrder = request.plan.categoryOrder
+        activeCategoryIdByTrackIndex = request.plan.categoryIdByTrackIndex
         trackLookup = tracks.associateBy { it.id }
-        lastRecordedTrackId = null
+        lastRecordedTrackId = if (recordCurrentTrack) null else _uiState.value.currentTrack?.id
 
         val controller = mediaController
         if (controller == null) {
-            pendingPlayRequest = PendingPlayRequest(tracks, safeIndex, shuffle)
+            pendingPlayRequest = request
             connect()
             return
         }
 
-        // Bound queue window sent over Binder IPC so huge libraries never trigger TransactionTooLargeException
+        val safeIndex = request.plan.startIndex.coerceIn(0, tracks.lastIndex)
         val windowStart = if (tracks.size <= MAX_IPC_QUEUE_SIZE) {
             0
         } else {
@@ -384,13 +444,33 @@ class PlaybackController(
         hasPersistedExactStructure = false
 
         val mediaItems = windowedTracks.map { it.toMediaItem() }
-        controller.shuffleModeEnabled = shuffle
-        controller.setMediaItems(mediaItems, adjustedIndex, 0L)
+        controller.shuffleModeEnabled = false
+        controller.setMediaItems(mediaItems, adjustedIndex, positionMs.coerceAtLeast(0L))
         controller.prepare()
-        controller.play()
+        if (shouldPlay) controller.play()
+        maybeAppendQueueWindow(controller)
+        _uiState.update {
+            it.copy(
+                shuffleEnabled = request.shuffleMode != PlaybackShuffleMode.OFF,
+                shuffleMode = request.shuffleMode
+            )
+        }
         syncFromPlayer(controller, timelineChanged = false)
-        persistExactSessionSnapshot(controller, overridePositionMs = 0L, queueStructureChanged = true)
-        recordCurrentTrackPlayIfNeeded()
+        persistExactSessionSnapshot(controller, overridePositionMs = positionMs, queueStructureChanged = true)
+        if (shouldPlay && recordCurrentTrack) recordCurrentTrackPlayIfNeeded()
+    }
+
+    private fun maybeAppendQueueWindow(controller: MediaController) {
+        if (fullQueueTrackIds.isEmpty()) return
+        val loadedEnd = fullQueueWindowOffset + controller.mediaItemCount
+        if (loadedEnd >= activePlanTracks.size ||
+            controller.currentMediaItemIndex < controller.mediaItemCount - QUEUE_WINDOW_PREFETCH
+        ) return
+        val nextEnd = (loadedEnd + MAX_IPC_QUEUE_SIZE).coerceAtMost(activePlanTracks.size)
+        val nextTracks = activePlanTracks.subList(loadedEnd, nextEnd)
+        if (nextTracks.isEmpty()) return
+        controller.addMediaItems(controller.mediaItemCount, nextTracks.map { it.toMediaItem() })
+        queueCacheDirty = true
     }
 
     fun playNext(track: AudioTrack) {
@@ -517,6 +597,76 @@ class PlaybackController(
         }
     }
 
+    fun skipCategory(direction: Int): String? {
+        val controller = mediaController ?: return null
+        val context = activeCategoryContext ?: return null
+        val categoriesById = context.categories.associateBy { it.id }
+        val order = activeCategoryOrder.filter { it in categoriesById }
+        if (order.size < 2) return null
+        val globalIndex = controller.currentMediaItemIndex + fullQueueWindowOffset
+        val currentId = activeCategoryIdByTrackIndex.getOrNull(globalIndex)
+            ?: context.selectedCategoryId
+        val currentPosition = order.indexOf(currentId).takeIf { it >= 0 } ?: return null
+        val targetPosition = (currentPosition + direction).mod(order.size)
+        val targetId = order[targetPosition]
+        val target = categoriesById[targetId] ?: return null
+        val targetContext = context.copy(selectedCategoryId = targetId)
+        val request = PendingPlayRequest(
+            plan = PlaybackQueuePlanner.create(
+                initialTracks = target.tracks,
+                initialTrackIndex = 0,
+                context = targetContext,
+                shuffleMode = _uiState.value.shuffleMode,
+                libraryTracks = activeLibraryTracks
+            ),
+            context = targetContext,
+            sourceTracks = target.tracks,
+            libraryTracks = activeLibraryTracks,
+            shuffleMode = _uiState.value.shuffleMode
+        )
+        val wasPlaying = controller.isPlaying
+        startPlaybackPlan(request, shouldPlay = wasPlaying || controller.playWhenReady)
+        return target.title
+    }
+
+    fun setShuffleMode(mode: PlaybackShuffleMode, libraryTracks: List<AudioTrack> = activeLibraryTracks) {
+        prefsStore.saveShuffleMode(mode)
+        _uiState.update {
+            it.copy(
+                shuffleMode = mode,
+                shuffleEnabled = mode != PlaybackShuffleMode.OFF
+            )
+        }
+        val controller = mediaController ?: return
+        val currentTrack = _uiState.value.currentTrack ?: return
+        val source = activeSourceTracks.ifEmpty { listOf(currentTrack) }
+        val sourceIndex = source.indexOfFirst { it.id == currentTrack.id }
+        val context = activeCategoryContext
+        val selectedTracks = if (context != null || sourceIndex < 0) listOf(currentTrack) else source
+        val selectedIndex = if (context != null || sourceIndex < 0) 0 else sourceIndex
+        val request = PendingPlayRequest(
+            plan = PlaybackQueuePlanner.create(
+                initialTracks = selectedTracks,
+                initialTrackIndex = selectedIndex,
+                context = context,
+                shuffleMode = mode,
+                libraryTracks = libraryTracks
+            ),
+            context = context,
+            sourceTracks = activeSourceTracks,
+            libraryTracks = libraryTracks,
+            shuffleMode = mode
+        )
+        val position = controller.currentPosition.coerceAtLeast(0L)
+        val shouldPlay = controller.isPlaying || controller.playWhenReady
+        startPlaybackPlan(
+            request,
+            positionMs = position,
+            shouldPlay = shouldPlay,
+            recordCurrentTrack = false
+        )
+    }
+
     fun skipToQueueIndex(index: Int) {
         val controller = mediaController ?: return
         if (index in 0 until controller.mediaItemCount) {
@@ -624,10 +774,12 @@ class PlaybackController(
     }
 
     fun toggleShuffle() {
-        val controller = mediaController ?: return
-        controller.shuffleModeEnabled = !controller.shuffleModeEnabled
-        syncFromPlayer(controller, timelineChanged = false)
-        persistExactSessionSnapshot(controller, queueStructureChanged = false)
+        val mode = if (_uiState.value.shuffleMode == PlaybackShuffleMode.OFF) {
+            PlaybackShuffleMode.SONGS
+        } else {
+            PlaybackShuffleMode.OFF
+        }
+        setShuffleMode(mode)
     }
 
     fun cycleRepeatMode() {
@@ -1019,6 +1171,14 @@ class PlaybackController(
         val pos = player.currentPosition.coerceAtLeast(0L)
         val safeDur = duration.coerceAtLeast(0L)
         val previousTrackId = _uiState.value.currentTrack?.id
+        val globalIndex = currentIdx + fullQueueWindowOffset
+        val currentCategoryId = activeCategoryIdByTrackIndex.getOrNull(globalIndex)
+        val categoryTitle = currentCategoryId?.let { id ->
+            activeCategoryContext?.categories?.firstOrNull { it.id == id }?.title
+        }
+        if (currentCategoryId != null && activeCategoryContext?.selectedCategoryId != currentCategoryId) {
+            activeCategoryContext = activeCategoryContext?.copy(selectedCategoryId = currentCategoryId)
+        }
 
         _positionState.value = PlaybackPositionState(
             positionMs = pos,
@@ -1032,7 +1192,9 @@ class PlaybackController(
                 isPlaying = player.isPlaying,
                 positionMs = pos,
                 durationMs = safeDur,
-                shuffleEnabled = player.shuffleModeEnabled,
+                shuffleEnabled = it.shuffleMode != PlaybackShuffleMode.OFF,
+                activeCategoryTitle = categoryTitle,
+                activeCategoryType = activeCategoryContext?.type,
                 repeatMode = player.repeatMode
             )
         }
@@ -1171,6 +1333,7 @@ class PlaybackController(
 
     companion object {
         private const val MAX_IPC_QUEUE_SIZE = 250
+        private const val QUEUE_WINDOW_PREFETCH = 25
         const val EXTRA_TRACK_ID = "sonora_track_id"
         const val EXTRA_FORMAT = "sonora_format"
         const val EXTRA_DURATION_MS = "sonora_duration_ms"

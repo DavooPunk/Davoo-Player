@@ -11,6 +11,8 @@ import com.example.model.AudioFormat
 import com.example.model.AudioSettings
 import com.example.model.CollectionLayoutPreferences
 import com.example.model.CollectionViewStyle
+import com.example.model.FastScrollStyle
+import com.example.model.ArtistAlbumSortOrder
 import com.example.model.CustomThemeColors
 import com.example.model.EqPreset
 import com.example.model.HeadphoneEqProfile
@@ -138,7 +140,9 @@ data class BackupVisualizerDto(
 @Serializable
 data class BackupCollectionLayoutDto(
     val viewStyleName: String = CollectionViewStyle.GRID.name,
-    val columnsPerRow: Int = 2
+    val columnsPerRow: Int = 2,
+    val fastScrollStyleName: String = FastScrollStyle.SIMPLE.name,
+    val artistAlbumSortOrderName: String = ArtistAlbumSortOrder.CHRONOLOGICAL.name
 )
 
 @Serializable
@@ -322,7 +326,9 @@ class SonoraBackupManager(
             landscapeLyricsEnabled = landscapeLyrics,
             collectionLayoutPreferences = BackupCollectionLayoutDto(
                 viewStyleName = collectionLayout.viewStyle.name,
-                columnsPerRow = collectionLayout.safeColumns
+                columnsPerRow = collectionLayout.safeColumns,
+                fastScrollStyleName = collectionLayout.fastScrollStyle.name,
+                artistAlbumSortOrderName = collectionLayout.artistAlbumSortOrder.name
             )
         )
 
@@ -434,7 +440,13 @@ class SonoraBackupManager(
         val restoredCollectionLayout = CollectionLayoutPreferences(
             viewStyle = CollectionViewStyle.entries.firstOrNull { it.name == payload.collectionLayoutPreferences.viewStyleName }
                 ?: CollectionViewStyle.GRID,
-            columnsPerRow = payload.collectionLayoutPreferences.columnsPerRow.coerceIn(2, 4)
+            columnsPerRow = payload.collectionLayoutPreferences.columnsPerRow.coerceIn(2, 4),
+            fastScrollStyle = FastScrollStyle.entries.firstOrNull {
+                it.name == payload.collectionLayoutPreferences.fastScrollStyleName
+            } ?: FastScrollStyle.SIMPLE,
+            artistAlbumSortOrder = ArtistAlbumSortOrder.entries.firstOrNull {
+                it.name == payload.collectionLayoutPreferences.artistAlbumSortOrderName
+            } ?: ArtistAlbumSortOrder.CHRONOLOGICAL
         )
         prefsStore.saveVisualizerPreferences(restoredVisualizer)
         prefsStore.saveLandscapeLyricsEnabled(payload.landscapeLyricsEnabled)

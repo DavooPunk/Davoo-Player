@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import androidx.compose.ui.res.stringResource
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -550,7 +551,7 @@ fun TrackRow(
                     )
                     if (metaVis.showDuration) {
                         Text(
-                            text = "· ${formatDuration(resolvedDurationMs)}",
+                            text = stringResource(R.string.label_duration_only, formatDuration(resolvedDurationMs)),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.testTag("track_duration_$rowTagId")
@@ -574,7 +575,9 @@ fun TrackRow(
                 ) {
                     Icon(
                         imageVector = UiIconProvider.favorite(iconStyle, track.isFavorite),
-                        contentDescription = if (track.isFavorite) "Quitar de favoritas" else "Marcar como favorita",
+                        contentDescription = stringResource(
+                            if (track.isFavorite) R.string.action_remove_favorite else R.string.action_add_favorite
+                        ),
                         tint = if (track.isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(20.dp)
                     )
@@ -590,7 +593,7 @@ fun TrackRow(
                 ) {
                     Icon(
                         imageVector = UiIconProvider.moreVert(iconStyle),
-                        contentDescription = "Opciones de ${track.title}",
+                        contentDescription = stringResource(R.string.label_song_options, track.title),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -601,7 +604,7 @@ fun TrackRow(
                 onDismissRequest = { menuExpanded = false }
             ) {
                 DropdownMenuItem(
-                    text = { Text("Reproducir siguiente") },
+                    text = { Text(stringResource(R.string.action_play_next)) },
                     leadingIcon = {
                         Icon(Icons.AutoMirrored.Rounded.PlaylistPlay, contentDescription = null)
                     },
@@ -611,7 +614,7 @@ fun TrackRow(
                     }
                 )
                 DropdownMenuItem(
-                    text = { Text("Agregar a la cola") },
+                    text = { Text(stringResource(R.string.action_add_to_queue)) },
                     leadingIcon = {
                         Icon(Icons.AutoMirrored.Rounded.QueueMusic, contentDescription = null)
                     },
@@ -621,7 +624,7 @@ fun TrackRow(
                     }
                 )
                 DropdownMenuItem(
-                    text = { Text("Agregar a una lista") },
+                    text = { Text(stringResource(R.string.action_add_to_playlist)) },
                     leadingIcon = {
                         Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, contentDescription = null)
                     },
@@ -632,7 +635,7 @@ fun TrackRow(
                 )
                 if (onShowLyrics != null) {
                     DropdownMenuItem(
-                        text = { Text("Ver letra") },
+                        text = { Text(stringResource(R.string.action_view_lyrics)) },
                         leadingIcon = {
                             Icon(Icons.Rounded.Lyrics, contentDescription = null)
                         },
@@ -644,7 +647,7 @@ fun TrackRow(
                 }
                 if (onEditTags != null) {
                     DropdownMenuItem(
-                        text = { Text("Editar etiquetas") },
+                        text = { Text(stringResource(R.string.action_edit_tags)) },
                         leadingIcon = {
                             Icon(Icons.Rounded.Edit, contentDescription = null)
                         },
@@ -656,7 +659,7 @@ fun TrackRow(
                 }
                 if (onShowMetadata != null) {
                     DropdownMenuItem(
-                        text = { Text("Ver metadatos") },
+                        text = { Text(stringResource(R.string.action_view_metadata)) },
                         leadingIcon = {
                             Icon(Icons.Rounded.Info, contentDescription = null)
                         },
@@ -671,7 +674,7 @@ fun TrackRow(
                     DropdownMenuItem(
                         text = {
                             Text(
-                                text = "Eliminar del dispositivo",
+                                text = stringResource(R.string.action_remove_from_device),
                                 color = MaterialTheme.colorScheme.error
                             )
                         },
@@ -811,7 +814,9 @@ fun MiniPlayerBar(
                         } else {
                             UiIconProvider.play(iconStyle)
                         },
-                        contentDescription = if (playbackState.isPlaying) "Pausar" else "Reproducir",
+                        contentDescription = stringResource(
+                            if (playbackState.isPlaying) R.string.action_pause else R.string.action_play
+                        ),
                         tint = MaterialTheme.colorScheme.primary
                     )
                 }
@@ -823,7 +828,7 @@ fun MiniPlayerBar(
                 ) {
                     Icon(
                         imageVector = UiIconProvider.skipNext(iconStyle),
-                        contentDescription = "Siguiente canción",
+                        contentDescription = stringResource(R.string.widget_next_desc),
                         tint = MaterialTheme.colorScheme.onSurface
                     )
                 }
@@ -984,7 +989,7 @@ fun TrackGridCard(
                         ) {
                             Icon(
                                 imageVector = UiIconProvider.moreVert(iconStyle),
-                                contentDescription = "Opciones de ${track.title}",
+                                contentDescription = stringResource(R.string.label_song_options, track.title),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(18.dp)
                             )
@@ -994,7 +999,14 @@ fun TrackGridCard(
                             onDismissRequest = { menuExpanded = false }
                         ) {
                             DropdownMenuItem(
-                                text = { Text(if (track.isFavorite) "Quitar de favoritas" else "Marcar favorita") },
+                                text = {
+                                    Text(
+                                        stringResource(
+                                            if (track.isFavorite) R.string.label_favorite_remove
+                                            else R.string.label_favorite_add
+                                        )
+                                    )
+                                },
                                 leadingIcon = {
                                     Icon(UiIconProvider.favorite(iconStyle, track.isFavorite), contentDescription = null)
                                 },
@@ -1004,7 +1016,7 @@ fun TrackGridCard(
                                 }
                             )
                             DropdownMenuItem(
-                                text = { Text("Reproducir siguiente") },
+                                text = { Text(stringResource(R.string.action_play_next)) },
                                 leadingIcon = { Icon(Icons.AutoMirrored.Rounded.PlaylistPlay, contentDescription = null) },
                                 onClick = {
                                     menuExpanded = false
@@ -1012,7 +1024,7 @@ fun TrackGridCard(
                                 }
                             )
                             DropdownMenuItem(
-                                text = { Text("Agregar a la cola") },
+                                text = { Text(stringResource(R.string.action_add_to_queue)) },
                                 leadingIcon = { Icon(Icons.AutoMirrored.Rounded.QueueMusic, contentDescription = null) },
                                 onClick = {
                                     menuExpanded = false
@@ -1020,7 +1032,7 @@ fun TrackGridCard(
                                 }
                             )
                             DropdownMenuItem(
-                                text = { Text("Agregar a una lista") },
+                                text = { Text(stringResource(R.string.action_add_to_playlist)) },
                                 leadingIcon = { Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, contentDescription = null) },
                                 onClick = {
                                     menuExpanded = false
@@ -1028,7 +1040,7 @@ fun TrackGridCard(
                                 }
                             )
                             DropdownMenuItem(
-                                text = { Text("Ver letra") },
+                                text = { Text(stringResource(R.string.action_view_lyrics)) },
                                 leadingIcon = { Icon(Icons.Rounded.Lyrics, contentDescription = null) },
                                 onClick = {
                                     menuExpanded = false
@@ -1036,7 +1048,7 @@ fun TrackGridCard(
                                 }
                             )
                             DropdownMenuItem(
-                                text = { Text("Editar etiquetas") },
+                                text = { Text(stringResource(R.string.action_edit_tags)) },
                                 leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
                                 onClick = {
                                     menuExpanded = false
@@ -1044,7 +1056,7 @@ fun TrackGridCard(
                                 }
                             )
                             DropdownMenuItem(
-                                text = { Text("Ver metadatos") },
+                                text = { Text(stringResource(R.string.action_view_metadata)) },
                                 leadingIcon = { Icon(Icons.Rounded.Info, contentDescription = null) },
                                 onClick = {
                                     menuExpanded = false
@@ -1053,7 +1065,7 @@ fun TrackGridCard(
                             )
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                             DropdownMenuItem(
-                                text = { Text("Eliminar del dispositivo", color = MaterialTheme.colorScheme.error) },
+                                text = { Text(stringResource(R.string.action_remove_from_device), color = MaterialTheme.colorScheme.error) },
                                 leadingIcon = {
                                     Icon(
                                         imageVector = Icons.Rounded.DeleteOutline,
@@ -1096,8 +1108,8 @@ fun CreateOrEditPlaylistDialog(
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("Nombre de la lista") },
-                    placeholder = { Text("Ej. Vinilos FLAC nocturnos") },
+                    label = { Text(stringResource(R.string.label_playlist_name)) },
+                    placeholder = { Text(stringResource(R.string.placeholder_playlist_name)) },
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1106,8 +1118,8 @@ fun CreateOrEditPlaylistDialog(
                 OutlinedTextField(
                     value = description,
                     onValueChange = { description = it },
-                    label = { Text("Descripción (opcional)") },
-                    placeholder = { Text("Ej. Alta fidelidad para escuchar con auriculares") },
+                    label = { Text(stringResource(R.string.label_playlist_description)) },
+                    placeholder = { Text(stringResource(R.string.placeholder_playlist_description)) },
                     maxLines = 2,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1126,7 +1138,7 @@ fun CreateOrEditPlaylistDialog(
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancelar")
+                Text(stringResource(R.string.action_cancel))
             }
         }
     )
@@ -1193,7 +1205,7 @@ fun BatchAddToPlaylistBottomSheet(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Agregar a una lista",
+                            text = stringResource(R.string.action_add_to_playlist),
                             style = MaterialTheme.typography.titleLarge
                         )
                         Spacer(modifier = Modifier.height(2.dp))
@@ -1211,7 +1223,7 @@ fun BatchAddToPlaylistBottomSheet(
                             .minimumInteractiveComponentSize()
                             .testTag("close_add_to_playlist_button")
                     ) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Cerrar selección de lista")
+                        Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.action_cancel_playlist_selection))
                     }
                 }
                 Spacer(modifier = Modifier.height(14.dp))
@@ -1224,14 +1236,14 @@ fun BatchAddToPlaylistBottomSheet(
                 ) {
                     Icon(Icons.Rounded.Add, contentDescription = null)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Crear nueva lista")
+                    Text(stringResource(R.string.action_playlists_new))
                 }
 
                 Spacer(modifier = Modifier.height(12.dp))
 
                 if (playlists.isEmpty()) {
                     Text(
-                        text = "Todavía no tienes listas personalizadas.",
+                        text = stringResource(R.string.empty_custom_playlists),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(vertical = 16.dp)
@@ -1251,10 +1263,14 @@ fun BatchAddToPlaylistBottomSheet(
                             val existingCount = playlist.tracks.count { it.id in selectedIds }
                             val statusLabel = when {
                                 tracks.size == 1 && existingCount == 1 ->
-                                    "Ya incluida · ${playlist.trackCount} canciones"
+                                    stringResource(R.string.label_playlist_tracks_already_added_one, playlist.trackCount)
                                 existingCount > 0 ->
-                                    "$existingCount ya incluidas · ${playlist.trackCount} canciones"
-                                else -> "${playlist.trackCount} canciones"
+                                    stringResource(
+                                        R.string.label_playlist_tracks_already_added,
+                                        existingCount,
+                                        playlist.trackCount
+                                    )
+                                else -> stringResource(R.string.label_songs_count, playlist.trackCount)
                             }
                             Surface(
                                 modifier = Modifier
@@ -1345,17 +1361,22 @@ fun QueueBottomSheet(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Cola de reproducción",
+                        text = stringResource(R.string.queue_title),
                         style = MaterialTheme.typography.titleLarge
                     )
                     val subtitleText = when {
-                        visibleCount == 0 -> "Sin canciones en cola"
+                        visibleCount == 0 -> stringResource(R.string.label_queue_empty)
                         hasActiveIndex -> {
                             val upcomingCount = (visibleCount - 1).coerceAtLeast(0)
-                            if (upcomingCount == 0) "Sonando ahora · Última canción"
-                            else "Sonando ahora · $upcomingCount ${if (upcomingCount == 1) "siguiente" else "siguientes"}"
+                            if (upcomingCount == 0) stringResource(R.string.label_queue_now_last)
+                            else if (upcomingCount == 1) stringResource(R.string.label_queue_now_next)
+                            else stringResource(R.string.label_queue_now_upcoming, upcomingCount)
                         }
-                        else -> "$visibleCount ${if (visibleCount == 1) "canción" else "canciones"} en cola"
+                        else -> if (visibleCount == 1) {
+                            stringResource(R.string.label_queue_count_one)
+                        } else {
+                            stringResource(R.string.label_queue_count, visibleCount)
+                        }
                     }
                     Text(
                         text = subtitleText,
@@ -1377,7 +1398,7 @@ fun QueueBottomSheet(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.VerticalAlignTop,
-                                contentDescription = "Volver arriba en la cola",
+                                contentDescription = stringResource(R.string.label_queue_back_to_top),
                                 tint = MaterialTheme.colorScheme.primary
                             )
                         }
@@ -1388,7 +1409,7 @@ fun QueueBottomSheet(
                             .minimumInteractiveComponentSize()
                             .testTag("close_queue_button")
                     ) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Cerrar cola")
+                        Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.action_close_queue))
                     }
                 }
             }
@@ -1459,7 +1480,7 @@ fun QueueLazyList(
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text = "La cola está vacía",
+                text = stringResource(R.string.empty_queue),
                 style = MaterialTheme.typography.bodyMedium,
                 color = secondaryTextColor
             )
@@ -1529,7 +1550,7 @@ fun QueueLazyList(
                             if (isCurrent) {
                                 Icon(
                                     imageVector = Icons.Rounded.GraphicEq,
-                                    contentDescription = "Sonando ahora",
+                                    contentDescription = stringResource(R.string.label_now_playing_caps),
                                     tint = accentColor,
                                     modifier = Modifier.size(20.dp)
                                 )
@@ -1552,7 +1573,7 @@ fun QueueLazyList(
                         Column(modifier = Modifier.weight(1f)) {
                             if (isCurrent) {
                                 Text(
-                                    text = "SONANDO AHORA",
+                                    text = stringResource(R.string.label_now_playing_caps),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = accentColor,
                                     fontWeight = FontWeight.Bold
@@ -1630,7 +1651,7 @@ fun QueueLazyList(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.DragHandle,
-                                        contentDescription = "Reordenar ${item.title}",
+                                        contentDescription = stringResource(R.string.label_reorder_queue_item, item.title),
                                         tint = secondaryTextColor
                                     )
                                 }
@@ -1643,7 +1664,7 @@ fun QueueLazyList(
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.DeleteOutline,
-                                    contentDescription = "Quitar de la cola",
+                                    contentDescription = stringResource(R.string.action_remove_queue),
                                     tint = secondaryTextColor
                                 )
                             }
@@ -1716,7 +1737,7 @@ fun TrackMetadataBottomSheet(
                         .minimumInteractiveComponentSize()
                         .testTag("close_metadata_button")
                 ) {
-                    Icon(Icons.Rounded.Close, contentDescription = "Cerrar metadatos")
+                    Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.action_close_metadata))
                 }
             }
 
@@ -1754,34 +1775,34 @@ fun TrackMetadataBottomSheet(
                     val techBadge = metadata?.techSpecs?.formatBadge(track.format) ?: track.format.label
                     val sizeStr = formatFileSize(track.sizeBytes)
 
-                    MetadataRow(label = "Título", value = resolvedTitle)
-                    MetadataRow(label = "Artista", value = resolvedArtist)
-                    MetadataRow(label = "Álbum", value = resolvedAlbum)
-                    MetadataRow(label = "Artista del álbum", value = resolvedAlbumArtist)
+                    MetadataRow(label = stringResource(R.string.label_metadata_title), value = resolvedTitle)
+                    MetadataRow(label = stringResource(R.string.label_metadata_artist), value = resolvedArtist)
+                    MetadataRow(label = stringResource(R.string.label_metadata_album), value = resolvedAlbum)
+                    MetadataRow(label = stringResource(R.string.label_metadata_album_artist), value = resolvedAlbumArtist)
                     if (resolvedGenre.isNotBlank()) {
-                        MetadataRow(label = "Género", value = resolvedGenre)
+                        MetadataRow(label = stringResource(R.string.label_metadata_genre), value = resolvedGenre)
                     }
                     if (resolvedYear != null) {
-                        MetadataRow(label = "Año", value = resolvedYear)
+                        MetadataRow(label = stringResource(R.string.label_metadata_year), value = resolvedYear)
                     }
                     if (resolvedTrackNum != null) {
-                        MetadataRow(label = "N.º de pista", value = resolvedTrackNum)
+                        MetadataRow(label = stringResource(R.string.label_metadata_track_number), value = resolvedTrackNum)
                     }
-                    MetadataRow(label = "Duración", value = resolvedDuration)
-                    MetadataRow(label = "Calidad y formato", value = techBadge)
+                    MetadataRow(label = stringResource(R.string.label_metadata_duration), value = resolvedDuration)
+                    MetadataRow(label = stringResource(R.string.label_metadata_quality_format), value = techBadge)
                     if (sizeStr.isNotEmpty()) {
-                        MetadataRow(label = "Tamaño", value = sizeStr)
+                        MetadataRow(label = stringResource(R.string.label_metadata_size), value = sizeStr)
                     }
-                    MetadataRow(label = "Carpeta", value = track.folderName)
+                    MetadataRow(label = stringResource(R.string.label_metadata_folder), value = track.folderName)
                     MetadataRow(
-                        label = "Carátula incrustada",
+                        label = stringResource(R.string.label_metadata_embedded_artwork),
                         value = if (metadata?.hasEmbeddedArtwork == true || track.albumArtUri != null) {
-                            "Disponible"
-                        } else "No detectada"
+                            stringResource(R.string.label_available)
+                        } else stringResource(R.string.label_not_detected)
                     )
                     val outputDevice = com.example.playback.rememberAudioOutputDeviceInfo()
                     MetadataRow(
-                        label = "Salida activa",
+                        label = stringResource(R.string.label_metadata_active_output),
                         value = outputDevice.shortBadgeLabel
                     )
                     if (outputDevice.supportedSampleRatesHz.isNotEmpty()) {
@@ -1791,13 +1812,13 @@ fun TrackMetadataBottomSheet(
                                 if (hz % 1000 == 0) "${hz / 1000} kHz" else "${hz / 1000.0} kHz"
                             }
                         MetadataRow(
-                            label = "Frecuencias DAC",
+                            label = stringResource(R.string.label_metadata_dac_frequencies),
                             value = ratesSummary
                         )
                     }
                     outputDevice.maxBitDepthLabel?.let { depth ->
                         MetadataRow(
-                            label = "Profundidad salida",
+                            label = stringResource(R.string.label_metadata_output_bit_depth),
                             value = depth
                         )
                     }
