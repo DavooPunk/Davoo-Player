@@ -1,4 +1,4 @@
-name: Build Davoo Player Release APK
+name: Build Davoo Player Release (GitHub & Play)
 
 on:
   push:
@@ -42,7 +42,7 @@ jobs:
           echo "LASTFM_SHARED_SECRET=$LASTFM_SHARED_SECRET" >> .env
           echo "DEEPL_API_KEY=$DEEPL_API_KEY" >> .env
 
-      - name: Compilar APK Release
+      - name: Compilar APK (GitHub) y AAB (Play)
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
@@ -50,22 +50,32 @@ jobs:
         run: |
           if [ -f "./gradlew" ]; then
             chmod +x ./gradlew
-            ./gradlew assembleRelease
+            ./gradlew assembleGithubRelease bundlePlayRelease --no-daemon
           else
-            gradle assembleRelease
+            gradle assembleGithubRelease bundlePlayRelease --no-daemon
           fi
 
-      - name: Renombrar APK
-        run: mv app/build/outputs/apk/release/app-release.apk "app/build/outputs/apk/release/Davoo Player.apk"
+      - name: Renombrar APK y AAB
+        run: |
+          mv app/build/outputs/apk/github/release/app-github-release.apk "app/build/outputs/apk/github/release/Davoo Player.apk"
+          mv app/build/outputs/bundle/playRelease/app-play-release.aab "app/build/outputs/bundle/playRelease/Davoo Player.aab"
 
-      - name: Subir APK como Artefacto
+      - name: Subir APK (GitHub) como Artefacto
         uses: actions/upload-artifact@v4
         with:
-          name: DavooPlayer-Release-APK
-          path: "app/build/outputs/apk/release/Davoo Player.apk"
+          name: DavooPlayer-GitHub-APK
+          path: "app/build/outputs/apk/github/release/Davoo Player.apk"
+          if-no-files-found: error
 
-      - name: Publicar en GitHub Releases (solo en tags)
+      - name: Subir AAB (Play Store) como Artefacto
+        uses: actions/upload-artifact@v4
+        with:
+          name: DavooPlayer-Play-AAB
+          path: "app/build/outputs/bundle/playRelease/Davoo Player.aab"
+          if-no-files-found: error
+
+      - name: Publicar APK en GitHub Releases (solo en tags)
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          files: "app/build/outputs/apk/release/Davoo Player.apk"
+          files: "app/build/outputs/apk/github/release/Davoo Player.apk"
