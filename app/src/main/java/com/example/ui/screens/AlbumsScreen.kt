@@ -172,43 +172,41 @@ fun AlbumsScreen(
         }
     }
 
-    val activeDrilldown = remember(activeDrilldownKey, artists, genres, folders) {
-        activeDrilldownKey?.let { key ->
-            when (key.source) {
-                DrilldownSource.ARTIST -> artists.find { it.artistName == key.name }?.let { artist ->
-                    CollectionDrilldown(
-                        title = artist.artistName,
-                        subtitle = stringResource(
-                            R.string.label_album_tracks_summary,
-                            artist.albumCount,
-                            artist.tracks.size,
-                            formatDuration(artist.totalDurationMs)
-                        ),
-                        tracks = artist.tracks
-                    )
-                }
-                DrilldownSource.GENRE -> genres.find { it.genreName == key.name }?.let { genre ->
-                    CollectionDrilldown(
-                        title = genre.genreName,
-                        subtitle = stringResource(
-                            R.string.label_genre_tracks_summary,
-                            genre.tracks.size,
-                            formatDuration(genre.totalDurationMs)
-                        ),
-                        tracks = genre.tracks
-                    )
-                }
-                DrilldownSource.FOLDER -> folders.find { it.folderName == key.name && !it.isExcluded }?.let { folder ->
-                    CollectionDrilldown(
-                        title = folder.folderName,
-                        subtitle = stringResource(
-                            R.string.label_folder_tracks_summary,
-                            folder.tracks.size,
-                            formatDuration(folder.totalDurationMs)
-                        ),
-                        tracks = folder.tracks
-                    )
-                }
+    val activeDrilldown = activeDrilldownKey?.let { key ->
+        when (key.source) {
+            DrilldownSource.ARTIST -> artists.find { it.artistName == key.name }?.let { artist ->
+                CollectionDrilldown(
+                    title = artist.artistName,
+                    subtitle = stringResource(
+                        R.string.label_album_tracks_summary,
+                        artist.albumCount,
+                        artist.tracks.size,
+                        formatDuration(artist.totalDurationMs)
+                    ),
+                    tracks = artist.tracks
+                )
+            }
+            DrilldownSource.GENRE -> genres.find { it.genreName == key.name }?.let { genre ->
+                CollectionDrilldown(
+                    title = genre.genreName,
+                    subtitle = stringResource(
+                        R.string.label_genre_tracks_summary,
+                        genre.tracks.size,
+                        formatDuration(genre.totalDurationMs)
+                    ),
+                    tracks = genre.tracks
+                )
+            }
+            DrilldownSource.FOLDER -> folders.find { it.folderName == key.name && !it.isExcluded }?.let { folder ->
+                CollectionDrilldown(
+                    title = folder.folderName,
+                    subtitle = stringResource(
+                        R.string.label_folder_tracks_summary,
+                        folder.tracks.size,
+                        formatDuration(folder.totalDurationMs)
+                    ),
+                    tracks = folder.tracks
+                )
             }
         }
     }
