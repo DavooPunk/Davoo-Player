@@ -89,11 +89,13 @@ import com.example.ui.components.formatDuration
 
 private enum class DrilldownSource { ARTIST, GENRE, FOLDER }
 
+@Immutable
 private data class CollectionDrilldownKey(
     val source: DrilldownSource,
     val name: String
 )
 
+@Immutable
 private data class CollectionDrilldown(
     val title: String,
     val subtitle: String,
@@ -143,28 +145,30 @@ fun AlbumsScreen(
         }
     }
 
-    val activeDrilldown = activeDrilldownKey?.let { key ->
-        when (key.source) {
-            DrilldownSource.ARTIST -> artists.find { it.artistName == key.name }?.let { artist ->
-                CollectionDrilldown(
-                    title = artist.artistName,
-                    subtitle = "${artist.albumCount} álbumes · ${artist.tracks.size} pistas · ${formatDuration(artist.totalDurationMs)}",
-                    tracks = artist.tracks
-                )
-            }
-            DrilldownSource.GENRE -> genres.find { it.genreName == key.name }?.let { genre ->
-                CollectionDrilldown(
-                    title = genre.genreName,
-                    subtitle = "${genre.tracks.size} canciones · ${formatDuration(genre.totalDurationMs)}",
-                    tracks = genre.tracks
-                )
-            }
-            DrilldownSource.FOLDER -> folders.find { it.folderName == key.name && !it.isExcluded }?.let { folder ->
-                CollectionDrilldown(
-                    title = folder.folderName,
-                    subtitle = "${folder.tracks.size} pistas · ${formatDuration(folder.totalDurationMs)}",
-                    tracks = folder.tracks
-                )
+    val activeDrilldown = remember(activeDrilldownKey, artists, genres, folders) {
+        activeDrilldownKey?.let { key ->
+            when (key.source) {
+                DrilldownSource.ARTIST -> artists.find { it.artistName == key.name }?.let { artist ->
+                    CollectionDrilldown(
+                        title = artist.artistName,
+                        subtitle = "${artist.albumCount} álbumes · ${artist.tracks.size} pistas · ${formatDuration(artist.totalDurationMs)}",
+                        tracks = artist.tracks
+                    )
+                }
+                DrilldownSource.GENRE -> genres.find { it.genreName == key.name }?.let { genre ->
+                    CollectionDrilldown(
+                        title = genre.genreName,
+                        subtitle = "${genre.tracks.size} canciones · ${formatDuration(genre.totalDurationMs)}",
+                        tracks = genre.tracks
+                    )
+                }
+                DrilldownSource.FOLDER -> folders.find { it.folderName == key.name && !it.isExcluded }?.let { folder ->
+                    CollectionDrilldown(
+                        title = folder.folderName,
+                        subtitle = "${folder.tracks.size} pistas · ${formatDuration(folder.totalDurationMs)}",
+                        tracks = folder.tracks
+                    )
+                }
             }
         }
     }
@@ -1392,7 +1396,11 @@ fun ArtistDetailScreen(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                items(artistAlbums, key = { it.albumName }) { album ->
+                                items(
+                                    items = artistAlbums,
+                                    key = { it.albumName },
+                                    contentType = { "artist_album_card" }
+                                ) { album ->
                                     Surface(
                                         shape = RoundedCornerShape(14.dp),
                                         color = MaterialTheme.colorScheme.surfaceContainer,

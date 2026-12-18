@@ -131,8 +131,11 @@ import com.example.model.AudioTrack
 import com.example.model.AudioTrackMetadata
 import com.example.model.ArtistGroup
 import com.example.model.LyricsData
+import com.example.model.NavTabId
 import com.example.model.PlaylistSummary
 import com.example.model.SmartPlaylistType
+import com.example.model.UiConfigImportResult
+import com.example.model.UiCustomizationConfig
 import com.example.share.ShareExportUiState
 import com.example.ui.components.AppearanceCustomizationSheet
 import com.example.ui.components.AudioAlbumArtThumbnail
@@ -168,6 +171,8 @@ import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.StatisticsScreen
 import com.example.ui.screens.SmartPlaylistDetailScreen
 import com.example.ui.theme.ArtworkColorExtractor
+import com.example.ui.theme.ThemePalette
+import com.example.ui.theme.UiIconProvider
 import com.example.ui.viewmodel.SonoraUiState
 import com.example.ui.viewmodel.SonoraViewModel
 import kotlinx.coroutines.Dispatchers
@@ -272,12 +277,34 @@ fun SonoraApp(
     val downloadedLrcExportCount by viewModel.downloadedLrcExportCount.collectAsStateWithLifecycle()
     val replayGainScanState by viewModel.replayGainScanState.collectAsStateWithLifecycle()
     val appearancePreferences by viewModel.appearancePreferences.collectAsStateWithLifecycle()
+    val uiCustomization by viewModel.uiCustomization.collectAsStateWithLifecycle()
     val visualizerPreferences by viewModel.visualizerPreferences.collectAsStateWithLifecycle()
     val landscapeLyricsEnabled by viewModel.landscapeLyricsEnabled.collectAsStateWithLifecycle()
     val collectionLayoutPreferences by viewModel.collectionLayoutPreferences.collectAsStateWithLifecycle()
     val isBackupBusy by viewModel.isBackupBusy.collectAsStateWithLifecycle()
     val systemDark = isSystemInDarkTheme()
     var requestedSettingsTranslatorFocus by rememberSaveable { mutableStateOf(false) }
+
+    val visibleNavDestinations = remember(uiCustomization.navTabs, uiCustomization.iconStyle) {
+        uiCustomization.navTabs
+            .filter { it.visible }
+            .ifEmpty { UiCustomizationConfig.defaultNavTabs() }
+            .map { tab ->
+                val (route, labelRes, testTag) = when (tab.id) {
+                    NavTabId.LIBRARY -> Triple(Route.Library, R.string.nav_library, "nav_library")
+                    NavTabId.ALBUMS -> Triple(Route.Albums, R.string.nav_collection, "nav_albums")
+                    NavTabId.PLAYLISTS -> Triple(Route.Playlists, R.string.nav_playlists, "nav_playlists")
+                    NavTabId.STATISTICS -> Triple(Route.Statistics, R.string.nav_statistics, "nav_statistics")
+                }
+                TopDestination(
+                    route = route,
+                    labelRes = labelRes,
+                    selectedIcon = UiIconProvider.navTabIcon(tab.id, uiCustomization.iconStyle, selected = true),
+                    unselectedIcon = UiIconProvider.navTabIcon(tab.id, uiCustomization.iconStyle, selected = false),
+                    testTag = testTag
+                )
+            }
+    }
 
     val navController = rememberNavController()
     val safePopBackStack: () -> Unit = {
@@ -600,6 +627,22 @@ fun SonoraApp(
     ) { uri ->
         if (uri != null) {
             viewModel.importBackupFromUri(uri)
+        }
+    }
+
+    val exportThemeJsonLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            viewModel.exportThemeJsonToUri(uri)
+        }
+    }
+
+    val importThemeJsonLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            viewModel.importThemeJsonFromUri(uri)
         }
     }
 
@@ -938,7 +981,7 @@ fun SonoraApp(
                     modifier = Modifier.fillMaxHeight()
                 ) {
                     Spacer(modifier = Modifier.weight(1f))
-                    topDestinations.forEach { dest ->
+                    visibleNavDestinations.forEach { dest ->
                         val selected = when (dest.route) {
                             Route.Library -> currentDestination?.hasRoute<Route.Library>() == true
                             Route.Albums -> currentDestination?.hasRoute<Route.Albums>() == true ||
@@ -1041,7 +1084,7 @@ fun SonoraApp(
                                     containerColor = MaterialTheme.colorScheme.surface,
                                     tonalElevation = 0.dp
                                 ) {
-                                    topDestinations.forEach { dest ->
+                                    visibleNavDestinations.forEach { dest ->
                                         val selected = when (dest.route) {
                                             Route.Library -> currentDestination?.hasRoute<Route.Library>() == true
                                             Route.Albums -> currentDestination?.hasRoute<Route.Albums>() == true ||
@@ -1998,6 +2041,7 @@ fun SonoraApp(
                 },
                 customProfiles = customEqProfiles,
                 onSaveCustomProfile = viewModel::saveCustomEqProfile,
+                onRenameCustomProfile = viewModel::renameCustomEqProfile,
                 onDeleteCustomProfile = viewModel::deleteCustomEqProfile,
                 onDismiss = { showEqualizerSheet = false },
                 onImportAutoEqTxt = {
@@ -2026,14 +2070,22 @@ fun SonoraApp(
             )
         }
 
-        // Full-screen Appearance & Color Customization overlay
+        // Full-screen Appearance & Total Personalization Studio overlay
         if (showAppearanceSheet) {
             AppearanceCustomizationSheet(
                 appearance = appearancePreferences,
                 onUpdateAppearance = viewModel::updateAppearancePreferences,
                 onSelectPreset = { preset -> viewModel.selectThemePreset(preset, systemDark) },
                 onResetToDefaults = viewModel::resetAppearanceToDefaults,
-                onDismiss = { showAppearanceSheet = false }
+                onDismiss = { showAppearanceSheet = false },
+                uiCustomization = uiCustomization,
+                onUpdateUiCustomization = viewModel::updateUiCustomization,
+                onSelectUiThemeMode = { mode -> viewModel.setUiThemeMode(mode, systemDark) },
+                onExportThemeJson = { exportThemeJsonLauncher.launch(viewModel.suggestThemeFileName()) },
+                onImportThemeJsonFile = {
+                    importThemeJsonLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                },
+                onImportThemeJsonText = viewModel::importThemeJsonText
             )
         }
 

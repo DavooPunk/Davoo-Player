@@ -409,6 +409,137 @@ object LyricsShareClipCalculator {
         return safeStart to safeEnd
     }
 
+    fun clampTrimRangeFromSlider(
+        previousStartMs: Long,
+        previousEndMs: Long,
+        requestedStartMs: Long,
+        requestedEndMs: Long,
+        trackDurationMs: Long
+    ): Pair<Long, Long> {
+        val minDur = 1_000L
+        val safeTrack = trackDurationMs.coerceAtLeast(minDur)
+        var start = requestedStartMs.coerceIn(0L, safeTrack - minDur)
+        var end = requestedEndMs.coerceIn(minDur, safeTrack)
+        if (end < start + minDur) {
+            val endDelta = abs(requestedEndMs - previousEndMs)
+            val startDelta = abs(requestedStartMs - previousStartMs)
+            if (endDelta >= startDelta) {
+                start = (end - minDur).coerceAtLeast(0L)
+                end = (start + minDur).coerceAtMost(safeTrack)
+            } else {
+                end = (start + minDur).coerceAtMost(safeTrack)
+                start = (end - minDur).coerceAtLeast(0L)
+            }
+        }
+        if (end - start > MAX_CLIP_DURATION_MS) {
+            val endDelta = abs(requestedEndMs - previousEndMs)
+            val startDelta = abs(requestedStartMs - previousStartMs)
+            if (endDelta >= startDelta) {
+                start = (end - MAX_CLIP_DURATION_MS).coerceAtLeast(0L)
+            } else {
+                end = (start + MAX_CLIP_DURATION_MS).coerceAtMost(safeTrack)
+            }
+        }
+        return start.coerceIn(0L, safeTrack - minDur) to end.coerceIn(minDur, safeTrack)
+    }
+
+    fun preserveElapsedAcrossRangeChange(
+        previousElapsedMs: Long,
+        previousStartMs: Long,
+        newStartMs: Long,
+        newEndMs: Long
+    ): Long {
+        val newDurationMs = (newEndMs - newStartMs).coerceAtLeast(1_000L)
+        val clampedPrev = previousElapsedMs.coerceAtLeast(0L)
+        val absolutePosMs = previousStartMs.coerceAtLeast(0L) + clampedPrev
+        val shiftedMs = absolutePosMs - newStartMs.coerceAtLeast(0L)
+        return when {
+            shiftedMs < 0L -> 0L
+            shiftedMs > newDurationMs -> newDurationMs
+            else -> shiftedMs
+        }
+    }
+
+    data class PreviewLyricsFitMetrics(
+        val primaryFontSp: Float,
+        val secondaryFontSp: Float,
+        val lineHeightSp: Float,
+        val verticalPaddingDp: Float,
+        val maxLinesPerVerse: Int,
+        val fitsWithoutScrolling: Boolean
+    )
+
+    fun computePreviewLyricsFit(
+        verseCount: Int,
+        totalCharCount: Int,
+        availableHeightDp: Float,
+        availableWidthDp: Float,
+        showTranslationLine: Boolean,
+        textSizeMultiplier: Float,
+        isCompactSplit: Boolean,
+        isStaticImage: Boolean
+    ): PreviewLyricsFitMetrics {
+        val safeVerses = verseCount.coerceAtLeast(1)
+        val safeWidthDp = availableWidthDp.coerceAtLeast(80f)
+        val safeHeightDp = availableHeightDp.coerceAtLeast(60f)
+        val splitBoost = if (isCompactSplit) 0.88f else 1.0f
+
+        if (!isStaticImage) {
+            val baseSp = (if (showTranslationLine) 8.2f else 9.3f) * textSizeMultiplier * splitBoost
+            val primarySp = baseSp.coerceIn(7.2f, 13.2f)
+            return PreviewLyricsFitMetrics(
+                primaryFontSp = primarySp,
+                secondaryFontSp = (primarySp * 0.74f).coerceAtLeast(5.6f),
+                lineHeightSp = primarySp * 1.22f,
+                verticalPaddingDp = 3.5f,
+                maxLinesPerVerse = 2,
+                fitsWithoutScrolling = true
+            )
+        }
+
+        val initialPrimary = when {
+            safeVerses <= 3 -> 9.6f
+            safeVerses <= 6 -> 8.0f
+            safeVerses <= 10 -> 6.6f
+            else -> 5.6f
+        } * textSizeMultiplier * splitBoost
+        var primarySp = initialPrimary.coerceIn(4.8f, if (safeVerses <= 6) 13.0f else 9.6f)
+        var vPadDp = when {
+            safeVerses <= 5 -> 1.6f
+            safeVerses <= 10 -> 0.8f
+            else -> 0.35f
+        }
+        val avgCharsPerVerse = (totalCharCount.toFloat() / safeVerses).coerceAtLeast(14f)
+        val maxLines = if (safeVerses <= 6) 3 else if (safeVerses <= 12) 2 else 1
+
+        var attempt = 0
+        var estimatedHeightDp = 0f
+        while (attempt < 14) {
+            val avgGlyphDp = primarySp * 0.56f
+            val charsPerLine = (safeWidthDp / avgGlyphDp).coerceAtLeast(10f)
+            val estPrimaryLines = (avgCharsPerVerse / charsPerLine)
+                .coerceIn(1f, maxLines.toFloat())
+            val primaryBlockDp = estPrimaryLines * (primarySp * 1.20f)
+            val secSp = (primarySp * 0.74f).coerceAtLeast(4.2f)
+            val secBlockDp = if (showTranslationLine) (secSp * 1.18f) + 1f else 0f
+            estimatedHeightDp = safeVerses * (primaryBlockDp + secBlockDp + vPadDp * 2f)
+            if (estimatedHeightDp <= safeHeightDp * 0.94f || primarySp <= 4.4f) break
+            primarySp = (primarySp * 0.88f).coerceAtLeast(4.4f)
+            vPadDp = (vPadDp * 0.82f).coerceAtLeast(0.2f)
+            attempt++
+        }
+
+        val finalSecSp = (primarySp * 0.74f).coerceAtLeast(4.2f)
+        return PreviewLyricsFitMetrics(
+            primaryFontSp = primarySp,
+            secondaryFontSp = finalSecSp,
+            lineHeightSp = primarySp * 1.18f,
+            verticalPaddingDp = vPadDp,
+            maxLinesPerVerse = maxLines,
+            fitsWithoutScrolling = estimatedHeightDp <= safeHeightDp * 0.98f
+        )
+    }
+
     private fun findNextLineEndMs(
         lyrics: LyricsData,
         lastSelectedIndex: Int,
@@ -1876,20 +2007,17 @@ object LyricsShareCardRenderer {
 
         if (isStaticImage) {
             val splitBoost = if (geom.isSplitMode) 0.90f else 1.0f
-            val baseSize = when {
-                count <= 2 && !showTranslationLine -> 42f
-                count <= 3 && !showTranslationLine -> 37f
-                count <= 5 && !showTranslationLine -> 31f
-                count <= 8 && !showTranslationLine -> 25.5f
-                showTranslationLine && count <= 3 -> 30f
-                showTranslationLine && count <= 6 -> 24.5f
-                else -> 21f
-            }
-            var primarySizeSp = baseSize * spec.textSize.multiplier * scale * splitBoost
+            var primarySizeSp = (when {
+                count <= 3 -> 36f
+                count <= 6 -> 27f
+                count <= 10 -> 21f
+                else -> 17.5f
+            }) * spec.textSize.multiplier * scale * splitBoost
             var verseGap = (when {
                 count <= 3 -> 22f
                 count <= 6 -> 15f
-                else -> 10f
+                count <= 10 -> 10f
+                else -> 6f
             }) * scale * splitBoost
             val boldFace = renderSession?.primaryBoldTypeface ?: resolveTypeface(context, spec.fontChoice, bold = true)
             val secFace = renderSession?.secondaryBoldTypeface ?: resolveTypeface(context, spec.fontChoice, bold = true)
@@ -1898,7 +2026,7 @@ object LyricsShareCardRenderer {
             var totalHeight: Float
             var attempt = 0
             while (true) {
-                val secSizeSp = (primarySizeSp * 0.72f).coerceAtLeast(13f * scale)
+                val secSizeSp = (primarySizeSp * 0.72f).coerceAtLeast(7.5f * scale)
                 val pList = ArrayList<StaticLayout>(verses.size)
                 val sList = ArrayList<StaticLayout?>(verses.size)
                 var hAccum = 0f
@@ -1917,7 +2045,7 @@ object LyricsShareCardRenderer {
                         resolvedPrimaryText(verse),
                         pPaint,
                         contentWidth,
-                        maxLines = if (count <= 6) 4 else 3,
+                        maxLines = if (count <= 6) 4 else if (count <= 12) 2 else 1,
                         alignment = textAlignment
                     )
                     pList += pLayout
@@ -1933,7 +2061,13 @@ object LyricsShareCardRenderer {
                                 setShadowLayer(6f * scale, 0f, 2f * scale, 0x88000000.toInt())
                             }
                         }
-                        val sLayout = buildBoundedStaticLayout(sec, sPaint, contentWidth, maxLines = 2, alignment = textAlignment)
+                        val sLayout = buildBoundedStaticLayout(
+                            sec,
+                            sPaint,
+                            contentWidth,
+                            maxLines = if (count <= 10) 2 else 1,
+                            alignment = textAlignment
+                        )
                         sList += sLayout
                         hAccum += 4f * scale + sLayout.height
                     } else {
@@ -1945,9 +2079,9 @@ object LyricsShareCardRenderer {
                 primaryLayouts = pList
                 secondaryLayouts = sList
                 totalHeight = hAccum
-                if (totalHeight <= bodyHeight || attempt >= 14) break
-                primarySizeSp *= 0.89f
-                verseGap *= 0.88f
+                if (totalHeight <= bodyHeight || attempt >= 22) break
+                primarySizeSp *= 0.88f
+                verseGap *= 0.85f
                 attempt++
             }
 

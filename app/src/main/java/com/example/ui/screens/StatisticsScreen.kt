@@ -83,15 +83,21 @@ fun StatisticsScreen(
         LocalStatistics.history(playHistory, allTracks, selectedPeriod)
     }
     val listState = rememberLazyListState()
-    val displayedCount = when (selectedSection) {
-        StatisticsSection.TOP_TRACKS -> topTracks.size
-        StatisticsSection.FAVORITES -> favoriteTracks.size
-        StatisticsSection.HISTORY -> historyTracks.size
+    val topPlayableTracks = remember(topTracks) { topTracks.map { it.track } }
+    val historyPlayableTracks = remember(historyTracks) { historyTracks.map { it.track } }
+    val displayedCount = remember(selectedSection, topTracks, favoriteTracks, historyTracks) {
+        when (selectedSection) {
+            StatisticsSection.TOP_TRACKS -> topTracks.size
+            StatisticsSection.FAVORITES -> favoriteTracks.size
+            StatisticsSection.HISTORY -> historyTracks.size
+        }
     }
-    val totalDuration = when (selectedSection) {
-        StatisticsSection.TOP_TRACKS -> topTracks.sumOf { it.track.durationMs }
-        StatisticsSection.FAVORITES -> favoriteTracks.sumOf { it.durationMs }
-        StatisticsSection.HISTORY -> historyTracks.sumOf { it.track.durationMs }
+    val totalDuration = remember(selectedSection, topTracks, favoriteTracks, historyTracks) {
+        when (selectedSection) {
+            StatisticsSection.TOP_TRACKS -> topTracks.sumOf { it.track.durationMs }
+            StatisticsSection.FAVORITES -> favoriteTracks.sumOf { it.durationMs }
+            StatisticsSection.HISTORY -> historyTracks.sumOf { it.track.durationMs }
+        }
     }
 
     Column(
@@ -217,18 +223,18 @@ fun StatisticsScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 when (selectedSection) {
-                    StatisticsSection.TOP_TRACKS -> items(
+                    StatisticsSection.TOP_TRACKS -> itemsIndexed(
                         items = topTracks,
-                        key = { it.track.id },
-                        contentType = { "top_track" }
-                    ) { entry ->
+                        key = { _, entry -> entry.track.id },
+                        contentType = { _, _ -> "top_track" }
+                    ) { index, entry ->
                         val track = entry.track
                         val isCurrent = playbackState.currentTrack?.id == track.id
                         TrackRow(
                             track = track,
                             isCurrentTrack = isCurrent,
                             isPlaying = isCurrent && playbackState.isPlaying,
-                            onClick = { onPlayTracks(topTracks.map { it.track }, topTracks.indexOf(entry)) },
+                            onClick = { onPlayTracks(topPlayableTracks, index) },
                             onPlayNext = { onPlayNext(track) },
                             onAddToQueue = { onAddToQueue(track) },
                             onAddToPlaylist = { onAddToPlaylist(track) },
@@ -247,17 +253,17 @@ fun StatisticsScreen(
                         )
                     }
 
-                    StatisticsSection.FAVORITES -> items(
+                    StatisticsSection.FAVORITES -> itemsIndexed(
                         items = favoriteTracks,
-                        key = { it.id },
-                        contentType = { "favorite_track" }
-                    ) { track ->
+                        key = { _, track -> track.id },
+                        contentType = { _, _ -> "favorite_track" }
+                    ) { index, track ->
                         val isCurrent = playbackState.currentTrack?.id == track.id
                         TrackRow(
                             track = track,
                             isCurrentTrack = isCurrent,
                             isPlaying = isCurrent && playbackState.isPlaying,
-                            onClick = { onPlayTracks(favoriteTracks, favoriteTracks.indexOf(track)) },
+                            onClick = { onPlayTracks(favoriteTracks, index) },
                             onPlayNext = { onPlayNext(track) },
                             onAddToQueue = { onAddToQueue(track) },
                             onAddToPlaylist = { onAddToPlaylist(track) },
@@ -279,10 +285,7 @@ fun StatisticsScreen(
                             track = track,
                             isCurrentTrack = isCurrent,
                             isPlaying = isCurrent && playbackState.isPlaying,
-                            onClick = {
-                                val historyQueue = historyTracks.map { it.track }
-                                onPlayTracks(historyQueue, index)
-                            },
+                            onClick = { onPlayTracks(historyPlayableTracks, index) },
                             onPlayNext = { onPlayNext(track) },
                             onAddToQueue = { onAddToQueue(track) },
                             onAddToPlaylist = { onAddToPlaylist(track) },

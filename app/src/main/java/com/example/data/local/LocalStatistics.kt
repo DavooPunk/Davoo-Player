@@ -1,5 +1,6 @@
 package com.example.data.local
 
+import androidx.compose.runtime.Immutable
 import com.example.model.AudioTrack
 import java.util.Calendar
 
@@ -16,12 +17,14 @@ enum class StatisticsSection(val label: String) {
     HISTORY("Historial")
 }
 
+@Immutable
 data class LocalTopTrack(
     val track: AudioTrack,
     val playCount: Int,
     val lastPlayedAt: Long
 )
 
+@Immutable
 data class LocalHistoryTrack(
     val eventId: Long,
     val playedAt: Long,

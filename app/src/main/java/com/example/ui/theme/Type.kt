@@ -105,3 +105,52 @@ val SonoraTypography = Typography(
         letterSpacing = 0.4.sp
     )
 )
+
+fun buildSonoraTypography(
+    fontFamilyOption: com.example.model.UiFontFamily,
+    textScale: Float
+): Typography {
+    val scale = if (textScale.isFinite()) {
+        textScale.coerceIn(
+            com.example.model.UiCustomizationConfig.MIN_TEXT_SCALE,
+            com.example.model.UiCustomizationConfig.MAX_TEXT_SCALE
+        )
+    } else {
+        1.0f
+    }
+
+    fun TextStyle.adapted(overrideFamily: FontFamily?): TextStyle {
+        val nextFamily = overrideFamily ?: this.fontFamily
+        return copy(
+            fontFamily = nextFamily,
+            fontSize = (fontSize.value * scale).sp,
+            lineHeight = (lineHeight.value * scale).sp
+        )
+    }
+
+    val familyOverride: FontFamily? = when (fontFamilyOption) {
+        com.example.model.UiFontFamily.SYSTEM -> null
+        com.example.model.UiFontFamily.ROUNDED_SANS -> OutfitFontFamily
+        com.example.model.UiFontFamily.SERIF -> FontFamily.Serif
+        com.example.model.UiFontFamily.MONOSPACE -> JetBrainsMonoFontFamily
+    }
+
+    return Typography(
+        displaySmall = SonoraTypography.displaySmall.adapted(familyOverride),
+        headlineMedium = SonoraTypography.headlineMedium.adapted(familyOverride),
+        headlineSmall = SonoraTypography.headlineSmall.adapted(familyOverride),
+        titleLarge = SonoraTypography.titleLarge.adapted(familyOverride),
+        titleMedium = SonoraTypography.titleMedium.adapted(familyOverride),
+        titleSmall = SonoraTypography.titleSmall.adapted(familyOverride),
+        bodyLarge = SonoraTypography.bodyLarge.adapted(familyOverride),
+        bodyMedium = SonoraTypography.bodyMedium.adapted(familyOverride),
+        bodySmall = SonoraTypography.bodySmall.adapted(familyOverride),
+        labelLarge = SonoraTypography.labelLarge.adapted(familyOverride),
+        labelMedium = SonoraTypography.labelMedium.adapted(
+            if (fontFamilyOption == com.example.model.UiFontFamily.SYSTEM) null else familyOverride
+        ),
+        labelSmall = SonoraTypography.labelSmall.adapted(
+            if (fontFamilyOption == com.example.model.UiFontFamily.SYSTEM) null else familyOverride
+        )
+    )
+}

@@ -257,9 +257,10 @@ class Features221Test {
             .performScrollToNode(hasTestTag("share_video_trim_panel"))
         composeTestRule.onNodeWithTag("share_video_trim_panel").assertIsDisplayed()
 
-        // Adjust end +0.5s and reset
-        composeTestRule.onNodeWithTag("share_trim_end_plus").performScrollTo().performClick()
-        composeTestRule.onNodeWithTag("share_trim_reset_button").performScrollTo().assertIsDisplayed().performClick()
+        // Free-use RangeSlider trim control replaces manual jump buttons
+        composeTestRule.onNodeWithTag("share_trim_range_slider").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("share_trim_start_label").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("share_trim_end_label").performScrollTo().assertIsDisplayed()
 
         // Switch alignment & font & translation-only
         composeTestRule.onNodeWithTag("share_lazy_column")

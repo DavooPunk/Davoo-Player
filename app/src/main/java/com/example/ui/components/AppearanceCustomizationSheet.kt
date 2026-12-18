@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -12,6 +13,8 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -31,42 +34,61 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.ContentPaste
+import androidx.compose.material.icons.rounded.FileDownload
+import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -75,9 +97,23 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.model.AppearancePreferences
 import com.example.model.CustomizableColorSlot
+import com.example.model.LibraryViewMode
+import com.example.model.NowPlayingArtworkStyle
+import com.example.model.NowPlayingProgressStyle
 import com.example.model.ThemePreset
+import com.example.model.UiConfigImportResult
+import com.example.model.UiCornerStyle
+import com.example.model.UiCustomizationConfig
+import com.example.model.UiCustomizationJson
+import com.example.model.UiFontFamily
+import com.example.model.UiIconStyle
+import com.example.model.UiThemeMode
+import com.example.ui.theme.LocalUiCustomization
 import com.example.ui.theme.ThemePalette
+import com.example.ui.theme.UiIconProvider
+import kotlinx.coroutines.launch
 import java.util.Locale
+import kotlin.math.roundToInt
 
 private val quickColorSwatches = listOf(
     0xFFF5A623L, // Ámbar Cobre
@@ -88,17 +124,76 @@ private val quickColorSwatches = listOf(
     0xFFEC4899L, // Magenta
     0xFF0C0E13L, // Obsidiana
     0xFF14171FL, // Superficie Oscura
+    0xFF000000L, // Negro AMOLED
     0xFFF8F7F4L, // Marfil Claro
     0xFFFFFFFFL  // Blanco Puro
 )
 
+private enum class StudioSection(val label: String) {
+    THEME_COLORS("Tema y colores"),
+    TYPOGRAPHY("Tipografía"),
+    SHAPES_ICONS("Formas e iconos"),
+    LISTS_NAV("Listas y barras"),
+    NOW_PLAYING("Reproductor"),
+    BACKUP_JSON("Importar/Exportar")
+}
+
+private enum class StudioColorTarget(
+    val label: String,
+    val description: String,
+    val legacySlot: CustomizableColorSlot?
+) {
+    PRIMARY(
+        label = CustomizableColorSlot.PRIMARY.label,
+        description = CustomizableColorSlot.PRIMARY.description,
+        legacySlot = CustomizableColorSlot.PRIMARY
+    ),
+    SECONDARY(
+        label = CustomizableColorSlot.SECONDARY.label,
+        description = CustomizableColorSlot.SECONDARY.description,
+        legacySlot = CustomizableColorSlot.SECONDARY
+    ),
+    BACKGROUND(
+        label = CustomizableColorSlot.BACKGROUND.label,
+        description = CustomizableColorSlot.BACKGROUND.description,
+        legacySlot = CustomizableColorSlot.BACKGROUND
+    ),
+    SURFACE(
+        label = CustomizableColorSlot.SURFACE.label,
+        description = CustomizableColorSlot.SURFACE.description,
+        legacySlot = CustomizableColorSlot.SURFACE
+    ),
+    TEXT(
+        label = CustomizableColorSlot.TEXT.label,
+        description = CustomizableColorSlot.TEXT.description,
+        legacySlot = CustomizableColorSlot.TEXT
+    ),
+    MINI_PLAYER_BG(
+        label = "Mini reproductor",
+        description = "Fondo personalizado de la barra inferior flotante",
+        legacySlot = null
+    ),
+    SLIDER_TRACK(
+        label = "Barra de progreso",
+        description = "Color de fondo de la pista de progreso del reproductor",
+        legacySlot = null
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AppearanceCustomizationSheet(
     appearance: AppearancePreferences,
     onUpdateAppearance: (AppearancePreferences) -> Unit,
     onSelectPreset: (ThemePreset) -> Unit,
     onResetToDefaults: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    uiCustomization: UiCustomizationConfig? = null,
+    onUpdateUiCustomization: ((UiCustomizationConfig) -> Unit)? = null,
+    onSelectUiThemeMode: ((UiThemeMode) -> Unit)? = null,
+    onExportThemeJson: (() -> Unit)? = null,
+    onImportThemeJsonFile: (() -> Unit)? = null,
+    onImportThemeJsonText: ((String) -> UiConfigImportResult)? = null
 ) {
     Dialog(
         onDismissRequest = onDismiss,
@@ -109,31 +204,68 @@ fun AppearanceCustomizationSheet(
     ) {
         BackHandler(onBack = onDismiss)
 
+        val clipboardManager = LocalClipboardManager.current
+        val coroutineScope = rememberCoroutineScope()
+        val scrollState = rememberScrollState()
         val systemDark = isSystemInDarkTheme()
-        val resolvedPalette = remember(appearance, systemDark) {
-            ThemePalette.resolve(appearance, systemDark)
+        val inheritedUiConfig = LocalUiCustomization.current
+        val effectiveConfig = remember(uiCustomization, inheritedUiConfig, appearance) {
+            (uiCustomization ?: inheritedUiConfig).mergedWithAppearance(appearance)
         }
-        val activeColors = remember(appearance, resolvedPalette) {
-            if (appearance.preset == ThemePreset.CUSTOM) {
-                appearance.customColors
+        val resolvedPalette = remember(effectiveConfig, systemDark) {
+            ThemePalette.resolve(effectiveConfig, systemDark)
+        }
+        val activeColors = remember(effectiveConfig, resolvedPalette) {
+            if (effectiveConfig.preset == ThemePreset.CUSTOM) {
+                effectiveConfig.customColors
             } else {
-                ThemePalette.seedCustomColorsFromPreset(appearance.preset, resolvedPalette.isDark)
+                ThemePalette.seedCustomColorsFromPreset(effectiveConfig.preset, resolvedPalette.isDark)
             }
         }
         var draftCustomColors by remember { mutableStateOf(activeColors) }
 
-        LaunchedEffect(appearance.preset, appearance.customColors, resolvedPalette.isDark) {
-            draftCustomColors = if (appearance.preset == ThemePreset.CUSTOM) {
-                appearance.customColors
+        LaunchedEffect(effectiveConfig.preset, effectiveConfig.customColors, resolvedPalette.isDark) {
+            draftCustomColors = if (effectiveConfig.preset == ThemePreset.CUSTOM) {
+                effectiveConfig.customColors
             } else {
-                ThemePalette.seedCustomColorsFromPreset(appearance.preset, resolvedPalette.isDark)
+                ThemePalette.seedCustomColorsFromPreset(effectiveConfig.preset, resolvedPalette.isDark)
             }
         }
 
-        var selectedSlot by remember { mutableStateOf(CustomizableColorSlot.PRIMARY) }
+        val commitConfig: (UiCustomizationConfig) -> Unit = { updated ->
+            val sanitized = updated.sanitized()
+            if (onUpdateUiCustomization != null) {
+                onUpdateUiCustomization(sanitized)
+            } else {
+                onUpdateAppearance(sanitized.toAppearancePreferences())
+            }
+        }
 
-        val currentSlotArgb = remember(draftCustomColors, selectedSlot, resolvedPalette.primaryText) {
-            ThemePalette.slotValueArgb(draftCustomColors, selectedSlot, resolvedPalette.primaryText)
+        var selectedTarget by remember { mutableStateOf(StudioColorTarget.PRIMARY) }
+        val fallbackOutlineArgb = MaterialTheme.colorScheme.outline.toArgb().toLong() and 0xFFFFFFFFL
+
+        val currentSlotArgb = remember(
+            draftCustomColors,
+            selectedTarget,
+            resolvedPalette.primaryText,
+            effectiveConfig.miniPlayerBgArgb,
+            effectiveConfig.sliderTrackArgb,
+            fallbackOutlineArgb
+        ) {
+            val legacy = selectedTarget.legacySlot
+            when {
+                legacy != null -> ThemePalette.slotValueArgb(
+                    draftCustomColors,
+                    legacy,
+                    resolvedPalette.primaryText
+                )
+                selectedTarget == StudioColorTarget.MINI_PLAYER_BG -> {
+                    effectiveConfig.miniPlayerBgArgb ?: draftCustomColors.surfaceArgb
+                }
+                else -> {
+                    effectiveConfig.sliderTrackArgb ?: fallbackOutlineArgb
+                }
+            }
         }
         val currentSlotColor = remember(currentSlotArgb) { Color(currentSlotArgb.toInt()) }
 
@@ -143,7 +275,7 @@ fun AppearanceCustomizationSheet(
         var hexDraft by remember { mutableStateOf(ThemePalette.argbToHexString(currentSlotArgb)) }
         var isHexError by remember { mutableStateOf(false) }
 
-        LaunchedEffect(selectedSlot, currentSlotArgb) {
+        LaunchedEffect(selectedTarget, currentSlotArgb) {
             val hsv = ThemePalette.colorToHsv(Color(currentSlotArgb.toInt()))
             hue = hsv[0]
             saturation = hsv[1]
@@ -153,18 +285,39 @@ fun AppearanceCustomizationSheet(
         }
 
         val applyColorChange: (Color) -> Unit = { newColor ->
-            val newArgb = newColor.toArgb().toLong() and 0xFFFFFFFFL
+            val newArgb = (newColor.toArgb().toLong() and 0x00FFFFFFL) or 0xFF000000L
             hexDraft = ThemePalette.argbToHexString(newArgb)
             isHexError = false
-            val updatedCustom = ThemePalette.updateSlot(draftCustomColors, selectedSlot, newArgb)
-            draftCustomColors = updatedCustom
-            onUpdateAppearance(
-                appearance.copy(
+            val legacy = selectedTarget.legacySlot
+            if (legacy != null) {
+                val updatedCustom = ThemePalette.updateSlot(draftCustomColors, legacy, newArgb)
+                draftCustomColors = updatedCustom
+                val nextConfig = effectiveConfig.copy(
                     preset = ThemePreset.CUSTOM,
                     customColors = updatedCustom
                 )
-            )
+                if (onUpdateUiCustomization != null) {
+                    onUpdateUiCustomization(nextConfig.sanitized())
+                } else {
+                    onUpdateAppearance(
+                        appearance.copy(
+                            preset = ThemePreset.CUSTOM,
+                            customColors = updatedCustom
+                        )
+                    )
+                }
+            } else if (selectedTarget == StudioColorTarget.MINI_PLAYER_BG) {
+                commitConfig(effectiveConfig.copy(miniPlayerBgArgb = newArgb))
+            } else if (selectedTarget == StudioColorTarget.SLIDER_TRACK) {
+                commitConfig(effectiveConfig.copy(sliderTrackArgb = newArgb))
+            }
         }
+
+        val sectionOffsets = remember { mutableMapOf<StudioSection, Int>() }
+        var showPasteJsonDialog by remember { mutableStateOf(false) }
+        var pasteJsonInput by remember { mutableStateOf("") }
+        var pasteJsonError by remember { mutableStateOf<String?>(null) }
+        var copiedJsonFeedback by remember { mutableStateOf(false) }
 
         Surface(
             modifier = Modifier
@@ -183,7 +336,7 @@ fun AppearanceCustomizationSheet(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 10.dp),
+                        .padding(horizontal = 8.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(
@@ -200,18 +353,16 @@ fun AppearanceCustomizationSheet(
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Personalizar colores",
+                            text = "Personalización total",
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = if (appearance.preset == ThemePreset.CUSTOM) {
-                                "Paleta personalizada activa"
-                            } else {
-                                "Preset: ${appearance.preset.label}"
-                            },
+                            text = "${effectiveConfig.themeMode.label} · ${effectiveConfig.preset.label} · ${effectiveConfig.fontFamily.label}",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                     IconButton(
@@ -228,23 +379,55 @@ fun AppearanceCustomizationSheet(
                     }
                 }
 
+                // Quick section jump bar (keeps all sections mounted inside single scroll container)
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                    modifier = Modifier.testTag("studio_section_jumps")
+                ) {
+                    items(
+                        items = StudioSection.entries,
+                        key = { it.name },
+                        contentType = { "studio_section" }
+                    ) { section ->
+                        FilterChip(
+                            selected = false,
+                            onClick = {
+                                val targetY = sectionOffsets[section] ?: 0
+                                coroutineScope.launch {
+                                    scrollState.animateScrollTo(targetY)
+                                }
+                            },
+                            label = { Text(section.label, maxLines = 1) },
+                            modifier = Modifier.testTag("studio_jump_${section.name.lowercase()}")
+                        )
+                    }
+                }
+
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .verticalScroll(rememberScrollState())
+                        .verticalScroll(scrollState)
                         .padding(horizontal = 16.dp)
-                        .padding(bottom = 24.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                        .padding(top = 6.dp, bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(18.dp)
                 ) {
-                    // 1. Live Interactive Preview Card
+                    // 0. Live Interactive Preview Card
                     Text(
                         text = "VISTA PREVIA EN VIVO",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.SemiBold
                     )
+                    val previewCardShape = RoundedCornerShape(effectiveConfig.cornerStyle.cardRadiusDp.dp)
+                    val previewSmallShape = RoundedCornerShape(effectiveConfig.cornerStyle.smallRadiusDp.dp)
+                    val previewMiniBg = effectiveConfig.miniPlayerBgArgb?.let { Color(it.toInt()) }
+                        ?: MaterialTheme.colorScheme.surface
+                    val previewSliderTrack = effectiveConfig.sliderTrackArgb?.let { Color(it.toInt()) }
+                        ?: MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
+
                     Surface(
-                        shape = RoundedCornerShape(20.dp),
+                        shape = previewCardShape,
                         color = MaterialTheme.colorScheme.background,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)),
                         modifier = Modifier
@@ -256,8 +439,8 @@ fun AppearanceCustomizationSheet(
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             Surface(
-                                shape = RoundedCornerShape(16.dp),
-                                color = MaterialTheme.colorScheme.surface,
+                                shape = RoundedCornerShape(effectiveConfig.cornerStyle.controlRadiusDp.dp),
+                                color = previewMiniBg,
                                 border = BorderStroke(
                                     1.dp,
                                     MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
@@ -270,10 +453,15 @@ fun AppearanceCustomizationSheet(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
+                                    val previewArtShape = when (effectiveConfig.artworkStyle) {
+                                        NowPlayingArtworkStyle.SQUARE -> RoundedCornerShape(0.dp)
+                                        NowPlayingArtworkStyle.ROUNDED -> previewSmallShape
+                                        NowPlayingArtworkStyle.SPINNING_VINYL -> CircleShape
+                                    }
                                     Box(
                                         modifier = Modifier
                                             .size(44.dp)
-                                            .clip(RoundedCornerShape(10.dp))
+                                            .clip(previewArtShape)
                                             .background(MaterialTheme.colorScheme.primaryContainer),
                                         contentAlignment = Alignment.Center
                                     ) {
@@ -287,7 +475,11 @@ fun AppearanceCustomizationSheet(
                                         Text(
                                             text = "Pista Hi-Res de ejemplo",
                                             style = MaterialTheme.typography.titleSmall,
-                                            color = MaterialTheme.colorScheme.onSurface,
+                                            color = ThemePalette.ensureMinimumContrast(
+                                                MaterialTheme.colorScheme.onSurface,
+                                                previewMiniBg,
+                                                4.5f
+                                            ),
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -296,7 +488,7 @@ fun AppearanceCustomizationSheet(
                                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
                                             Surface(
-                                                shape = RoundedCornerShape(6.dp),
+                                                shape = previewSmallShape,
                                                 color = MaterialTheme.colorScheme.secondaryContainer
                                             ) {
                                                 Text(
@@ -308,9 +500,13 @@ fun AppearanceCustomizationSheet(
                                                 )
                                             }
                                             Text(
-                                                text = "24-bit / 96 kHz",
+                                                text = "24-bit · ${(effectiveConfig.textScale * 100f).roundToInt()}%",
                                                 style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                color = ThemePalette.ensureMinimumContrast(
+                                                    MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    previewMiniBg,
+                                                    3.5f
+                                                ),
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
@@ -319,12 +515,12 @@ fun AppearanceCustomizationSheet(
                                     Box(
                                         modifier = Modifier
                                             .size(40.dp)
-                                            .clip(CircleShape)
+                                            .clip(RoundedCornerShape(effectiveConfig.cornerStyle.pillRadiusDp.dp))
                                             .background(MaterialTheme.colorScheme.primary),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Rounded.PlayArrow,
+                                            imageVector = UiIconProvider.play(effectiveConfig.iconStyle),
                                             contentDescription = null,
                                             tint = MaterialTheme.colorScheme.onPrimary
                                         )
@@ -332,12 +528,34 @@ fun AppearanceCustomizationSheet(
                                 }
                             }
 
+                            // Mini slider track preview
+                            Canvas(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(8.dp)
+                            ) {
+                                val h = size.height
+                                val radius = CornerRadius(h / 2f, h / 2f)
+                                drawRoundRect(
+                                    color = previewSliderTrack,
+                                    topLeft = Offset.Zero,
+                                    size = Size(size.width, h),
+                                    cornerRadius = radius
+                                )
+                                drawRoundRect(
+                                    color = resolvedPalette.primary,
+                                    topLeft = Offset.Zero,
+                                    size = Size(size.width * 0.62f, h),
+                                    cornerRadius = radius
+                                )
+                            }
+
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Surface(
-                                    shape = RoundedCornerShape(10.dp),
+                                    shape = previewSmallShape,
                                     color = MaterialTheme.colorScheme.primaryContainer,
                                     modifier = Modifier.weight(1f)
                                 ) {
@@ -350,7 +568,7 @@ fun AppearanceCustomizationSheet(
                                     )
                                 }
                                 Surface(
-                                    shape = RoundedCornerShape(10.dp),
+                                    shape = previewSmallShape,
                                     color = MaterialTheme.colorScheme.secondaryContainer,
                                     modifier = Modifier.weight(1f)
                                 ) {
@@ -366,182 +584,305 @@ fun AppearanceCustomizationSheet(
                         }
                     }
 
-                    // 2. Presets Row
-                    Text(
-                        text = "TEMAS PREDEFINIDOS",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        contentPadding = PaddingValues(vertical = 2.dp),
-                        modifier = Modifier.testTag("theme_presets_row")
+                    // =========================================================================
+                    // SECTION 1: TEMA Y COLORES
+                    // =========================================================================
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onGloballyPositioned {
+                                sectionOffsets[StudioSection.THEME_COLORS] = it.positionInParent().y.toInt()
+                            },
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        items(ThemePreset.entries, key = { it.name }, contentType = { "theme_preset" }) { preset ->
-                            val isSelected = appearance.preset == preset
-                            FilterChip(
-                                selected = isSelected,
-                                onClick = {
-                                    if (preset != ThemePreset.CUSTOM) {
-                                        draftCustomColors = ThemePalette.seedCustomColorsFromPreset(
-                                            preset,
-                                            resolvedPalette.isDark
-                                        )
-                                    }
-                                    onSelectPreset(preset)
-                                },
-                                leadingIcon = {
-                                    Row(horizontalArrangement = Arrangement.spacedBy((-4).dp)) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(12.dp)
-                                                .clip(CircleShape)
-                                                .background(
-                                                    if (preset == ThemePreset.CUSTOM) {
-                                                        Color(activeColors.primaryArgb.toInt())
-                                                    } else {
-                                                        Color(preset.primaryPreviewArgb.toInt())
-                                                    }
-                                                )
-                                                .border(0.75.dp, Color.White.copy(alpha = 0.5f), CircleShape)
-                                        )
-                                        Box(
-                                            modifier = Modifier
-                                                .size(12.dp)
-                                                .clip(CircleShape)
-                                                .background(
-                                                    if (preset == ThemePreset.CUSTOM) {
-                                                        Color(activeColors.secondaryArgb.toInt())
-                                                    } else {
-                                                        Color(preset.secondaryPreviewArgb.toInt())
-                                                    }
-                                                )
-                                                .border(0.75.dp, Color.White.copy(alpha = 0.5f), CircleShape)
-                                        )
-                                    }
-                                },
-                                label = {
-                                    Text(
-                                        text = preset.label,
-                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
-                                    )
-                                },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
-                                ),
-                                modifier = Modifier.testTag("theme_preset_${preset.name.lowercase()}")
-                            )
-                        }
-                    }
+                        StudioSectionHeader("1. TEMA Y COLORES")
 
-                    // 3. Editable Color Slots
-                    Text(
-                        text = "ELEMENTO A EDITAR",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.testTag("color_slots_row")
-                    ) {
-                        items(CustomizableColorSlot.entries, key = { it.name }) { slot ->
-                            val isSlotSelected = selectedSlot == slot
-                            val slotArgb = ThemePalette.slotValueArgb(
-                                activeColors,
-                                slot,
-                                resolvedPalette.primaryText
-                            )
-                            FilterChip(
-                                selected = isSlotSelected,
-                                onClick = { selectedSlot = slot },
-                                leadingIcon = {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(14.dp)
-                                            .clip(CircleShape)
-                                            .background(Color(slotArgb.toInt()))
-                                            .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
-                                    )
-                                },
-                                label = { Text(slot.label) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
-                                ),
-                                modifier = Modifier.testTag("color_slot_${slot.name.lowercase()}")
-                            )
-                        }
-                    }
-
-                    // 4. Interactive HSV Picker + Hex Input
-                    Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainer,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.testTag("studio_theme_modes_row")
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = selectedSlot.label,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                    Text(
-                                        text = selectedSlot.description,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .size(36.dp)
-                                        .clip(CircleShape)
-                                        .background(currentSlotColor)
-                                        .border(1.5.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                            UiThemeMode.entries.forEach { mode ->
+                                val selected = effectiveConfig.themeMode == mode
+                                FilterChip(
+                                    selected = selected,
+                                    onClick = {
+                                        if (onSelectUiThemeMode != null) {
+                                            onSelectUiThemeMode(mode)
+                                        } else {
+                                            commitConfig(effectiveConfig.copy(themeMode = mode))
+                                        }
+                                    },
+                                    label = {
+                                        Text(
+                                            text = mode.label,
+                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                                        )
+                                    },
+                                    modifier = Modifier.testTag("theme_mode_chip_${mode.name.lowercase()}")
                                 )
                             }
+                        }
 
-                            if (selectedSlot == CustomizableColorSlot.TEXT) {
-                                val isAutoText = appearance.preset != ThemePreset.CUSTOM ||
-                                    appearance.customColors.textArgb == null
-                                val bgColor = Color(activeColors.backgroundArgb.toInt())
-                                val ratio = ThemePalette.wcagContrastRatio(currentSlotColor, bgColor)
-                                val ratioLabel = String.format(Locale.US, "%.1f:1", ratio)
-                                val gradeLabel = when {
-                                    ratio >= 7.0f -> "WCAG AAA"
-                                    ratio >= 4.5f -> "WCAG AA"
-                                    else -> "Bajo contraste"
+                        StudioSwitchCard(
+                            title = "Material You (Colores del sistema)",
+                            subtitle = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                "Usa la paleta dinámica de Android 12+ en botones y superficies"
+                            } else {
+                                "Disponible en Android 12 o superior (se conserva para tu perfil)"
+                            },
+                            checked = effectiveConfig.materialYouEnabled,
+                            onCheckedChange = { enabled ->
+                                commitConfig(effectiveConfig.copy(materialYouEnabled = enabled))
+                            },
+                            testTag = "material_you_switch"
+                        )
+
+                        StudioSwitchCard(
+                            title = "Colores dinámicos de carátula",
+                            subtitle = "Adapta acentos del reproductor, letras y barra flotante al álbum actual",
+                            checked = effectiveConfig.dynamicArtworkColors,
+                            onCheckedChange = { enabled ->
+                                commitConfig(effectiveConfig.copy(dynamicArtworkColors = enabled))
+                            },
+                            testTag = "studio_dynamic_colors_switch"
+                        )
+
+                        Text(
+                            text = "TEMAS PREDEFINIDOS",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            contentPadding = PaddingValues(vertical = 2.dp),
+                            modifier = Modifier.testTag("theme_presets_row")
+                        ) {
+                            items(ThemePreset.entries, key = { it.name }, contentType = { "theme_preset" }) { preset ->
+                                val isSelected = effectiveConfig.preset == preset
+                                FilterChip(
+                                    selected = isSelected,
+                                    onClick = {
+                                        if (preset != ThemePreset.CUSTOM) {
+                                            draftCustomColors = ThemePalette.seedCustomColorsFromPreset(
+                                                preset,
+                                                resolvedPalette.isDark
+                                            )
+                                        }
+                                        onSelectPreset(preset)
+                                    },
+                                    leadingIcon = {
+                                        Row(horizontalArrangement = Arrangement.spacedBy((-4).dp)) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(12.dp)
+                                                    .clip(CircleShape)
+                                                    .background(
+                                                        if (preset == ThemePreset.CUSTOM) {
+                                                            Color(activeColors.primaryArgb.toInt())
+                                                        } else {
+                                                            Color(preset.primaryPreviewArgb.toInt())
+                                                        }
+                                                    )
+                                                    .border(0.75.dp, Color.White.copy(alpha = 0.5f), CircleShape)
+                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(12.dp)
+                                                    .clip(CircleShape)
+                                                    .background(
+                                                        if (preset == ThemePreset.CUSTOM) {
+                                                            Color(activeColors.secondaryArgb.toInt())
+                                                        } else {
+                                                            Color(preset.secondaryPreviewArgb.toInt())
+                                                        }
+                                                    )
+                                                    .border(0.75.dp, Color.White.copy(alpha = 0.5f), CircleShape)
+                                            )
+                                        }
+                                    },
+                                    label = {
+                                        Text(
+                                            text = preset.label,
+                                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
+                                        )
+                                    },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                    ),
+                                    modifier = Modifier.testTag("theme_preset_${preset.name.lowercase()}")
+                                )
+                            }
+                        }
+
+                        Text(
+                            text = "ELEMENTO A EDITAR",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.testTag("color_slots_row")
+                        ) {
+                            items(
+                                items = StudioColorTarget.entries,
+                                key = { it.name },
+                                contentType = { "color_target" }
+                            ) { target ->
+                                val isSlotSelected = selectedTarget == target
+                                val slotArgb = when {
+                                    target.legacySlot != null -> ThemePalette.slotValueArgb(
+                                        activeColors,
+                                        target.legacySlot,
+                                        resolvedPalette.primaryText
+                                    )
+                                    target == StudioColorTarget.MINI_PLAYER_BG -> {
+                                        effectiveConfig.miniPlayerBgArgb ?: activeColors.surfaceArgb
+                                    }
+                                    else -> {
+                                        effectiveConfig.sliderTrackArgb ?: 0xFF64748BL
+                                    }
                                 }
+                                FilterChip(
+                                    selected = isSlotSelected,
+                                    onClick = { selectedTarget = target },
+                                    leadingIcon = {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(14.dp)
+                                                .clip(CircleShape)
+                                                .background(Color(slotArgb.toInt()))
+                                                .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                                        )
+                                    },
+                                    label = { Text(target.label) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                    ),
+                                    modifier = Modifier.testTag("color_slot_${target.name.lowercase()}")
+                                )
+                            }
+                        }
 
+                        // Interactive HSV Picker + Hex Input
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
-                                    FilterChip(
-                                        selected = isAutoText,
-                                        onClick = {
-                                            val baseCustom = draftCustomColors
-                                            val updatedCustom = baseCustom.copy(textArgb = null)
-                                            draftCustomColors = updatedCustom
-                                            onUpdateAppearance(
-                                                appearance.copy(
-                                                    preset = ThemePreset.CUSTOM,
-                                                    customColors = updatedCustom
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = selectedTarget.label,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                        Text(
+                                            text = selectedTarget.description,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .size(36.dp)
+                                            .clip(CircleShape)
+                                            .background(currentSlotColor)
+                                            .border(1.5.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                                    )
+                                }
+
+                                if (selectedTarget == StudioColorTarget.TEXT) {
+                                    val isAutoText = effectiveConfig.preset != ThemePreset.CUSTOM ||
+                                        effectiveConfig.customColors.textArgb == null
+                                    val bgColor = Color(activeColors.backgroundArgb.toInt())
+                                    val ratio = ThemePalette.wcagContrastRatio(currentSlotColor, bgColor)
+                                    val ratioLabel = String.format(Locale.US, "%.1f:1", ratio)
+                                    val gradeLabel = when {
+                                        ratio >= 7.0f -> "WCAG AAA"
+                                        ratio >= 4.5f -> "WCAG AA"
+                                        else -> "Bajo contraste"
+                                    }
+
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        FilterChip(
+                                            selected = isAutoText,
+                                            onClick = {
+                                                val updatedCustom = draftCustomColors.copy(textArgb = null)
+                                                draftCustomColors = updatedCustom
+                                                if (onUpdateUiCustomization != null) {
+                                                    onUpdateUiCustomization(
+                                                        effectiveConfig.copy(
+                                                            preset = ThemePreset.CUSTOM,
+                                                            customColors = updatedCustom
+                                                        ).sanitized()
+                                                    )
+                                                } else {
+                                                    onUpdateAppearance(
+                                                        appearance.copy(
+                                                            preset = ThemePreset.CUSTOM,
+                                                            customColors = updatedCustom
+                                                        )
+                                                    )
+                                                }
+                                            },
+                                            leadingIcon = {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.AutoAwesome,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(16.dp)
                                                 )
-                                            )
+                                            },
+                                            label = { Text("Automático (WCAG)") },
+                                            modifier = Modifier.testTag("text_color_auto_wcag_chip")
+                                        )
+
+                                        Text(
+                                            text = "$ratioLabel · $gradeLabel",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = if (ratio >= 4.5f) {
+                                                MaterialTheme.colorScheme.secondary
+                                            } else {
+                                                MaterialTheme.colorScheme.error
+                                            },
+                                            fontWeight = FontWeight.SemiBold,
+                                            modifier = Modifier.testTag("text_wcag_ratio_badge")
+                                        )
+                                    }
+                                } else if (selectedTarget == StudioColorTarget.MINI_PLAYER_BG ||
+                                    selectedTarget == StudioColorTarget.SLIDER_TRACK
+                                ) {
+                                    val isAutoToken = if (selectedTarget == StudioColorTarget.MINI_PLAYER_BG) {
+                                        effectiveConfig.miniPlayerBgArgb == null
+                                    } else {
+                                        effectiveConfig.sliderTrackArgb == null
+                                    }
+                                    FilterChip(
+                                        selected = isAutoToken,
+                                        onClick = {
+                                            val next = if (selectedTarget == StudioColorTarget.MINI_PLAYER_BG) {
+                                                effectiveConfig.copy(miniPlayerBgArgb = null)
+                                            } else {
+                                                effectiveConfig.copy(sliderTrackArgb = null)
+                                            }
+                                            commitConfig(next)
                                         },
                                         leadingIcon = {
                                             Icon(
@@ -550,103 +891,87 @@ fun AppearanceCustomizationSheet(
                                                 modifier = Modifier.size(16.dp)
                                             )
                                         },
-                                        label = { Text("Automático (WCAG)") },
-                                        modifier = Modifier.testTag("text_color_auto_wcag_chip")
-                                    )
-
-                                    Text(
-                                        text = "$ratioLabel · $gradeLabel",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = if (ratio >= 4.5f) {
-                                            MaterialTheme.colorScheme.secondary
-                                        } else {
-                                            MaterialTheme.colorScheme.error
-                                        },
-                                        fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier.testTag("text_wcag_ratio_badge")
+                                        label = { Text("Automático según tema") },
+                                        modifier = Modifier.testTag("token_auto_chip_${selectedTarget.name.lowercase()}")
                                     )
                                 }
-                            }
 
-                            // 2D Saturation / Brightness (SV) Box
-                            SvColorSquare(
-                                hue = hue,
-                                saturation = saturation,
-                                brightness = brightness,
-                                onSatBrightnessChanged = { newSat, newBright ->
-                                    saturation = newSat
-                                    brightness = newBright
-                                    applyColorChange(ThemePalette.hsvToColor(hue, newSat, newBright))
-                                },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(172.dp)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .testTag("color_picker_sv_box")
-                            )
+                                // 2D Saturation / Brightness (SV) Box
+                                SvColorSquare(
+                                    hue = hue,
+                                    saturation = saturation,
+                                    brightness = brightness,
+                                    onSatBrightnessChanged = { newSat, newBright ->
+                                        saturation = newSat
+                                        brightness = newBright
+                                        applyColorChange(ThemePalette.hsvToColor(hue, newSat, newBright))
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(172.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .testTag("color_picker_sv_box")
+                                )
 
-                            // Rainbow Hue Bar
-                            HueSliderBar(
-                                hue = hue,
-                                onHueChanged = { newHue ->
-                                    hue = newHue
-                                    applyColorChange(ThemePalette.hsvToColor(newHue, saturation, brightness))
-                                },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(28.dp)
-                                    .clip(RoundedCornerShape(100.dp))
-                                    .testTag("color_picker_hue_bar")
-                            )
+                                // Rainbow Hue Bar
+                                HueSliderBar(
+                                    hue = hue,
+                                    onHueChanged = { newHue ->
+                                        hue = newHue
+                                        applyColorChange(ThemePalette.hsvToColor(newHue, saturation, brightness))
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(28.dp)
+                                        .clip(RoundedCornerShape(100.dp))
+                                        .testTag("color_picker_hue_bar")
+                                )
 
-                            // Quick swatches
-                            LazyRow(
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                items(quickColorSwatches) { swatchArgb ->
-                                    val swatchColor = Color(swatchArgb.toInt())
-                                    val isMatch = (currentSlotArgb and 0x00FFFFFFL) == (swatchArgb and 0x00FFFFFFL)
-                                    Box(
-                                        modifier = Modifier
-                                            .size(32.dp)
-                                            .clip(CircleShape)
-                                            .background(swatchColor)
-                                            .border(
-                                                width = if (isMatch) 2.5.dp else 1.dp,
-                                                color = if (isMatch) {
-                                                    MaterialTheme.colorScheme.primary
-                                                } else {
-                                                    MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)
+                                // Quick swatches
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    items(
+                                        items = quickColorSwatches,
+                                        key = { it },
+                                        contentType = { "color_swatch" }
+                                    ) { swatchArgb ->
+                                        val swatchColor = Color(swatchArgb.toInt())
+                                        val isMatch = (currentSlotArgb and 0x00FFFFFFL) == (swatchArgb and 0x00FFFFFFL)
+                                        Box(
+                                            modifier = Modifier
+                                                .size(32.dp)
+                                                .clip(CircleShape)
+                                                .background(swatchColor)
+                                                .border(
+                                                    width = if (isMatch) 2.5.dp else 1.dp,
+                                                    color = if (isMatch) {
+                                                        MaterialTheme.colorScheme.primary
+                                                    } else {
+                                                        MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)
+                                                    },
+                                                    shape = CircleShape
+                                                )
+                                                .clickable {
+                                                    val hsv = ThemePalette.colorToHsv(swatchColor)
+                                                    hue = hsv[0]
+                                                    saturation = hsv[1]
+                                                    brightness = hsv[2]
+                                                    applyColorChange(swatchColor)
                                                 },
-                                                shape = CircleShape
-                                            )
-                                            .clickable {
-                                                val hsv = ThemePalette.colorToHsv(swatchColor)
-                                                hue = hsv[0]
-                                                saturation = hsv[1]
-                                                brightness = hsv[2]
-                                                applyColorChange(swatchColor)
-                                            },
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        if (isMatch) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Check,
-                                                contentDescription = null,
-                                                tint = ThemePalette.bestContrastingTextColor(swatchColor),
-                                                modifier = Modifier.size(16.dp)
-                                            )
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            if (isMatch) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Check,
+                                                    contentDescription = null,
+                                                    tint = ThemePalette.bestContrastingTextColor(swatchColor),
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
                                         }
                                     }
                                 }
-                            }
 
-                            // Hex input row
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
+                                // Hex input row
                                 OutlinedTextField(
                                     value = hexDraft,
                                     onValueChange = { raw ->
@@ -682,9 +1007,571 @@ fun AppearanceCustomizationSheet(
                                         )
                                     },
                                     modifier = Modifier
-                                        .weight(1f)
+                                        .fillMaxWidth()
                                         .testTag("color_picker_hex_input")
                                 )
+                            }
+                        }
+                    }
+
+                    // =========================================================================
+                    // SECTION 2: TIPOGRAFÍA
+                    // =========================================================================
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onGloballyPositioned {
+                                sectionOffsets[StudioSection.TYPOGRAPHY] = it.positionInParent().y.toInt()
+                            },
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        StudioSectionHeader("2. TIPOGRAFÍA")
+
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Text(
+                                    text = "Familia de fuente",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    UiFontFamily.entries.forEach { family ->
+                                        val selected = effectiveConfig.fontFamily == family
+                                        FilterChip(
+                                            selected = selected,
+                                            onClick = { commitConfig(effectiveConfig.copy(fontFamily = family)) },
+                                            label = { Text(family.label) },
+                                            modifier = Modifier.testTag("font_family_${family.name.lowercase()}")
+                                        )
+                                    }
+                                }
+
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+
+                                var draftScale by remember(effectiveConfig.textScale) {
+                                    mutableFloatStateOf(effectiveConfig.textScale)
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column {
+                                        Text(
+                                            text = "Tamaño global del texto",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                        Text(
+                                            text = "${(draftScale * 100f).roundToInt()}% (0.85x – 1.30x)",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                    TextButton(
+                                        onClick = {
+                                            draftScale = 1.0f
+                                            commitConfig(effectiveConfig.copy(textScale = 1.0f))
+                                        },
+                                        modifier = Modifier.testTag("text_scale_reset_button")
+                                    ) {
+                                        Text("100%")
+                                    }
+                                }
+                                Slider(
+                                    value = draftScale,
+                                    onValueChange = { raw ->
+                                        draftScale = ((raw * 20f).roundToInt() / 20f)
+                                            .coerceIn(
+                                                UiCustomizationConfig.MIN_TEXT_SCALE,
+                                                UiCustomizationConfig.MAX_TEXT_SCALE
+                                            )
+                                    },
+                                    onValueChangeFinished = {
+                                        commitConfig(effectiveConfig.copy(textScale = draftScale))
+                                    },
+                                    valueRange = UiCustomizationConfig.MIN_TEXT_SCALE..UiCustomizationConfig.MAX_TEXT_SCALE,
+                                    steps = 8,
+                                    colors = SliderDefaults.colors(
+                                        thumbColor = MaterialTheme.colorScheme.primary,
+                                        activeTrackColor = MaterialTheme.colorScheme.primary
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("text_scale_slider")
+                                )
+                            }
+                        }
+                    }
+
+                    // =========================================================================
+                    // SECTION 3: FORMAS E ICONOS
+                    // =========================================================================
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onGloballyPositioned {
+                                sectionOffsets[StudioSection.SHAPES_ICONS] = it.positionInParent().y.toInt()
+                            },
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        StudioSectionHeader("3. FORMAS E ICONOS")
+
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Text(
+                                    text = "Curvatura de tarjetas y botones",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    UiCornerStyle.entries.forEach { corner ->
+                                        val selected = effectiveConfig.cornerStyle == corner
+                                        FilterChip(
+                                            selected = selected,
+                                            onClick = { commitConfig(effectiveConfig.copy(cornerStyle = corner)) },
+                                            label = { Text(corner.label) },
+                                            modifier = Modifier.testTag("corner_style_${corner.name.lowercase()}")
+                                        )
+                                    }
+                                }
+
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+
+                                Text(
+                                    text = "Estilo de iconos",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    UiIconStyle.entries.forEach { style ->
+                                        val selected = effectiveConfig.iconStyle == style
+                                        FilterChip(
+                                            selected = selected,
+                                            onClick = { commitConfig(effectiveConfig.copy(iconStyle = style)) },
+                                            leadingIcon = {
+                                                Icon(
+                                                    imageVector = UiIconProvider.favorite(style, isFavorite = true),
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            },
+                                            label = { Text(style.label) },
+                                            modifier = Modifier.testTag("icon_style_${style.name.lowercase()}")
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // =========================================================================
+                    // SECTION 4: LISTAS Y NAVEGACIÓN
+                    // =========================================================================
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onGloballyPositioned {
+                                sectionOffsets[StudioSection.LISTS_NAV] = it.positionInParent().y.toInt()
+                            },
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        StudioSectionHeader("4. LISTAS Y NAVEGACIÓN")
+
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Text(
+                                    text = "Modo de vista de Tu Música",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    LibraryViewMode.entries.forEach { mode ->
+                                        val selected = effectiveConfig.libraryViewMode == mode
+                                        FilterChip(
+                                            selected = selected,
+                                            onClick = { commitConfig(effectiveConfig.copy(libraryViewMode = mode)) },
+                                            label = { Text(mode.label) },
+                                            modifier = Modifier.testTag("library_view_${mode.name.lowercase()}")
+                                        )
+                                    }
+                                }
+
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+
+                                Text(
+                                    text = "Metadatos visibles en filas de canciones",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                StudioInlineToggle(
+                                    label = "Mostrar duración (mm:ss)",
+                                    checked = effectiveConfig.libraryMetadata.showDuration,
+                                    onCheckedChange = { v ->
+                                        commitConfig(
+                                            effectiveConfig.copy(
+                                                libraryMetadata = effectiveConfig.libraryMetadata.copy(showDuration = v)
+                                            )
+                                        )
+                                    },
+                                    testTag = "meta_duration_switch"
+                                )
+                                StudioInlineToggle(
+                                    label = "Mostrar formato y calidad (FLAC / MP3 / kbps)",
+                                    checked = effectiveConfig.libraryMetadata.showFormatBitrate,
+                                    onCheckedChange = { v ->
+                                        commitConfig(
+                                            effectiveConfig.copy(
+                                                libraryMetadata = effectiveConfig.libraryMetadata.copy(showFormatBitrate = v)
+                                            )
+                                        )
+                                    },
+                                    testTag = "meta_format_switch"
+                                )
+                                StudioInlineToggle(
+                                    label = "Mostrar nombre de álbum",
+                                    checked = effectiveConfig.libraryMetadata.showAlbum,
+                                    onCheckedChange = { v ->
+                                        commitConfig(
+                                            effectiveConfig.copy(
+                                                libraryMetadata = effectiveConfig.libraryMetadata.copy(showAlbum = v)
+                                            )
+                                        )
+                                    },
+                                    testTag = "meta_album_switch"
+                                )
+
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+
+                                Column {
+                                    Text(
+                                        text = "Pestañas de barra inferior",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        text = "Reordena u oculta pestañas (mínimo 1 pestaña activa)",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+
+                                val visibleCount = effectiveConfig.navTabs.count { it.visible }
+                                effectiveConfig.navTabs.forEachIndexed { index, tabCfg ->
+                                    val canDisable = !tabCfg.visible || visibleCount > 1
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 2.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(
+                                            imageVector = UiIconProvider.navTabIcon(
+                                                tabCfg.id,
+                                                effectiveConfig.iconStyle,
+                                                selected = tabCfg.visible
+                                            ),
+                                            contentDescription = null,
+                                            tint = if (tabCfg.visible) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            },
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(10.dp))
+                                        Text(
+                                            text = tabCfg.id.label,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.Medium,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        IconButton(
+                                            enabled = index > 0,
+                                            onClick = {
+                                                val mutable = effectiveConfig.navTabs.toMutableList()
+                                                val item = mutable.removeAt(index)
+                                                mutable.add(index - 1, item)
+                                                commitConfig(effectiveConfig.copy(navTabs = mutable))
+                                            },
+                                            modifier = Modifier
+                                                .minimumInteractiveComponentSize()
+                                                .testTag("nav_tab_up_${tabCfg.id.name.lowercase()}")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.ArrowUpward,
+                                                contentDescription = "Subir ${tabCfg.id.label}",
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                        IconButton(
+                                            enabled = index < effectiveConfig.navTabs.lastIndex,
+                                            onClick = {
+                                                val mutable = effectiveConfig.navTabs.toMutableList()
+                                                val item = mutable.removeAt(index)
+                                                mutable.add(index + 1, item)
+                                                commitConfig(effectiveConfig.copy(navTabs = mutable))
+                                            },
+                                            modifier = Modifier
+                                                .minimumInteractiveComponentSize()
+                                                .testTag("nav_tab_down_${tabCfg.id.name.lowercase()}")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.ArrowDownward,
+                                                contentDescription = "Bajar ${tabCfg.id.label}",
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                        Switch(
+                                            checked = tabCfg.visible,
+                                            enabled = canDisable,
+                                            onCheckedChange = { newVisible ->
+                                                if (!newVisible && visibleCount <= 1) return@Switch
+                                                val mutable = effectiveConfig.navTabs.map {
+                                                    if (it.id == tabCfg.id) it.copy(visible = newVisible) else it
+                                                }
+                                                commitConfig(effectiveConfig.copy(navTabs = mutable))
+                                            },
+                                            modifier = Modifier.testTag("nav_tab_toggle_${tabCfg.id.name.lowercase()}")
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // =========================================================================
+                    // SECTION 5: REPRODUCTOR NOW PLAYING
+                    // =========================================================================
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onGloballyPositioned {
+                                sectionOffsets[StudioSection.NOW_PLAYING] = it.positionInParent().y.toInt()
+                            },
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        StudioSectionHeader("5. REPRODUCTOR NOW PLAYING")
+
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Text(
+                                    text = "Estilo de carátula",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    NowPlayingArtworkStyle.entries.forEach { style ->
+                                        val selected = effectiveConfig.artworkStyle == style
+                                        FilterChip(
+                                            selected = selected,
+                                            onClick = { commitConfig(effectiveConfig.copy(artworkStyle = style)) },
+                                            label = { Text(style.label) },
+                                            modifier = Modifier.testTag("artwork_style_${style.name.lowercase()}")
+                                        )
+                                    }
+                                }
+
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+
+                                Text(
+                                    text = "Estilo de barra de progreso",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    NowPlayingProgressStyle.entries.forEach { style ->
+                                        val selected = effectiveConfig.progressStyle == style
+                                        FilterChip(
+                                            selected = selected,
+                                            onClick = { commitConfig(effectiveConfig.copy(progressStyle = style)) },
+                                            label = { Text(style.label) },
+                                            modifier = Modifier.testTag("progress_style_${style.name.lowercase()}")
+                                        )
+                                    }
+                                }
+
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+
+                                Text(
+                                    text = "Controles secundarios visibles",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                StudioInlineToggle(
+                                    label = "Mostrar Aleatorio",
+                                    checked = effectiveConfig.nowPlayingControls.showShuffle,
+                                    onCheckedChange = { v ->
+                                        commitConfig(
+                                            effectiveConfig.copy(
+                                                nowPlayingControls = effectiveConfig.nowPlayingControls.copy(showShuffle = v)
+                                            )
+                                        )
+                                    },
+                                    testTag = "np_shuffle_switch"
+                                )
+                                StudioInlineToggle(
+                                    label = "Mostrar Repetir",
+                                    checked = effectiveConfig.nowPlayingControls.showRepeat,
+                                    onCheckedChange = { v ->
+                                        commitConfig(
+                                            effectiveConfig.copy(
+                                                nowPlayingControls = effectiveConfig.nowPlayingControls.copy(showRepeat = v)
+                                            )
+                                        )
+                                    },
+                                    testTag = "np_repeat_switch"
+                                )
+                                StudioInlineToggle(
+                                    label = "Mostrar Favoritos",
+                                    checked = effectiveConfig.nowPlayingControls.showFavorite,
+                                    onCheckedChange = { v ->
+                                        commitConfig(
+                                            effectiveConfig.copy(
+                                                nowPlayingControls = effectiveConfig.nowPlayingControls.copy(showFavorite = v)
+                                            )
+                                        )
+                                    },
+                                    testTag = "np_favorite_switch"
+                                )
+                                StudioInlineToggle(
+                                    label = "Mostrar barra Cola / Letras / Info",
+                                    checked = effectiveConfig.nowPlayingControls.showBottomTabs,
+                                    onCheckedChange = { v ->
+                                        commitConfig(
+                                            effectiveConfig.copy(
+                                                nowPlayingControls = effectiveConfig.nowPlayingControls.copy(showBottomTabs = v)
+                                            )
+                                        )
+                                    },
+                                    testTag = "np_bottom_tabs_switch"
+                                )
+                            }
+                        }
+                    }
+
+                    // =========================================================================
+                    // EXPORT / IMPORT THEME JSON
+                    // =========================================================================
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onGloballyPositioned {
+                                sectionOffsets[StudioSection.BACKUP_JSON] = it.positionInParent().y.toInt()
+                            },
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        StudioSectionHeader("PERFIL DE TEMA EN JSON")
+
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Text(
+                                    text = "Comparte o respalda tu personalización completa en un archivo JSON válido.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    if (onExportThemeJson != null) {
+                                        OutlinedButton(
+                                            onClick = onExportThemeJson,
+                                            modifier = Modifier.testTag("theme_export_json_button")
+                                        ) {
+                                            Icon(Icons.Rounded.FileUpload, contentDescription = null, modifier = Modifier.size(18.dp))
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text("Exportar .json")
+                                        }
+                                    }
+                                    if (onImportThemeJsonFile != null) {
+                                        OutlinedButton(
+                                            onClick = onImportThemeJsonFile,
+                                            modifier = Modifier.testTag("theme_import_json_button")
+                                        ) {
+                                            Icon(Icons.Rounded.FileDownload, contentDescription = null, modifier = Modifier.size(18.dp))
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text("Importar archivo")
+                                        }
+                                    }
+                                    OutlinedButton(
+                                        onClick = {
+                                            val exported = UiCustomizationJson.exportJson(effectiveConfig)
+                                            clipboardManager.setText(AnnotatedString(exported))
+                                            copiedJsonFeedback = true
+                                        },
+                                        modifier = Modifier.testTag("theme_copy_json_button")
+                                    ) {
+                                        Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(if (copiedJsonFeedback) "JSON copiado" else "Copiar JSON")
+                                    }
+                                    OutlinedButton(
+                                        onClick = {
+                                            pasteJsonInput = ""
+                                            pasteJsonError = null
+                                            showPasteJsonDialog = true
+                                        },
+                                        modifier = Modifier.testTag("theme_paste_json_button")
+                                    ) {
+                                        Icon(Icons.Rounded.ContentPaste, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("Pegar JSON")
+                                    }
+                                }
                             }
                         }
                     }
@@ -718,6 +1605,153 @@ fun AppearanceCustomizationSheet(
                 }
             }
         }
+
+        if (showPasteJsonDialog) {
+            AlertDialog(
+                onDismissRequest = { showPasteJsonDialog = false },
+                title = { Text("Importar tema desde JSON") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "Pega el contenido JSON exportado por Davoo Player.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        OutlinedTextField(
+                            value = pasteJsonInput,
+                            onValueChange = {
+                                pasteJsonInput = it
+                                pasteJsonError = null
+                            },
+                            label = { Text("JSON del tema") },
+                            minLines = 5,
+                            maxLines = 9,
+                            isError = pasteJsonError != null,
+                            textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("theme_paste_json_input")
+                        )
+                        pasteJsonError?.let { err ->
+                            Text(
+                                text = err,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            val result = onImportThemeJsonText?.invoke(pasteJsonInput)
+                                ?: UiCustomizationJson.importJson(pasteJsonInput)
+                            when (result) {
+                                is UiConfigImportResult.Success -> {
+                                    if (onImportThemeJsonText == null) {
+                                        commitConfig(result.config)
+                                    }
+                                    showPasteJsonDialog = false
+                                }
+                                is UiConfigImportResult.Error -> {
+                                    pasteJsonError = result.reason
+                                }
+                            }
+                        },
+                        modifier = Modifier.testTag("theme_paste_json_confirm")
+                    ) {
+                        Text("Aplicar tema")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showPasteJsonDialog = false }) {
+                        Text("Cancelar")
+                    }
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun StudioSectionHeader(title: String) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.primary,
+        fontWeight = FontWeight.SemiBold
+    )
+}
+
+@Composable
+private fun StudioSwitchCard(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    testTag: String
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { onCheckedChange(!checked) }
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Switch(
+                checked = checked,
+                onCheckedChange = onCheckedChange,
+                modifier = Modifier.testTag(testTag)
+            )
+        }
+    }
+}
+
+@Composable
+private fun StudioInlineToggle(
+    label: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    testTag: String
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onCheckedChange(!checked) }
+            .padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 12.dp)
+        )
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            modifier = Modifier.testTag(testTag)
+        )
     }
 }
 

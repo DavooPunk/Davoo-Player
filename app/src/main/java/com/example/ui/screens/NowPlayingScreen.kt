@@ -15,6 +15,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
@@ -48,21 +49,10 @@ import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.BluetoothAudio
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Equalizer
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.Lyrics
-import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Repeat
-import androidx.compose.material.icons.rounded.RepeatOne
-import androidx.compose.material.icons.rounded.Shuffle
-import androidx.compose.material.icons.rounded.SkipNext
-import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Speaker
 import androidx.compose.material.icons.rounded.Usb
 import androidx.compose.material3.DropdownMenu
@@ -84,6 +74,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -97,7 +88,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -111,11 +101,14 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.media3.common.Player
 import com.example.model.AudioFormat
 import com.example.model.AudioSettings
 import com.example.model.AudioTrack
 import com.example.model.LyricsData
+import com.example.model.NowPlayingArtworkStyle
+import com.example.model.NowPlayingProgressStyle
 import com.example.model.VisualizerColorMode
 import com.example.model.VisualizerDensity
 import com.example.model.VisualizerPreferences
@@ -129,7 +122,9 @@ import com.example.ui.components.formatDuration
 import com.example.ui.components.formatFileSize
 import com.example.ui.theme.ArtworkColorExtractor
 import com.example.ui.theme.ArtworkDynamicColors
+import com.example.ui.theme.LocalUiCustomization
 import com.example.ui.theme.ThemePalette
+import com.example.ui.theme.UiIconProvider
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.PI
 import kotlin.math.abs
@@ -173,6 +168,16 @@ fun NowPlayingScreen(
     visualizerPreferences: VisualizerPreferences = VisualizerPreferences()
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val uiCustomization = LocalUiCustomization.current
+    val iconStyle = uiCustomization.iconStyle
+    val cornerStyle = uiCustomization.cornerStyle
+    val artworkStyle = uiCustomization.artworkStyle
+    val progressStyle = uiCustomization.progressStyle
+    val secondaryControls = uiCustomization.nowPlayingControls
+    val customSliderTrackColor = remember(uiCustomization.sliderTrackArgb) {
+        uiCustomization.sliderTrackArgb?.let { Color(it.toInt()) }
+    }
     val outputDevice = rememberAudioOutputDeviceInfo()
     val track = playbackState.currentTrack
     val isLossless = track?.format == AudioFormat.FLAC || track?.format == AudioFormat.WAV
@@ -384,7 +389,7 @@ fun NowPlayingScreen(
                                 .testTag("now_playing_more_menu_button")
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.MoreVert,
+                                imageVector = UiIconProvider.moreVert(iconStyle),
                                 contentDescription = "Más opciones de reproducción"
                             )
                         }
@@ -474,12 +479,55 @@ fun NowPlayingScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(if (isUltraCompact) 4.dp else 7.dp)
                 ) {
+                    var vinylRotationDeg by remember(track.id) { mutableFloatStateOf(0f) }
+                    LaunchedEffect(
+                        track.id,
+                        artworkStyle,
+                        playbackState.isPlaying,
+                        isCoveredByOverlay,
+                        lifecycleOwner
+                    ) {
+                        if (artworkStyle == NowPlayingArtworkStyle.SPINNING_VINYL &&
+                            playbackState.isPlaying &&
+                            !isCoveredByOverlay
+                        ) {
+                            lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                                var lastNanos = 0L
+                                while (true) {
+                                    withFrameNanos { frameNanos ->
+                                        if (lastNanos != 0L) {
+                                            val dtSeconds = ((frameNanos - lastNanos) / 1_000_000_000f)
+                                                .coerceIn(0f, 0.1f)
+                                            vinylRotationDeg = (vinylRotationDeg + dtSeconds * 24f) % 360f
+                                        }
+                                        lastNanos = frameNanos
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    val artworkCornerDp = when (artworkStyle) {
+                        NowPlayingArtworkStyle.SQUARE -> 0.dp
+                        NowPlayingArtworkStyle.ROUNDED -> cornerStyle.cardRadiusDp.coerceAtLeast(10).dp
+                        NowPlayingArtworkStyle.SPINNING_VINYL -> artworkSize / 2
+                    }
+                    val artworkShape = when (artworkStyle) {
+                        NowPlayingArtworkStyle.SQUARE -> RoundedCornerShape(0.dp)
+                        NowPlayingArtworkStyle.ROUNDED -> RoundedCornerShape(artworkCornerDp)
+                        NowPlayingArtworkStyle.SPINNING_VINYL -> CircleShape
+                    }
+
                     Box(
                         modifier = Modifier
                             .size(artworkSize)
                             .graphicsLayer {
                                 translationX = animatedDragX * 0.45f
-                                rotationZ = (animatedDragX / 45f).coerceIn(-6f, 6f)
+                                rotationZ = if (artworkStyle == NowPlayingArtworkStyle.SPINNING_VINYL) {
+                                    vinylRotationDeg + (animatedDragX / 45f).coerceIn(-6f, 6f)
+                                } else {
+                                    (animatedDragX / 45f).coerceIn(-6f, 6f)
+                                }
                             }
                             .pointerInput(track.id) {
                                 var totalDrag = 0f
@@ -502,20 +550,50 @@ fun NowPlayingScreen(
                             }
                             .shadow(
                                 elevation = if (isCompactHeight) 14.dp else 20.dp,
-                                shape = RoundedCornerShape(12.dp),
+                                shape = artworkShape,
                                 ambientColor = accentColor,
                                 spotColor = accentColor
                             )
-                            .testTag("now_playing_artwork")
+                            .clip(artworkShape)
+                            .then(
+                                if (artworkStyle == NowPlayingArtworkStyle.SPINNING_VINYL) {
+                                    Modifier.border(
+                                        width = 4.dp,
+                                        color = Color(0xFF14151A).copy(alpha = 0.88f),
+                                        shape = CircleShape
+                                    )
+                                } else {
+                                    Modifier
+                                }
+                            )
+                            .testTag("now_playing_artwork"),
+                        contentAlignment = Alignment.Center
                     ) {
                         AudioAlbumArtThumbnail(
                             audioUri = track.contentUri,
                             albumArtUri = track.albumArtUri,
                             contentDescription = track.album,
-                            cornerRadius = 12.dp,
+                            cornerRadius = artworkCornerDp,
                             thumbnailSizePx = 720,
                             modifier = Modifier.fillMaxSize()
                         )
+                        if (artworkStyle == NowPlayingArtworkStyle.SPINNING_VINYL) {
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFF0E1015).copy(alpha = 0.92f))
+                                    .border(2.dp, accentColor.copy(alpha = 0.72f), CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(10.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.background)
+                                )
+                            }
+                        }
                     }
 
                     if (visualizerPreferences.enabled) {
@@ -734,18 +812,20 @@ fun NowPlayingScreen(
                                 }
                             }
                         }
-                        IconButton(
-                            onClick = { onToggleFavorite(track) },
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("now_playing_favorite_button")
-                        ) {
-                            Icon(
-                                imageVector = if (track.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                                contentDescription = if (track.isFavorite) "Quitar de favoritas" else "Marcar favorita",
-                                tint = if (track.isFavorite) accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(26.dp)
-                            )
+                        if (secondaryControls.showFavorite) {
+                            IconButton(
+                                onClick = { onToggleFavorite(track) },
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("now_playing_favorite_button")
+                            ) {
+                                Icon(
+                                    imageVector = UiIconProvider.favorite(iconStyle, track.isFavorite),
+                                    contentDescription = if (track.isFavorite) "Quitar de favoritas" else "Marcar favorita",
+                                    tint = if (track.isFavorite) accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(26.dp)
+                                )
+                            }
                         }
                     }
 
@@ -754,6 +834,9 @@ fun NowPlayingScreen(
                         fallbackDurationMs = playbackState.durationMs,
                         livePositionFlow = if (isCoveredByOverlay) null else livePositionFlow,
                         accentColor = accentColor,
+                        progressStyle = progressStyle,
+                        customInactiveTrackColor = customSliderTrackColor,
+                        isPlaying = playbackState.isPlaying && !isCoveredByOverlay,
                         onSeekTo = onSeekTo
                     )
 
@@ -762,17 +845,19 @@ fun NowPlayingScreen(
                         horizontalArrangement = Arrangement.SpaceEvenly,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        IconButton(
-                            onClick = onToggleShuffle,
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("now_playing_shuffle_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Shuffle,
-                                contentDescription = "Modo aleatorio",
-                                tint = if (playbackState.shuffleEnabled) accentColor else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                        if (secondaryControls.showShuffle) {
+                            IconButton(
+                                onClick = onToggleShuffle,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("now_playing_shuffle_button")
+                            ) {
+                                Icon(
+                                    imageVector = UiIconProvider.shuffle(iconStyle),
+                                    contentDescription = "Modo aleatorio",
+                                    tint = if (playbackState.shuffleEnabled) accentColor else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
 
                         IconButton(
@@ -782,7 +867,7 @@ fun NowPlayingScreen(
                                 .testTag("now_playing_prev_button")
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.SkipPrevious,
+                                imageVector = UiIconProvider.skipPrevious(iconStyle),
                                 contentDescription = "Pista anterior",
                                 modifier = Modifier.size(32.dp)
                             )
@@ -790,7 +875,7 @@ fun NowPlayingScreen(
 
                         FilledIconButton(
                             onClick = onTogglePlayPause,
-                            shape = CircleShape,
+                            shape = RoundedCornerShape(cornerStyle.pillRadiusDp.dp),
                             colors = IconButtonDefaults.filledIconButtonColors(
                                 containerColor = accentColor,
                                 contentColor = ThemePalette.bestContrastingTextColor(accentColor)
@@ -800,7 +885,11 @@ fun NowPlayingScreen(
                                 .testTag("now_playing_play_pause_button")
                         ) {
                             Icon(
-                                imageVector = if (playbackState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                imageVector = if (playbackState.isPlaying) {
+                                    UiIconProvider.pause(iconStyle)
+                                } else {
+                                    UiIconProvider.play(iconStyle)
+                                },
                                 contentDescription = if (playbackState.isPlaying) "Pausar" else "Reproducir",
                                 modifier = Modifier.size(34.dp)
                             )
@@ -813,49 +902,52 @@ fun NowPlayingScreen(
                                 .testTag("now_playing_next_button")
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.SkipNext,
+                                imageVector = UiIconProvider.skipNext(iconStyle),
                                 contentDescription = "Siguiente pista",
                                 modifier = Modifier.size(32.dp)
                             )
                         }
 
-                        IconButton(
-                            onClick = onCycleRepeat,
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("now_playing_repeat_button")
-                        ) {
-                            val repeatIcon = if (playbackState.repeatMode == Player.REPEAT_MODE_ONE) {
-                                Icons.Rounded.RepeatOne
-                            } else {
-                                Icons.Rounded.Repeat
+                        if (secondaryControls.showRepeat) {
+                            IconButton(
+                                onClick = onCycleRepeat,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("now_playing_repeat_button")
+                            ) {
+                                val repeatActive = playbackState.repeatMode != Player.REPEAT_MODE_OFF
+                                Icon(
+                                    imageVector = UiIconProvider.repeat(
+                                        iconStyle,
+                                        repeatOne = playbackState.repeatMode == Player.REPEAT_MODE_ONE
+                                    ),
+                                    contentDescription = "Modo repetición",
+                                    tint = if (repeatActive) accentColor else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
-                            val repeatActive = playbackState.repeatMode != Player.REPEAT_MODE_OFF
-                            Icon(
-                                imageVector = repeatIcon,
-                                contentDescription = "Modo repetición",
-                                tint = if (repeatActive) accentColor else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
                         }
                     }
                 }
 
                 // 4. Bottom-Docked YT Music-Inspired 3-Tab Bar (Cola, Letras, Info)
-                NowPlayingYtMusicBottomBar(
-                    accentColor = accentColor,
-                    compact = isTinyHeight,
-                    onSelectTab = { tab ->
-                        if (onOpenYtMusicTab != null) {
-                            onOpenYtMusicTab(tab)
-                        } else {
-                            when (tab) {
-                                NowPlayingTab.QUEUE -> onOpenQueue()
-                                NowPlayingTab.LYRICS -> onShowLyrics(track)
-                                NowPlayingTab.INFO -> onShowMetadata(track)
+                if (secondaryControls.showBottomTabs) {
+                    NowPlayingYtMusicBottomBar(
+                        accentColor = accentColor,
+                        compact = isTinyHeight,
+                        cornerRadiusDp = cornerStyle.cardRadiusDp,
+                        onSelectTab = { tab ->
+                            if (onOpenYtMusicTab != null) {
+                                onOpenYtMusicTab(tab)
+                            } else {
+                                when (tab) {
+                                    NowPlayingTab.QUEUE -> onOpenQueue()
+                                    NowPlayingTab.LYRICS -> onShowLyrics(track)
+                                    NowPlayingTab.INFO -> onShowMetadata(track)
+                                }
                             }
                         }
-                    }
-                )
+                    )
+                }
             }
         }
     }
@@ -865,10 +957,11 @@ fun NowPlayingScreen(
 private fun NowPlayingYtMusicBottomBar(
     accentColor: Color,
     compact: Boolean = false,
+    cornerRadiusDp: Int = 18,
     onSelectTab: (NowPlayingTab) -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(cornerRadiusDp.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f),
         border = BorderStroke(1.dp, accentColor.copy(alpha = 0.25f)),
         modifier = Modifier
@@ -989,6 +1082,9 @@ private fun NowPlayingScrubberSection(
     fallbackDurationMs: Long,
     livePositionFlow: StateFlow<PlaybackPositionState>?,
     accentColor: Color,
+    progressStyle: NowPlayingProgressStyle = NowPlayingProgressStyle.LINE,
+    customInactiveTrackColor: Color? = null,
+    isPlaying: Boolean = false,
     onSeekTo: (Long) -> Unit
 ) {
     val livePosState = livePositionFlow?.collectAsStateWithLifecycle()?.value
@@ -1003,28 +1099,182 @@ private fun NowPlayingScrubberSection(
     } else {
         (activePosMs.toFloat() / totalMs.toFloat()).coerceIn(0f, 1f)
     }
+    val inactiveColor = customInactiveTrackColor ?: MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
 
-    Slider(
-        value = currentFraction,
-        onValueChange = { fraction ->
-            isDragging = true
-            dragFraction = fraction
-        },
-        onValueChangeFinished = {
-            val seekTarget = (dragFraction * totalMs).toLong()
-            onSeekTo(seekTarget)
-            isDragging = false
-        },
-        colors = SliderDefaults.colors(
-            thumbColor = accentColor,
-            activeTrackColor = accentColor,
-            inactiveTrackColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
-        ),
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(32.dp)
-            .testTag("now_playing_slider")
-    )
+    when (progressStyle) {
+        NowPlayingProgressStyle.LINE -> {
+            Slider(
+                value = currentFraction,
+                onValueChange = { fraction ->
+                    isDragging = true
+                    dragFraction = fraction
+                },
+                onValueChangeFinished = {
+                    val seekTarget = (dragFraction * totalMs).toLong()
+                    onSeekTo(seekTarget)
+                    isDragging = false
+                },
+                colors = SliderDefaults.colors(
+                    thumbColor = accentColor,
+                    activeTrackColor = accentColor,
+                    inactiveTrackColor = inactiveColor
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(32.dp)
+                    .testTag("now_playing_slider")
+            )
+        }
+
+        NowPlayingProgressStyle.PILL -> {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(36.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(10.dp)
+                ) {
+                    val w = size.width
+                    val h = size.height
+                    val radius = CornerRadius(h / 2f, h / 2f)
+                    drawRoundRect(
+                        color = inactiveColor,
+                        topLeft = Offset.Zero,
+                        size = Size(w, h),
+                        cornerRadius = radius
+                    )
+                    val activeW = (w * currentFraction).coerceIn(0f, w)
+                    if (activeW > 0f) {
+                        drawRoundRect(
+                            color = accentColor,
+                            topLeft = Offset.Zero,
+                            size = Size(activeW.coerceAtLeast(h), h),
+                            cornerRadius = radius
+                        )
+                    }
+                    val thumbCenterX = activeW.coerceIn(h / 2f, (w - h / 2f).coerceAtLeast(h / 2f))
+                    drawCircle(
+                        color = accentColor,
+                        radius = h * 0.72f,
+                        center = Offset(thumbCenterX, h / 2f)
+                    )
+                }
+                Slider(
+                    value = currentFraction,
+                    onValueChange = { fraction ->
+                        isDragging = true
+                        dragFraction = fraction
+                    },
+                    onValueChangeFinished = {
+                        val seekTarget = (dragFraction * totalMs).toLong()
+                        onSeekTo(seekTarget)
+                        isDragging = false
+                    },
+                    colors = SliderDefaults.colors(
+                        thumbColor = Color.Transparent,
+                        activeTrackColor = Color.Transparent,
+                        inactiveTrackColor = Color.Transparent
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(36.dp)
+                        .testTag("now_playing_slider")
+                )
+            }
+        }
+
+        NowPlayingProgressStyle.ANIMATED_WAVE -> {
+            val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsStateWithLifecycle()
+            val shouldAnimateWave = isPlaying && lifecycleState.isAtLeast(Lifecycle.State.STARTED)
+            val wavePhase by if (shouldAnimateWave) {
+                val transition = rememberInfiniteTransition(label = "progress_wave")
+                transition.animateFloat(
+                    initialValue = 0f,
+                    targetValue = (2.0 * PI).toFloat(),
+                    animationSpec = infiniteRepeatable(
+                        animation = tween(durationMillis = 1800, easing = LinearEasing),
+                        repeatMode = RepeatMode.Restart
+                    ),
+                    label = "progress_wave_phase"
+                )
+            } else {
+                remember { mutableFloatStateOf(0f) }
+            }
+            val wavePath = remember { Path() }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(36.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(16.dp)
+                ) {
+                    val w = size.width
+                    val h = size.height
+                    if (w <= 0f || h <= 0f) return@Canvas
+                    val midY = h / 2f
+                    val activeW = (w * currentFraction).coerceIn(0f, w)
+                    drawLine(
+                        color = inactiveColor,
+                        start = Offset(activeW, midY),
+                        end = Offset(w, midY),
+                        strokeWidth = 3.dp.toPx(),
+                        cap = StrokeCap.Round
+                    )
+                    if (activeW > 1f) {
+                        wavePath.rewind()
+                        val amp = if (shouldAnimateWave) h * 0.28f else h * 0.14f
+                        val steps = 48
+                        for (s in 0..steps) {
+                            val t = s.toFloat() / steps.toFloat()
+                            val x = t * activeW
+                            val envelope = sin(t * PI).toFloat().coerceIn(0.25f, 1f)
+                            val y = midY + sin(x * 0.08f - wavePhase) * amp * envelope
+                            if (s == 0) wavePath.moveTo(x, y) else wavePath.lineTo(x, y)
+                        }
+                        drawPath(
+                            path = wavePath,
+                            color = accentColor,
+                            style = Stroke(width = 3.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                        )
+                    }
+                    drawCircle(
+                        color = accentColor,
+                        radius = 6.dp.toPx(),
+                        center = Offset(activeW.coerceIn(6.dp.toPx(), (w - 6.dp.toPx()).coerceAtLeast(6.dp.toPx())), midY)
+                    )
+                }
+                Slider(
+                    value = currentFraction,
+                    onValueChange = { fraction ->
+                        isDragging = true
+                        dragFraction = fraction
+                    },
+                    onValueChangeFinished = {
+                        val seekTarget = (dragFraction * totalMs).toLong()
+                        onSeekTo(seekTarget)
+                        isDragging = false
+                    },
+                    colors = SliderDefaults.colors(
+                        thumbColor = Color.Transparent,
+                        activeTrackColor = Color.Transparent,
+                        inactiveTrackColor = Color.Transparent
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(36.dp)
+                        .testTag("now_playing_slider")
+                )
+            }
+        }
+    }
 
     Row(
         modifier = Modifier.fillMaxWidth(),

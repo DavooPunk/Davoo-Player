@@ -3,6 +3,8 @@ package com.example.ui.components
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,6 +32,7 @@ import androidx.compose.material.icons.rounded.BookmarkAdded
 import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Headphones
@@ -63,15 +66,18 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -80,7 +86,9 @@ import com.example.model.AudioSettings
 import com.example.model.AutoEqProfilesCatalog
 import com.example.model.EqBandInfo
 import com.example.model.EqPreset
+import com.example.model.EqualizerProCalculator
 import com.example.model.HeadphoneEqProfile
+import com.example.model.TEN_BAND_CENTERS_HZ
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -93,6 +101,7 @@ fun EqualizerAndDspSheet(
     onUpdateSettingsThrottled: (AudioSettings, Boolean) -> Unit = { s, _ -> onUpdateSettings(s) },
     customProfiles: List<HeadphoneEqProfile> = emptyList(),
     onSaveCustomProfile: (name: String, AudioSettings) -> Unit = { _, _ -> },
+    onRenameCustomProfile: (profileId: String, newName: String) -> Unit = { _, _ -> },
     onDeleteCustomProfile: (profileId: String) -> Unit = {},
     onImportAutoEqTxt: () -> Unit = {}
 ) {
@@ -101,6 +110,9 @@ fun EqualizerAndDspSheet(
     var headphoneQuery by remember { mutableStateOf("") }
     var showSaveProfileDialog by remember { mutableStateOf(false) }
     var customProfileNameDraft by remember { mutableStateOf("") }
+    var renameTargetProfile by remember { mutableStateOf<HeadphoneEqProfile?>(null) }
+    var renameProfileDraft by remember { mutableStateOf("") }
+    var activeCurveBandIndex by remember { mutableStateOf<Int?>(null) }
 
     LaunchedEffect(settings) {
         if (!isDraggingSlider) {
@@ -173,11 +185,11 @@ fun EqualizerAndDspSheet(
                     )
                     Column {
                         Text(
-                            text = "Ecualizador y DSP",
+                            text = "Ecualizador Pro y DSP",
                             style = MaterialTheme.typography.titleLarge
                         )
                         Text(
-                            text = "10 bandas paramétricas + AutoEq + Preamp",
+                            text = "Curva interactiva · 10 bandas · Preamp · AutoEq",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -283,6 +295,16 @@ fun EqualizerAndDspSheet(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
+                            TextButton(
+                                onClick = {
+                                    val autoPreamp = EqualizerProCalculator.recommendSafePreampDb(draftSettings.bandGainsMb)
+                                    commitImmediate(draftSettings.copy(preampDb = autoPreamp))
+                                },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                modifier = Modifier.testTag("preamp_auto_button")
+                            ) {
+                                Text("Auto", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
+                            }
                             Text(
                                 text = String.format(Locale.US, "%+.1f dB", draftSettings.preampDb),
                                 style = MaterialTheme.typography.labelMedium,
@@ -295,7 +317,7 @@ fun EqualizerAndDspSheet(
                                     commitImmediate(draftSettings.copy(preampDb = 0f))
                                 },
                                 modifier = Modifier
-                                    .size(32.dp)
+                                    .minimumInteractiveComponentSize()
                                     .testTag("preamp_reset_button")
                             ) {
                                 Icon(
@@ -467,7 +489,7 @@ fun EqualizerAndDspSheet(
                                         color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
                                     ),
                                     modifier = Modifier
-                                        .width(178.dp)
+                                        .width(if (profile.isCustom) 206.dp else 178.dp)
                                         .testTag("headphone_profile_chip_${profile.id}")
                                 ) {
                                     Column(
@@ -501,18 +523,39 @@ fun EqualizerAndDspSheet(
                                                 )
                                             }
                                             if (profile.isCustom) {
-                                                IconButton(
-                                                    onClick = { onDeleteCustomProfile(profile.id) },
-                                                    modifier = Modifier
-                                                        .size(22.dp)
-                                                        .testTag("delete_custom_eq_profile_${profile.id}")
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(2.dp)
                                                 ) {
-                                                    Icon(
-                                                        imageVector = Icons.Rounded.DeleteOutline,
-                                                        contentDescription = "Eliminar perfil ${profile.model}",
-                                                        tint = MaterialTheme.colorScheme.error,
-                                                        modifier = Modifier.size(15.dp)
-                                                    )
+                                                    IconButton(
+                                                        onClick = {
+                                                            renameProfileDraft = profile.model
+                                                            renameTargetProfile = profile
+                                                        },
+                                                        modifier = Modifier
+                                                            .minimumInteractiveComponentSize()
+                                                            .testTag("rename_custom_eq_profile_${profile.id}")
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Rounded.Edit,
+                                                            contentDescription = "Renombrar perfil ${profile.model}",
+                                                            tint = MaterialTheme.colorScheme.primary,
+                                                            modifier = Modifier.size(16.dp)
+                                                        )
+                                                    }
+                                                    IconButton(
+                                                        onClick = { onDeleteCustomProfile(profile.id) },
+                                                        modifier = Modifier
+                                                            .minimumInteractiveComponentSize()
+                                                            .testTag("delete_custom_eq_profile_${profile.id}")
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Rounded.DeleteOutline,
+                                                            contentDescription = "Eliminar perfil ${profile.model}",
+                                                            tint = MaterialTheme.colorScheme.error,
+                                                            modifier = Modifier.size(16.dp)
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }
@@ -594,14 +637,68 @@ fun EqualizerAndDspSheet(
                         .padding(14.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Curva de respuesta interactiva",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        val activeBandLabel = activeCurveBandIndex?.let { bIdx ->
+                            val hz = TEN_BAND_CENTERS_HZ.getOrElse(bIdx) { 1000 }
+                            val freq = if (hz >= 1000) "${hz / 1000} kHz" else "$hz Hz"
+                            val dbVal = draftSettings.bandGainsMb.getOrElse(bIdx) { 0 } / 100f
+                            "$freq · ${String.format(Locale.US, "%+.1f dB", dbVal)}"
+                        } ?: "Desliza sobre la gráfica"
+                        Text(
+                            text = activeBandLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (activeCurveBandIndex != null) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
                     EqFrequencyCurvePreview(
                         bandGainsMb = EqPreset.normalizeToTenBands(draftSettings.bandGainsMb),
+                        preampDb = draftSettings.preampDb,
                         eqEnabled = draftSettings.eqEnabled,
+                        highlightedBandIndex = activeCurveBandIndex,
+                        onSculptBands = { updatedBands, touchedBand, finished ->
+                            activeCurveBandIndex = if (finished) null else touchedBand
+                            val nextSettings = draftSettings.copy(
+                                eqEnabled = true,
+                                eqPreset = EqPreset.CUSTOM,
+                                bandGainsMb = updatedBands,
+                                activeProfileId = null,
+                                activeProfileName = null
+                            )
+                            if (finished) {
+                                commitImmediate(nextSettings)
+                            } else {
+                                commitDrag(nextSettings)
+                            }
+                        },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(78.dp)
+                            .height(116.dp)
                             .testTag("eq_frequency_curve_canvas")
                     )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        listOf("31", "125", "500", "2k", "16k Hz").forEach { tick ->
+                            Text(
+                                text = tick,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
+                            )
+                        }
+                    }
 
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
 
@@ -831,7 +928,8 @@ fun EqualizerAndDspSheet(
                     Text(
                         text = if (draftSettings.crossfadeSeconds == 0) "Off" else "${draftSettings.crossfadeSeconds} s",
                         style = MaterialTheme.typography.labelLarge,
-                        color = if (draftSettings.crossfadeSeconds > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        color = if (draftSettings.crossfadeSeconds > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.testTag("crossfade_value_label")
                     )
                 }
                 Slider(
@@ -893,7 +991,8 @@ fun EqualizerAndDspSheet(
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text("Balance estéreo (L / R)", style = MaterialTheme.typography.bodyMedium)
                     val balText = when {
@@ -901,7 +1000,27 @@ fun EqualizerAndDspSheet(
                         draftSettings.stereoBalance > 0.05f -> "Derecha ${(draftSettings.stereoBalance * 100).roundToInt()}%"
                         else -> "Centro"
                     }
-                    Text(balText, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(balText, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                        if (kotlin.math.abs(draftSettings.stereoBalance) > 0.01f) {
+                            IconButton(
+                                onClick = { commitImmediate(draftSettings.copy(stereoBalance = 0f)) },
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("stereo_balance_reset_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.RestartAlt,
+                                    contentDescription = "Centrar balance estéreo",
+                                    modifier = Modifier.size(18.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
                 }
                 Slider(
                     value = draftSettings.stereoBalance.coerceIn(-1f, 1f),
@@ -975,34 +1094,168 @@ fun EqualizerAndDspSheet(
             }
         )
     }
+    if (renameTargetProfile != null) {
+        val target = renameTargetProfile
+        AlertDialog(
+            onDismissRequest = { renameTargetProfile = null },
+            title = { Text("Renombrar perfil") },
+            text = {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.testTag("rename_custom_eq_profile_dialog")
+                ) {
+                    OutlinedTextField(
+                        value = renameProfileDraft,
+                        onValueChange = { renameProfileDraft = it },
+                        label = { Text("Nuevo nombre del perfil") },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("rename_custom_eq_profile_name_input")
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val trimmed = EqualizerProCalculator.normalizeCustomProfileName(renameProfileDraft)
+                        if (target != null && trimmed.isNotEmpty()) {
+                            onRenameCustomProfile(target.id, trimmed)
+                            renameTargetProfile = null
+                        }
+                    },
+                    enabled = renameProfileDraft.trim().isNotEmpty(),
+                    modifier = Modifier.testTag("confirm_rename_eq_profile_button")
+                ) {
+                    Text("Renombrar")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { renameTargetProfile = null }) {
+                    Text("Cancelar")
+                }
+            }
+        )
+    }
 }
 
 @Composable
 private fun EqFrequencyCurvePreview(
     bandGainsMb: List<Int>,
+    preampDb: Float,
     eqEnabled: Boolean,
+    highlightedBandIndex: Int?,
+    onSculptBands: (updatedBands: List<Int>, touchedBand: Int, finished: Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val lineColor = if (eqEnabled) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
     val glowColor = if (eqEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.25f)
     val gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+    val preampColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.65f)
+    val latestBands by rememberUpdatedState(bandGainsMb)
+    val latestOnSculpt by rememberUpdatedState(onSculptBands)
 
-    Box(modifier = modifier) {
+    Box(
+        modifier = modifier
+            .pointerInput(Unit) {
+                detectTapGestures { offset ->
+                    val padX = 14f
+                    val padY = 12f
+                    val usableW = (size.width - padX * 2f).coerceAtLeast(1f)
+                    val usableH = (size.height - padY * 2f).coerceAtLeast(1f)
+                    val normX = ((offset.x - padX) / usableW).coerceIn(0f, 1f)
+                    val normY = ((offset.y - padY) / usableH).coerceIn(0f, 1f)
+                    val (bandIdx, gainMb) = EqualizerProCalculator.mapTouchToBandAndGain(normX, normY)
+                    val sculpted = EqualizerProCalculator.sculptBandsAlongDrag(
+                        currentGainsMb = latestBands,
+                        previousBandIdx = null,
+                        targetBandIdx = bandIdx,
+                        targetGainMb = gainMb
+                    )
+                    latestOnSculpt(sculpted, bandIdx, true)
+                }
+            }
+            .pointerInput(Unit) {
+                var prevBand: Int? = null
+                var workingBands: List<Int> = latestBands
+                detectDragGestures(
+                    onDragStart = { startOffset ->
+                        workingBands = latestBands
+                        val padX = 14f
+                        val padY = 12f
+                        val usableW = (size.width - padX * 2f).coerceAtLeast(1f)
+                        val usableH = (size.height - padY * 2f).coerceAtLeast(1f)
+                        val normX = ((startOffset.x - padX) / usableW).coerceIn(0f, 1f)
+                        val normY = ((startOffset.y - padY) / usableH).coerceIn(0f, 1f)
+                        val (bandIdx, gainMb) = EqualizerProCalculator.mapTouchToBandAndGain(normX, normY)
+                        workingBands = EqualizerProCalculator.sculptBandsAlongDrag(
+                            currentGainsMb = workingBands,
+                            previousBandIdx = null,
+                            targetBandIdx = bandIdx,
+                            targetGainMb = gainMb
+                        )
+                        prevBand = bandIdx
+                        latestOnSculpt(workingBands, bandIdx, false)
+                    },
+                    onDragEnd = {
+                        val endBand = prevBand ?: 0
+                        prevBand = null
+                        latestOnSculpt(workingBands, endBand, true)
+                    },
+                    onDragCancel = {
+                        val endBand = prevBand ?: 0
+                        prevBand = null
+                        latestOnSculpt(workingBands, endBand, true)
+                    }
+                ) { change, _ ->
+                    change.consume()
+                    val padX = 14f
+                    val padY = 12f
+                    val usableW = (size.width - padX * 2f).coerceAtLeast(1f)
+                    val usableH = (size.height - padY * 2f).coerceAtLeast(1f)
+                    val normX = ((change.position.x - padX) / usableW).coerceIn(0f, 1f)
+                    val normY = ((change.position.y - padY) / usableH).coerceIn(0f, 1f)
+                    val (bandIdx, gainMb) = EqualizerProCalculator.mapTouchToBandAndGain(normX, normY)
+                    workingBands = EqualizerProCalculator.sculptBandsAlongDrag(
+                        currentGainsMb = workingBands,
+                        previousBandIdx = prevBand,
+                        targetBandIdx = bandIdx,
+                        targetGainMb = gainMb
+                    )
+                    prevBand = bandIdx
+                    latestOnSculpt(workingBands, bandIdx, false)
+                }
+            }
+    ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
             if (w <= 0f || h <= 0f) return@Canvas
 
-            val padX = 12f
-            val padY = 10f
+            val padX = 14f
+            val padY = 12f
             val usableW = (w - padX * 2).coerceAtLeast(1f)
             val usableH = (h - padY * 2).coerceAtLeast(1f)
             val zeroY = padY + usableH / 2f
 
-            // Zero dB baseline and ±6 dB guides
-            drawLine(gridColor, Offset(padX, zeroY), Offset(w - padX, zeroY), strokeWidth = 1.5f)
+            // Zero dB baseline and ±6 dB / ±12 dB guides
+            drawLine(gridColor, Offset(padX, zeroY), Offset(w - padX, zeroY), strokeWidth = 1.6f)
             drawLine(gridColor.copy(alpha = 0.25f), Offset(padX, padY + usableH * 0.25f), Offset(w - padX, padY + usableH * 0.25f), strokeWidth = 1f)
             drawLine(gridColor.copy(alpha = 0.25f), Offset(padX, padY + usableH * 0.75f), Offset(w - padX, padY + usableH * 0.75f), strokeWidth = 1f)
+
+            // Preamp headroom reference dashed line
+            if (kotlin.math.abs(preampDb) > 0.05f) {
+                val preampMb = (preampDb * 100f).coerceIn(-1200f, 1200f)
+                val preampNormY = (1f - (preampMb + 1200f) / 2400f).coerceIn(0f, 1f)
+                val preampY = padY + preampNormY * usableH
+                drawLine(
+                    color = preampColor,
+                    start = Offset(padX, preampY),
+                    end = Offset(w - padX, preampY),
+                    strokeWidth = 1.5f,
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
+                )
+            }
 
             val points = (0 until 10).map { idx ->
                 val gainMb = bandGainsMb.getOrElse(idx) { 0 }.coerceIn(-1200, 1200)
@@ -1031,18 +1284,30 @@ private fun EqFrequencyCurvePreview(
                 drawPath(
                     path = fillPath,
                     brush = Brush.verticalGradient(
-                        colors = listOf(lineColor.copy(alpha = 0.28f), glowColor.copy(alpha = 0.04f))
+                        colors = listOf(lineColor.copy(alpha = 0.30f), glowColor.copy(alpha = 0.04f))
                     )
                 )
                 drawPath(
                     path = strokePath,
                     brush = Brush.horizontalGradient(listOf(glowColor, lineColor)),
-                    style = Stroke(width = 4.5f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                    style = Stroke(width = 5f, cap = StrokeCap.Round, join = StrokeJoin.Round)
                 )
             }
 
-            points.forEach { pt ->
-                drawCircle(color = lineColor, radius = 4.5f, center = pt)
+            points.forEachIndexed { idx, pt ->
+                val isActive = highlightedBandIndex == idx
+                if (isActive) {
+                    drawLine(
+                        color = glowColor.copy(alpha = 0.35f),
+                        start = Offset(pt.x, padY),
+                        end = Offset(pt.x, h - padY),
+                        strokeWidth = 2f
+                    )
+                    drawCircle(color = glowColor.copy(alpha = 0.25f), radius = 14f, center = pt)
+                    drawCircle(color = lineColor, radius = 6.5f, center = pt)
+                } else {
+                    drawCircle(color = lineColor, radius = 4.5f, center = pt)
+                }
             }
         }
     }

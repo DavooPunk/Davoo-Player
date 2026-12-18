@@ -139,8 +139,19 @@ private val openSourceNotices = listOf(
 
 private val changelogReleases = listOf(
     ChangelogRelease(
-        version = "v2.2.4",
+        version = "v2.3.0",
         tag = "Actual",
+        items = listOf(
+            "Motor de Personalización Total (UiCustomizationConfig): modo AMOLED negro puro, Material You, presets, editor HSV/HEX por token (primario, secundario, fondo, tarjetas, texto, minireproductor y barra de progreso), tipografías, escala de texto, formas e iconos.",
+            "Interfaz editable por pantalla: lista compacta/detallada o cuadrícula de 2–4 columnas en Tu Música, reordenamiento y visibilidad de pestañas inferiores, estilo de carátula (incluso vinilo giratorio) y barra de progreso en Reproduciendo ahora, además de exportar/importar perfiles JSON.",
+            "Compartir Letra mejorado: vista previa responsiva sin cortes con selecciones largas o bilingües, posición de reproducción continua sin reinicios al añadir/quitar líneas, slider libre para recorrer la vista previa y RangeSlider continuo de inicio/fin en video.",
+            "Ecualizador Pro de 10 bandas: curva táctil interactiva editable al tocar o deslizar, calibración automática anti-clipping (Preamp Auto), reinicio de balance L/R y perfiles personalizados con guardado, renombrado y eliminación persistente.",
+            "Auto-scroll de playlists más suave con corte inmediato al cambiar de dirección/borde y auditoría general de rendimiento en Compose (@Immutable, remember, derivedStateOf y claves estables)."
+        )
+    ),
+    ChangelogRelease(
+        version = "v2.2.4",
+        tag = "Anterior",
         items = listOf(
             "Reordenamiento continuo en playlists con seguimiento directo 1:1 al dedo, auto-scroll progresivo en bordes con freno instantáneo al salir del borde o soltar el gesto, asentamiento suave sin rebote y guardado seguro en Room.",
             "Visualizador Analógico / VU estrictamente en una sola línea horizontal compacta con indicador de pico, bloques cuadrados definidos para Cuadradas y trazos ajustados a la densidad en Onda y Puntos.",

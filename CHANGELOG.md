@@ -4,7 +4,24 @@ Historial completo de versiones, nuevas funciones, optimizaciones y correcciones
 
 ---
 
-## v2.2.4 (Actual — Compilación 18)
+## v2.3.0 (Actual — Compilación 19)
+
+### Motor de Personalización Total y UI Editable
+- **Motor `UiCustomizationConfig` con persistencia en DataStore y `CompositionLocal`**: centraliza el perfil completo de apariencia mediante `LocalUiCustomization`, con migración automática desde las preferencias previas, respaldo seguro ante JSON corrupto y compatibilidad con los respaldos existentes.
+- **Tema completo, AMOLED y tokens por elemento**: incorpora modo **AMOLED negro puro (`#000000`)**, soporte opcional de **Material You** (Android 12+), colores dinámicos de carátula, presets integrados y edición HSV/HEX para acento primario, secundario, fondo, superficies, texto (con verificación WCAG), fondo del minireproductor y pista de progreso.
+- **Tipografía, formas e iconos dinámicos**: permite elegir entre familias de fuente (*Sistema editorial*, *Sans redondeada*, *Serif*, *Monospace*), escala global de texto (`85 %`–`130 %`), curvatura de bordes (*Recto*, *Suave*, *Redondeado*, *Píldora*) y estilo de iconografía (*Contorno*, *Relleno*, *Redondeado*, *Afilado*).
+- **Vistas de biblioteca y barra de navegación configurables**: añade modos de lista compacta/detallada y cuadrícula de `2`, `3` o `4` columnas en *Tu Música*, con interruptores independientes para duración, formato/bitrate y álbum, además de reordenamiento y visibilidad de pestañas inferiores garantizando al menos una pestaña activa.
+- **Personalización de *Reproduciendo ahora* y exportación/importación JSON**: habilita estilo de carátula (*Cuadrada*, *Redondeada* o *Vinilo giratorio* animado solo en primer plano), barra de progreso (*Línea*, *Píldora* u *Onda animada*), interruptores para controles secundarios (*Aleatorio*, *Repetir*, *Favoritos* y barra inferior *Cola / Letras / Info*) y estudio unificado con vista previa en vivo, exportar/importar archivo `.json`, copiar/pegar JSON y restablecimiento por defecto.
+
+### Compartir Letras Fluido, Ecualizador Pro, Auto-scroll y Optimización
+- **Vista previa de *Compartir letra* responsiva y continua**: reescala dinámicamente el tamaño de fuente y habilita desplazamiento interno cuando hay muchas líneas seleccionadas (o bilingües) sin ocultar versos, y conserva la posición de reproducción continua en el reproductor de vista previa sin reiniciarse a `0:00` al añadir o quitar versos.
+- **Recorte manual y barra de avance libre en vista previa**: reemplaza los saltos rígidos de recorte por un `RangeSlider` continuo (*Inicio* / *Fin* entre `1s` y `90s`) y añade una barra deslizable para recorrer manualmente cualquier instante del clip en la vista previa en vivo.
+- **Ecualizador Pro interactivo de 10 bandas**: permite tocar o deslizar directamente sobre la gráfica de curva de frecuencia con interpolación entre bandas y guía de margen del Preamp, incluye calibración automática anti-clipping (`Preamp Auto`), botón rápido para centrar el balance L/R y gestión completa (guardar, renombrar y eliminar) de perfiles personalizados persistentes.
+- **Auto-scroll de playlists refinado y optimización general Compose**: añade suavizado progresivo al auto-scroll en bordes con corte instantáneo al cambiar de dirección o salir del borde, mueve el desplazamiento de filas durante el arrastre a la fase gráfica (`graphicsLayer`) sin recomposiciones, y aplica `@Immutable`, `remember`, `derivedStateOf`, `key` y `contentType` en estadísticas, colección, cuadrículas y hojas de personalización.
+
+---
+
+## v2.2.4 (Compilación 18)
 
 ### Reordenamiento en Playlists, Visualizador Refinado y Estabilidad
 - **Arrastre continuo en listas de reproducción**: seguimiento directo `1:1` al dedo en coordenadas fijas de pantalla, auto-scroll progresivo estricto dentro de los bordes superior/inferior con freno inmediato al salir del borde o soltar el gesto y asentamiento suave sin rebote (`DampingRatioNoBouncy`), manteniendo copias duplicadas independientes y guardado secuencial en Room.

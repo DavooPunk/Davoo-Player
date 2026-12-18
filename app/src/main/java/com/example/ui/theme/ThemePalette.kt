@@ -13,6 +13,8 @@ import com.example.model.AppearancePreferences
 import com.example.model.CustomThemeColors
 import com.example.model.CustomizableColorSlot
 import com.example.model.ThemePreset
+import com.example.model.UiCustomizationConfig
+import com.example.model.UiThemeMode
 import kotlin.math.max
 import kotlin.math.min
 
@@ -70,6 +72,14 @@ object ThemePalette {
             AppThemeMode.DARK -> true
             AppThemeMode.LIGHT -> false
             AppThemeMode.SYSTEM -> isSystemDark
+        }
+    }
+
+    fun resolveDarkFlag(mode: UiThemeMode, isSystemDark: Boolean): Boolean {
+        return when (mode) {
+            UiThemeMode.DARK, UiThemeMode.AMOLED -> true
+            UiThemeMode.LIGHT -> false
+            UiThemeMode.SYSTEM -> isSystemDark
         }
     }
 
@@ -226,6 +236,30 @@ object ThemePalette {
         )
     }
 
+    fun resolve(
+        config: UiCustomizationConfig,
+        isSystemDark: Boolean
+    ): ResolvedThemePalette {
+        val base = resolve(config.toAppearancePreferences(), isSystemDark)
+        if (config.themeMode != UiThemeMode.AMOLED) {
+            return base
+        }
+        return base.copy(
+            background = Color.Black,
+            surface = if (config.preset == ThemePreset.CUSTOM) {
+                lerp(Color.Black, base.surface, 0.45f)
+            } else {
+                Color(0xFF0A0A0D)
+            },
+            primaryText = if (config.preset == ThemePreset.CUSTOM && config.customColors.textArgb != null) {
+                Color(config.customColors.textArgb.toInt())
+            } else {
+                bestContrastingTextColor(Color.Black)
+            },
+            isDark = true
+        )
+    }
+
     fun seedCustomColorsFromPreset(
         preset: ThemePreset,
         isDark: Boolean
@@ -286,33 +320,40 @@ object ThemePalette {
         }
     }
 
-    fun buildColorScheme(palette: ResolvedThemePalette): ColorScheme {
+    fun buildColorScheme(
+        palette: ResolvedThemePalette,
+        amoledPureBlack: Boolean = false
+    ): ColorScheme {
         if (palette.isCopperDefaultDark) {
+            val bg = if (amoledPureBlack) Color.Black else ObsidianBg
+            val surf = if (amoledPureBlack) Color(0xFF09090C) else ObsidianSurface
+            val surfElev = if (amoledPureBlack) Color(0xFF111116) else ObsidianSurfaceElevated
+            val surfHigh = if (amoledPureBlack) Color(0xFF18181F) else ObsidianSurfaceHighest
             return darkColorScheme(
                 primary = CopperAmber,
                 onPrimary = OnCopperAmber,
                 primaryContainer = CopperAmberContainer,
                 onPrimaryContainer = CopperAmberBright,
                 secondary = LosslessCyan,
-                onSecondary = ObsidianBg,
+                onSecondary = bg,
                 secondaryContainer = LosslessCyanContainer,
                 onSecondaryContainer = LosslessCyan,
                 tertiary = CopperAmberBright,
-                background = ObsidianBg,
+                background = bg,
                 onBackground = CreamWhite,
-                surface = ObsidianSurface,
+                surface = surf,
                 onSurface = CreamWhite,
-                surfaceVariant = ObsidianSurfaceElevated,
+                surfaceVariant = surfElev,
                 onSurfaceVariant = SlateMuted,
-                surfaceContainerLowest = ObsidianBg,
-                surfaceContainerLow = ObsidianSurface,
-                surfaceContainer = ObsidianSurfaceElevated,
-                surfaceContainerHigh = ObsidianSurfaceHighest,
-                surfaceContainerHighest = ObsidianSurfaceHighest,
+                surfaceContainerLowest = bg,
+                surfaceContainerLow = surf,
+                surfaceContainer = surfElev,
+                surfaceContainerHigh = surfHigh,
+                surfaceContainerHighest = surfHigh,
                 outline = ObsidianBorder,
                 outlineVariant = ObsidianBorder.copy(alpha = 0.6f),
                 error = CoralError,
-                onError = ObsidianBg
+                onError = bg
             )
         }
 
@@ -373,6 +414,10 @@ object ThemePalette {
         )
 
         return if (palette.isDark) {
+            val resolvedBg = if (amoledPureBlack) Color.Black else bg
+            val resolvedSurface = if (amoledPureBlack) Color(0xFF09090C) else surface
+            val resolvedElevated = if (amoledPureBlack) Color(0xFF111116) else elevated
+            val resolvedHighest = if (amoledPureBlack) Color(0xFF1A1A21) else highest
             darkColorScheme(
                 primary = primary,
                 onPrimary = onPrimary,
@@ -383,21 +428,21 @@ object ThemePalette {
                 secondaryContainer = secondaryContainer,
                 onSecondaryContainer = onSecondaryContainer,
                 tertiary = lerp(primary, Color.White, 0.22f),
-                background = bg,
+                background = resolvedBg,
                 onBackground = textOnBg,
-                surface = surface,
+                surface = resolvedSurface,
                 onSurface = textOnSurface,
-                surfaceVariant = elevated,
+                surfaceVariant = resolvedElevated,
                 onSurfaceVariant = mutedText,
-                surfaceContainerLowest = bg,
-                surfaceContainerLow = surface,
-                surfaceContainer = elevated,
-                surfaceContainerHigh = highest,
-                surfaceContainerHighest = highest,
+                surfaceContainerLowest = resolvedBg,
+                surfaceContainerLow = resolvedSurface,
+                surfaceContainer = resolvedElevated,
+                surfaceContainerHigh = resolvedHighest,
+                surfaceContainerHighest = resolvedHighest,
                 outline = outline,
                 outlineVariant = outline,
                 error = CoralError,
-                onError = ObsidianBg
+                onError = resolvedBg
             )
         } else {
             lightColorScheme(

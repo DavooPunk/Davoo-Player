@@ -31,6 +31,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
@@ -623,7 +624,7 @@ class Features224Test {
         }
 
         composeTestRule.onNodeWithTag("about_tab_changelog").performClick()
-        composeTestRule.onNodeWithText("v2.2.4").assertIsDisplayed()
+        composeTestRule.onNodeWithText("v2.2.4").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithText("Actual").assertIsDisplayed()
     }
 

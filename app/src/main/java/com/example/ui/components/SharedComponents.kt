@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -120,8 +121,11 @@ import com.example.data.repository.DeviceMusicScanner
 import com.example.model.AudioFormat
 import com.example.model.AudioTrack
 import com.example.model.AudioTrackMetadata
+import com.example.model.LibraryViewMode
 import com.example.model.PlaylistSummary
 import com.example.playback.PlaybackUiState
+import com.example.ui.theme.LocalUiCustomization
+import com.example.ui.theme.UiIconProvider
 
 fun formatDuration(durationMs: Long): String {
     val totalSeconds = (durationMs.coerceAtLeast(0L) / 1000L)
@@ -405,10 +409,20 @@ fun TrackRow(
         else -> Color.Transparent
     }
 
+    val uiCustomization = LocalUiCustomization.current
+    val cornerStyle = uiCustomization.cornerStyle
+    val iconStyle = uiCustomization.iconStyle
+    val metaVis = uiCustomization.libraryMetadata
+    val isCompactMode = compactPlaylistLayout || uiCustomization.libraryViewMode == LibraryViewMode.COMPACT_LIST
+    val rowCornerShape = RoundedCornerShape(cornerStyle.controlRadiusDp.dp)
+    val artCornerRadius = cornerStyle.smallRadiusDp.dp
+    val artSize = if (uiCustomization.libraryViewMode == LibraryViewMode.COMPACT_LIST && !compactPlaylistLayout) 42.dp else 50.dp
+    val verticalPad = if (uiCustomization.libraryViewMode == LibraryViewMode.COMPACT_LIST && !compactPlaylistLayout) 6.dp else 10.dp
+
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .clip(rowCornerShape)
             .background(rowBackground)
             .let { base ->
                 if (onLongClick != null) {
@@ -421,7 +435,7 @@ fun TrackRow(
                 }
             }
             .testTag("track_row_$rowTagId")
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(horizontal = 12.dp, vertical = verticalPad),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (isSelectionMode) {
@@ -434,12 +448,12 @@ fun TrackRow(
             )
         }
 
-        Box(modifier = Modifier.size(50.dp)) {
+        Box(modifier = Modifier.size(artSize)) {
             AudioAlbumArtThumbnail(
                 audioUri = track.contentUri,
                 albumArtUri = track.albumArtUri,
                 contentDescription = track.album,
-                cornerRadius = 10.dp,
+                cornerRadius = artCornerRadius,
                 modifier = Modifier
                     .fillMaxSize()
                     .testTag("track_thumbnail_$rowTagId")
@@ -448,7 +462,7 @@ fun TrackRow(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(artCornerRadius))
                         .background(Color.Black.copy(alpha = 0.55f)),
                     contentAlignment = Alignment.Center
                 ) {
@@ -460,7 +474,7 @@ fun TrackRow(
         Spacer(modifier = Modifier.width(12.dp))
 
         Column(modifier = Modifier.weight(1f)) {
-            if (compactPlaylistLayout) {
+            if (isCompactMode) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
@@ -474,18 +488,27 @@ fun TrackRow(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
-                    FormatBadge(format = track.format)
-                    Text(
-                        text = formatDuration(resolvedDurationMs),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier.testTag("track_duration_$rowTagId")
-                    )
+                    if (metaVis.showFormatBitrate) {
+                        FormatBadge(format = track.format)
+                    }
+                    if (metaVis.showDuration) {
+                        Text(
+                            text = formatDuration(resolvedDurationMs),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.testTag("track_duration_$rowTagId")
+                        )
+                    }
+                }
+                val compactSub = if (metaVis.showAlbum && track.album.isNotBlank()) {
+                    "${track.artist} · ${track.album}"
+                } else {
+                    track.artist
                 }
                 Text(
-                    text = track.artist,
+                    text = compactSub,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -509,21 +532,30 @@ fun TrackRow(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    FormatBadge(format = track.format)
+                    if (metaVis.showFormatBitrate) {
+                        FormatBadge(format = track.format)
+                    }
+                    val artistLine = if (metaVis.showAlbum && track.album.isNotBlank()) {
+                        "${track.artist} · ${track.album}"
+                    } else {
+                        track.artist
+                    }
                     Text(
-                        text = track.artist,
+                        text = artistLine,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
                     )
-                    Text(
-                        text = "· ${formatDuration(resolvedDurationMs)}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.testTag("track_duration_$rowTagId")
-                    )
+                    if (metaVis.showDuration) {
+                        Text(
+                            text = "· ${formatDuration(resolvedDurationMs)}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.testTag("track_duration_$rowTagId")
+                        )
+                    }
                 }
             }
         }
@@ -541,7 +573,7 @@ fun TrackRow(
                         .testTag("track_fav_${track.id}")
                 ) {
                     Icon(
-                        imageVector = if (track.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                        imageVector = UiIconProvider.favorite(iconStyle, track.isFavorite),
                         contentDescription = if (track.isFavorite) "Quitar de favoritas" else "Marcar como favorita",
                         tint = if (track.isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(20.dp)
@@ -557,7 +589,7 @@ fun TrackRow(
                         .testTag("track_menu_${track.id}")
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.MoreVert,
+                        imageVector = UiIconProvider.moreVert(iconStyle),
                         contentDescription = "Opciones de ${track.title}",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -683,6 +715,13 @@ fun MiniPlayerBar(
     val currentOnSkipNext by rememberUpdatedState(onSkipNext)
     val currentOnSkipPrevious by rememberUpdatedState(onSkipPrevious)
 
+    val uiCustomization = LocalUiCustomization.current
+    val cornerStyle = uiCustomization.cornerStyle
+    val iconStyle = uiCustomization.iconStyle
+    val miniShape = RoundedCornerShape(cornerStyle.cardRadiusDp.dp)
+    val customMiniBg = uiCustomization.miniPlayerBgArgb?.let { Color(it.toInt()) }
+    val customTrackColor = uiCustomization.sliderTrackArgb?.let { Color(it.toInt()) }
+
     Surface(
         modifier = modifier
             .fillMaxWidth()
@@ -707,11 +746,11 @@ fun MiniPlayerBar(
                     onDragCancel = { swipeOffsetX = 0f }
                 )
             }
-            .clip(RoundedCornerShape(18.dp))
+            .clip(miniShape)
             .clickable(onClick = onOpenNowPlaying)
             .testTag("mini_player_bar"),
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = miniShape,
+        color = customMiniBg ?: MaterialTheme.colorScheme.surfaceContainerHigh,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)),
         tonalElevation = 6.dp
     ) {
@@ -726,7 +765,7 @@ fun MiniPlayerBar(
                     audioUri = track.contentUri,
                     albumArtUri = track.albumArtUri,
                     contentDescription = track.title,
-                    cornerRadius = 10.dp,
+                    cornerRadius = cornerStyle.smallRadiusDp.dp,
                     modifier = Modifier.size(44.dp)
                 )
                 Spacer(modifier = Modifier.width(10.dp))
@@ -767,7 +806,11 @@ fun MiniPlayerBar(
                         .testTag("mini_player_play_pause")
                 ) {
                     Icon(
-                        imageVector = if (playbackState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        imageVector = if (playbackState.isPlaying) {
+                            UiIconProvider.pause(iconStyle)
+                        } else {
+                            UiIconProvider.play(iconStyle)
+                        },
                         contentDescription = if (playbackState.isPlaying) "Pausar" else "Reproducir",
                         tint = MaterialTheme.colorScheme.primary
                     )
@@ -779,7 +822,7 @@ fun MiniPlayerBar(
                         .testTag("mini_player_next")
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.SkipNext,
+                        imageVector = UiIconProvider.skipNext(iconStyle),
                         contentDescription = "Siguiente canción",
                         tint = MaterialTheme.colorScheme.onSurface
                     )
@@ -792,8 +835,241 @@ fun MiniPlayerBar(
                     .fillMaxWidth()
                     .height(2.5.dp),
                 color = if (track.format == AudioFormat.FLAC) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary,
-                trackColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                trackColor = customTrackColor ?: MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
             )
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun TrackGridCard(
+    track: AudioTrack,
+    columns: Int,
+    isCurrentTrack: Boolean,
+    isPlaying: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    onPlayNext: () -> Unit,
+    onAddToQueue: () -> Unit,
+    onAddToPlaylist: () -> Unit,
+    onShowMetadata: () -> Unit,
+    onToggleFavorite: () -> Unit,
+    onShowLyrics: () -> Unit,
+    onEditTags: () -> Unit,
+    onDeleteFromDevice: () -> Unit,
+    isSelectionMode: Boolean,
+    isSelected: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val uiCustomization = LocalUiCustomization.current
+    val cornerStyle = uiCustomization.cornerStyle
+    val iconStyle = uiCustomization.iconStyle
+    val metaVis = uiCustomization.libraryMetadata
+    val cardShape = RoundedCornerShape(cornerStyle.controlRadiusDp.dp)
+    val artCorner = cornerStyle.smallRadiusDp.dp
+    var menuExpanded by remember { mutableStateOf(false) }
+    val rowTagId = track.playlistEntryId?.toString() ?: track.id
+
+    Surface(
+        shape = cardShape,
+        color = when {
+            isSelectionMode && isSelected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+            isCurrentTrack -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f)
+            else -> MaterialTheme.colorScheme.surfaceContainer
+        },
+        border = BorderStroke(
+            width = if (isCurrentTrack || isSelected) 1.2.dp else 0.75.dp,
+            color = if (isCurrentTrack || isSelected) MaterialTheme.colorScheme.primary
+            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+        ),
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(cardShape)
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onLongClick
+            )
+            .testTag("track_row_$rowTagId")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(if (columns >= 4) 6.dp else 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(1f)
+            ) {
+                AudioAlbumArtThumbnail(
+                    audioUri = track.contentUri,
+                    albumArtUri = track.albumArtUri,
+                    contentDescription = track.album,
+                    cornerRadius = artCorner,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("track_thumbnail_$rowTagId")
+                )
+                if (isCurrentTrack) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clip(RoundedCornerShape(artCorner))
+                            .background(Color.Black.copy(alpha = 0.52f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        AnimatedEqualizerBars(isPlaying = isPlaying)
+                    }
+                }
+                if (isSelectionMode) {
+                    Checkbox(
+                        checked = isSelected,
+                        onCheckedChange = { onClick() },
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .testTag("track_select_checkbox_$rowTagId")
+                    )
+                } else if (metaVis.showFormatBitrate && columns <= 3) {
+                    FormatBadge(
+                        format = track.format,
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(5.dp)
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = track.title,
+                        style = if (columns >= 3) MaterialTheme.typography.bodySmall else MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (isCurrentTrack) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    val subtitle = buildString {
+                        append(track.artist)
+                        if (metaVis.showAlbum && track.album.isNotBlank() && columns <= 2) {
+                            append(" · ")
+                            append(track.album)
+                        }
+                        if (metaVis.showDuration && track.durationMs > 0L) {
+                            append(" · ")
+                            append(formatDuration(track.durationMs))
+                        }
+                    }
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                if (!isSelectionMode) {
+                    Box {
+                        IconButton(
+                            onClick = { menuExpanded = true },
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("track_menu_${track.id}")
+                        ) {
+                            Icon(
+                                imageVector = UiIconProvider.moreVert(iconStyle),
+                                contentDescription = "Opciones de ${track.title}",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = menuExpanded,
+                            onDismissRequest = { menuExpanded = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text(if (track.isFavorite) "Quitar de favoritas" else "Marcar favorita") },
+                                leadingIcon = {
+                                    Icon(UiIconProvider.favorite(iconStyle, track.isFavorite), contentDescription = null)
+                                },
+                                onClick = {
+                                    menuExpanded = false
+                                    onToggleFavorite()
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Reproducir siguiente") },
+                                leadingIcon = { Icon(Icons.AutoMirrored.Rounded.PlaylistPlay, contentDescription = null) },
+                                onClick = {
+                                    menuExpanded = false
+                                    onPlayNext()
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Agregar a la cola") },
+                                leadingIcon = { Icon(Icons.AutoMirrored.Rounded.QueueMusic, contentDescription = null) },
+                                onClick = {
+                                    menuExpanded = false
+                                    onAddToQueue()
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Agregar a una lista") },
+                                leadingIcon = { Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, contentDescription = null) },
+                                onClick = {
+                                    menuExpanded = false
+                                    onAddToPlaylist()
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Ver letra") },
+                                leadingIcon = { Icon(Icons.Rounded.Lyrics, contentDescription = null) },
+                                onClick = {
+                                    menuExpanded = false
+                                    onShowLyrics()
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Editar etiquetas") },
+                                leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
+                                onClick = {
+                                    menuExpanded = false
+                                    onEditTags()
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Ver metadatos") },
+                                leadingIcon = { Icon(Icons.Rounded.Info, contentDescription = null) },
+                                onClick = {
+                                    menuExpanded = false
+                                    onShowMetadata()
+                                }
+                            )
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                            DropdownMenuItem(
+                                text = { Text("Eliminar del dispositivo", color = MaterialTheme.colorScheme.error) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Rounded.DeleteOutline,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.error
+                                    )
+                                },
+                                onClick = {
+                                    menuExpanded = false
+                                    onDeleteFromDevice()
+                                }
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }

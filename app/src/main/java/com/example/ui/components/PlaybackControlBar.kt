@@ -64,7 +64,9 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import com.example.model.AudioFormat
 import com.example.playback.PlaybackController
+import com.example.ui.theme.LocalUiCustomization
 import com.example.ui.theme.ThemePalette
+import com.example.ui.theme.UiIconProvider
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 
@@ -173,6 +175,14 @@ fun Media3FloatingBottomBar(
     val currentOnSkipNext by rememberUpdatedState(onSkipNext)
     val currentOnSkipPrevious by rememberUpdatedState(onSkipPrevious)
 
+    val uiCustomization = LocalUiCustomization.current
+    val cornerStyle = uiCustomization.cornerStyle
+    val iconStyle = uiCustomization.iconStyle
+    val barCornerDp = cornerStyle.pillRadiusDp.dp
+    val barShape = RoundedCornerShape(barCornerDp)
+    val customMiniBg = uiCustomization.miniPlayerBgArgb?.let { Color(it.toInt()) }
+    val customTrackColor = uiCustomization.sliderTrackArgb?.let { Color(it.toInt()) }
+
     Surface(
         modifier = modifier
             .fillMaxWidth()
@@ -205,15 +215,15 @@ fun Media3FloatingBottomBar(
             }
             .shadow(
                 elevation = 8.dp,
-                shape = RoundedCornerShape(22.dp),
+                shape = barShape,
                 ambientColor = accentColor.copy(alpha = 0.35f),
                 spotColor = accentColor.copy(alpha = 0.35f)
             )
-            .clip(RoundedCornerShape(22.dp))
+            .clip(barShape)
             .let { if (onOpenNowPlaying != null) it.clickable(onClick = onOpenNowPlaying) else it }
             .testTag("floating_bottom_bar"),
-        shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = barShape,
+        color = customMiniBg ?: MaterialTheme.colorScheme.surfaceContainerHigh,
         border = BorderStroke(1.dp, accentColor.copy(alpha = 0.38f)),
         tonalElevation = 8.dp
     ) {
@@ -228,7 +238,7 @@ fun Media3FloatingBottomBar(
                     audioUri = audioUri.ifBlank { artworkUri.orEmpty() },
                     albumArtUri = artworkUri,
                     contentDescription = title,
-                    cornerRadius = 12.dp,
+                    cornerRadius = cornerStyle.smallRadiusDp.dp,
                     modifier = Modifier
                         .size(46.dp)
                         .testTag("floating_bar_artwork")
@@ -285,7 +295,7 @@ fun Media3FloatingBottomBar(
                         .testTag("floating_bar_prev_button")
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.SkipPrevious,
+                        imageVector = UiIconProvider.skipPrevious(iconStyle),
                         contentDescription = "Pista anterior",
                         tint = MaterialTheme.colorScheme.onSurface
                     )
@@ -314,7 +324,7 @@ fun Media3FloatingBottomBar(
                         .testTag("floating_bar_play_pause_button")
                 ) {
                     Icon(
-                        imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        imageVector = if (isPlaying) UiIconProvider.pause(iconStyle) else UiIconProvider.play(iconStyle),
                         contentDescription = if (isPlaying) "Pausar" else "Reproducir"
                     )
                 }
@@ -330,7 +340,7 @@ fun Media3FloatingBottomBar(
                         .testTag("floating_bar_next_button")
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.SkipNext,
+                        imageVector = UiIconProvider.skipNext(iconStyle),
                         contentDescription = "Siguiente pista",
                         tint = MaterialTheme.colorScheme.onSurface
                     )
@@ -341,7 +351,8 @@ fun Media3FloatingBottomBar(
                 player = player,
                 isPlaying = isPlaying,
                 fallbackDurationMs = durationMs,
-                accentColor = accentColor
+                accentColor = accentColor,
+                trackColorOverride = customTrackColor
             )
         }
     }
@@ -352,7 +363,8 @@ private fun Media3BottomBarProgressIndicator(
     player: Player,
     isPlaying: Boolean,
     fallbackDurationMs: Long,
-    accentColor: Color
+    accentColor: Color,
+    trackColorOverride: Color? = null
 ) {
     var positionMs by remember(player) { mutableLongStateOf(player.currentPosition.coerceAtLeast(0L)) }
     var durationMs by remember(player, fallbackDurationMs) {
@@ -388,7 +400,7 @@ private fun Media3BottomBarProgressIndicator(
             .fillMaxWidth()
             .height(2.5.dp),
         color = accentColor,
-        trackColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+        trackColor = trackColorOverride ?: MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
     )
 }
 
@@ -558,12 +570,17 @@ fun PlaybackControlBar(
         (positionMs.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f)
     }
 
+    val uiCustomization = LocalUiCustomization.current
+    val customMiniBg = uiCustomization.miniPlayerBgArgb?.let { Color(it.toInt()) }
+    val customTrackColor = uiCustomization.sliderTrackArgb?.let { Color(it.toInt()) }
+    val cardShape = RoundedCornerShape(uiCustomization.cornerStyle.cardRadiusDp.dp)
+
     Surface(
         modifier = modifier
             .fillMaxWidth()
             .testTag("playback_control_bar"),
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = cardShape,
+        color = customMiniBg ?: MaterialTheme.colorScheme.surfaceContainerHigh,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)),
         tonalElevation = 6.dp
     ) {
@@ -642,7 +659,7 @@ fun PlaybackControlBar(
                 colors = SliderDefaults.colors(
                     thumbColor = accentColor,
                     activeTrackColor = accentColor,
-                    inactiveTrackColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+                    inactiveTrackColor = customTrackColor ?: MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
                 ),
                 modifier = Modifier
                     .fillMaxWidth()

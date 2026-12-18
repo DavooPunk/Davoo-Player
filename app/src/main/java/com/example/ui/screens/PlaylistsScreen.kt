@@ -90,6 +90,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -109,8 +110,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import kotlin.coroutines.resume
+import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.suspendCancellableCoroutine
 import com.example.R
 import com.example.model.AudioFormat
 import com.example.model.AudioTrack
@@ -577,11 +581,13 @@ fun PlaylistDetailScreen(
     var workingTracks by remember(playlist?.id) { mutableStateOf(playlistTracks) }
     var listViewportCoords by remember(playlist?.id) { mutableStateOf<LayoutCoordinates?>(null) }
     var listViewportHeightPx by remember(playlist?.id) { mutableFloatStateOf(0f) }
+    var trackedPointerDownYInViewport by remember(playlist?.id) { mutableFloatStateOf(-1f) }
     var trackedPointerYInViewport by remember(playlist?.id) { mutableFloatStateOf(-1f) }
     var draggedPointerYInViewport by remember(playlist?.id) { mutableFloatStateOf(-1f) }
     var lastFingerYInViewport by remember(playlist?.id) { mutableFloatStateOf(-1f) }
     var activeDragIndex by remember(playlist?.id) { mutableIntStateOf(-1) }
     var activeDragOffsetY by remember(playlist?.id) { mutableFloatStateOf(0f) }
+    var autoScrollWakeup by remember(playlist?.id) { mutableStateOf<CancellableContinuation<Unit>?>(null) }
 
     val listState = rememberLazyListState()
     val density = LocalDensity.current
@@ -735,29 +741,56 @@ fun PlaylistDetailScreen(
     }
     val currentApplyDrag = rememberUpdatedState(applyDragDisplacement)
 
-    LaunchedEffect(draggedEntryId, playlist?.id) {
-        val activeId = draggedEntryId ?: return@LaunchedEffect
+    LaunchedEffect(playlist?.id) {
         val pid = playlist?.id ?: return@LaunchedEffect
-        delay(70L)
-        while (isActive && draggedEntryId == activeId) {
-            val pointerY = draggedPointerYInViewport
-            val requestedScroll = if (pointerY >= 0f) {
-                computePlaylistDragAutoScrollDeltaPx(
-                    pointerYInViewport = pointerY,
-                    viewportHeightPx = listViewportHeightPx,
-                    edgeZonePx = edgeZonePx,
-                    maxStepPx = maxAutoScrollPerFramePx,
-                    canScrollBackward = listState.canScrollBackward,
-                    canScrollForward = listState.canScrollForward
-                )
-            } else 0f
-            if (requestedScroll != 0f && draggedEntryId == activeId && draggedPointerYInViewport >= 0f) {
-                val scrolled = listState.scrollBy(requestedScroll)
-                if (scrolled != 0f && draggedEntryId == activeId) {
-                    currentApplyDrag.value(pid, scrolled)
+        while (isActive) {
+            if (draggedEntryId == null) {
+                suspendCancellableCoroutine<Unit> { cont ->
+                    autoScrollWakeup = cont
+                    if (draggedEntryId != null && cont.isActive) {
+                        autoScrollWakeup = null
+                        cont.resume(Unit)
+                    }
                 }
             }
-            delay(16L)
+            val activeId = draggedEntryId ?: continue
+            val startNs = withFrameNanos { it }
+            var lastScrollNs = startNs
+            var smoothedStepPx = 0f
+            while (isActive && draggedEntryId == activeId) {
+                val nowNs = withFrameNanos { it }
+                val elapsedMs = (nowNs - startNs) / 1_000_000L
+                val dtMs = ((nowNs - lastScrollNs) / 1_000_000f).coerceIn(8f, 32f)
+                lastScrollNs = nowNs
+                if (elapsedMs >= 70L) {
+                    val pointerY = draggedPointerYInViewport
+                    val targetScroll = if (pointerY >= 0f) {
+                        computePlaylistDragAutoScrollDeltaPx(
+                            pointerYInViewport = pointerY,
+                            viewportHeightPx = listViewportHeightPx,
+                            edgeZonePx = edgeZonePx,
+                            maxStepPx = maxAutoScrollPerFramePx * (dtMs / 16f),
+                            canScrollBackward = listState.canScrollBackward,
+                            canScrollForward = listState.canScrollForward
+                        )
+                    } else 0f
+                    smoothedStepPx = smoothPlaylistDragAutoScrollStepPx(
+                        previousStepPx = smoothedStepPx,
+                        targetStepPx = targetScroll,
+                        dtMs = dtMs
+                    )
+                    if (smoothedStepPx != 0f && draggedEntryId == activeId && draggedPointerYInViewport >= 0f) {
+                        val scrolled = listState.scrollBy(smoothedStepPx)
+                        if (scrolled != 0f && draggedEntryId == activeId) {
+                            currentApplyDrag.value(pid, scrolled)
+                        } else {
+                            smoothedStepPx = 0f
+                        }
+                    }
+                } else {
+                    smoothedStepPx = 0f
+                }
+            }
         }
     }
 
@@ -911,8 +944,11 @@ fun PlaylistDetailScreen(
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.weight(1f)
                     )
-                    val allSelected = playlistTracks.isNotEmpty() &&
-                        selectedTracks.size == playlistTracks.size
+                    val allSelected by remember(playlistTracks) {
+                        derivedStateOf {
+                            playlistTracks.isNotEmpty() && selectedTracks.size == playlistTracks.size
+                        }
+                    }
                     IconButton(
                         onClick = {
                             selectedEntryIds = if (allSelected) {
@@ -1001,8 +1037,12 @@ fun PlaylistDetailScreen(
                             } ?: changes.firstOrNull { it.pressed }
                             if (trackedChange != null) {
                                 if (trackedChange.pressed) {
+                                    val newPointerTracked = trackedPointerId != trackedChange.id
                                     trackedPointerId = trackedChange.id
                                     val newY = trackedChange.position.y
+                                    if (newPointerTracked || !trackedChange.previousPressed || trackedPointerDownYInViewport < 0f) {
+                                        trackedPointerDownYInViewport = newY
+                                    }
                                     trackedPointerYInViewport = newY
                                     if (activeId != null && pid != null) {
                                         draggedPointerYInViewport = newY
@@ -1018,6 +1058,7 @@ fun PlaylistDetailScreen(
                                     }
                                 } else if (trackedPointerId == trackedChange.id || changes.none { it.pressed }) {
                                     trackedPointerId = null
+                                    trackedPointerDownYInViewport = -1f
                                     trackedPointerYInViewport = -1f
                                     if (activeId != null) {
                                         finishDrag()
@@ -1025,6 +1066,7 @@ fun PlaylistDetailScreen(
                                 }
                             } else if (changes.none { it.pressed }) {
                                 trackedPointerId = null
+                                trackedPointerDownYInViewport = -1f
                                 trackedPointerYInViewport = -1f
                                 if (activeId != null) {
                                     finishDrag()
@@ -1184,11 +1226,7 @@ fun PlaylistDetailScreen(
                             ),
                             label = "playlist_drag_elevation_$entryId"
                         )
-                        val itemTranslationY = when {
-                            isDragged -> activeDragOffsetY
-                            settlingEntryId == entryId -> settleOffsetAnimatable.value
-                            else -> 0f
-                        }
+                        val isSettling = settlingEntryId == entryId
                         TrackRow(
                             track = track,
                             modifier = Modifier
@@ -1205,13 +1243,17 @@ fun PlaylistDetailScreen(
                                     }
                                 }
                                 .graphicsLayer {
-                                    translationY = itemTranslationY
+                                    translationY = when {
+                                        draggedEntryId == entryId -> activeDragOffsetY
+                                        settlingEntryId == entryId -> settleOffsetAnimatable.value
+                                        else -> 0f
+                                    }
                                     scaleX = draggedScale
                                     scaleY = draggedScale
                                     shadowElevation = draggedElevation.dp.toPx()
                                     shape = RoundedCornerShape(14.dp)
                                 }
-                                .zIndex(if (isDragged || settlingEntryId == entryId) 1f else 0f),
+                                .zIndex(if (isDragged || isSettling) 1f else 0f),
                             compactPlaylistLayout = true,
                             isCurrentTrack = isCurrent,
                             isPlaying = isCurrent && playbackState.isPlaying,
@@ -1252,10 +1294,10 @@ fun PlaylistDetailScreen(
                                                 onDragStart = { startOffset ->
                                                     val vpCoords = listViewportCoords
                                                     val hCoords = handleCoords
-                                                    val initialY = trackedPointerYInViewport.takeIf { it >= 0f }
+                                                    val initialY = trackedPointerDownYInViewport.takeIf { it >= 0f }
                                                         ?: if (vpCoords != null && vpCoords.isAttached && hCoords != null && hCoords.isAttached) {
                                                             vpCoords.localPositionOf(hCoords, startOffset).y
-                                                        } else -1f
+                                                        } else trackedPointerYInViewport
                                                     settlingEntryId = null
                                                     settlingStartOffsetY = 0f
                                                     activeDragOffsetY = 0f
@@ -1263,6 +1305,10 @@ fun PlaylistDetailScreen(
                                                     lastFingerYInViewport = initialY
                                                     draggedPointerYInViewport = initialY
                                                     draggedEntryId = entryId
+                                                    autoScrollWakeup?.let { cont ->
+                                                        autoScrollWakeup = null
+                                                        if (cont.isActive) cont.resume(Unit)
+                                                    }
                                                 },
                                                 onDragEnd = {
                                                     if (draggedEntryId == entryId) {
@@ -1276,6 +1322,19 @@ fun PlaylistDetailScreen(
                                                 }
                                             ) { change, _ ->
                                                 change.consume()
+                                                val curY = trackedPointerYInViewport
+                                                if (curY >= 0f && draggedEntryId == entryId) {
+                                                    draggedPointerYInViewport = curY
+                                                    if (lastFingerYInViewport >= 0f) {
+                                                        val deltaY = curY - lastFingerYInViewport
+                                                        lastFingerYInViewport = curY
+                                                        if (deltaY != 0f) {
+                                                            currentApplyDrag.value(playlist.id, deltaY)
+                                                        }
+                                                    } else {
+                                                        lastFingerYInViewport = curY
+                                                    }
+                                                }
                                             }
                                         }
                                         .testTag("playlist_reorder_handle_$entryId")
@@ -1434,6 +1493,22 @@ internal fun computePlaylistDragAutoScrollDeltaPx(
         }
         else -> 0f
     }
+}
+
+internal fun smoothPlaylistDragAutoScrollStepPx(
+    previousStepPx: Float,
+    targetStepPx: Float,
+    dtMs: Float
+): Float {
+    if (!targetStepPx.isFinite() || targetStepPx == 0f) return 0f
+    if (previousStepPx != 0f && (previousStepPx > 0f) != (targetStepPx > 0f)) {
+        return 0f
+    }
+    if (!previousStepPx.isFinite() || previousStepPx == 0f) {
+        return targetStepPx * 0.35f
+    }
+    val alpha = (dtMs.coerceIn(4f, 32f) / 48f).coerceIn(0.22f, 0.72f)
+    return previousStepPx + (targetStepPx - previousStepPx) * alpha
 }
 
 @Composable

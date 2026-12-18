@@ -681,8 +681,8 @@ fun SettingsScreen(
                     SettingsActionRow(
                         icon = Icons.Rounded.ColorLens,
                         iconTint = primaryColor,
-                        title = "Personalizar colores y tema",
-                        subtitle = "$presetDescription · Presets y selector RGB/Hex",
+                        title = "Personalización total y apariencia",
+                        subtitle = "$presetDescription · AMOLED, fuentes, formas, biblioteca y JSON",
                         onClick = onOpenAppearanceCustomization,
                         testTag = "settings_customize_colors_row",
                         trailing = {

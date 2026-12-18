@@ -38,7 +38,9 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.FormatAlignLeft
@@ -75,6 +77,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
@@ -515,7 +518,8 @@ fun LyricsShareSheet(
 
     // Isolated loop audio preview player
     var isPreviewPlaying by remember(track.id) { mutableStateOf(true) }
-    var previewElapsedMs by remember(track.id, clipStartMs, clipEndMs) { mutableLongStateOf(0L) }
+    var previewElapsedMs by remember(track.id) { mutableLongStateOf(0L) }
+    var trackedPreviewStartMs by remember(track.id) { mutableLongStateOf(clipStartMs) }
 
     val previewPlayer = remember(track.id) {
         runCatching {
@@ -543,11 +547,26 @@ fun LyricsShareSheet(
         }
     }
 
-    // Loop & animate [clipStartMs, clipEndMs]
+    // Loop & animate [clipStartMs, clipEndMs] without resetting elapsed playback when lines change
     LaunchedEffect(previewPlayer, clipStartMs, clipEndMs, isPreviewPlaying) {
+        val preservedElapsed = LyricsShareClipCalculator.preserveElapsedAcrossRangeChange(
+            previousElapsedMs = previewElapsedMs,
+            previousStartMs = trackedPreviewStartMs,
+            newStartMs = clipStartMs,
+            newEndMs = clipEndMs
+        )
+        if (preservedElapsed != previewElapsedMs) {
+            previewElapsedMs = preservedElapsed
+        }
+        trackedPreviewStartMs = clipStartMs
+
         if (previewPlayer != null) {
             runCatching {
-                previewPlayer.seekTo(clipStartMs)
+                val targetAbs = clipStartMs + preservedElapsed
+                val currentPos = previewPlayer.currentPosition
+                if (abs(currentPos - targetAbs) > 450L) {
+                    previewPlayer.seekTo(targetAbs)
+                }
                 previewPlayer.playWhenReady = isPreviewPlaying
             }
         }
@@ -706,13 +725,62 @@ fun LyricsShareSheet(
                                 )
                                 Text(
                                     text = if (isPreviewPlaying) {
-                                        "Bucle en vivo · ${formatDuration(clipStartMs)} – ${formatDuration(clipEndMs)}"
+                                        "Bucle en vivo · ${formatDurationDecimal(clipStartMs + previewElapsedMs)}"
                                     } else {
-                                        "Pausado · ${formatDuration(clipStartMs)} – ${formatDuration(clipEndMs)}"
+                                        "Pausado · ${formatDurationDecimal(clipStartMs + previewElapsedMs)}"
                                     },
                                     style = MaterialTheme.typography.labelLarge,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
+                            }
+                        }
+
+                        if (selectedFormat == ShareOutputFormat.VIDEO_MP4 && clipDurationMs > 1_000L) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Slider(
+                                    value = previewElapsedMs.coerceIn(0L, clipDurationMs).toFloat(),
+                                    onValueChange = { targetElapsed ->
+                                        val clamped = targetElapsed.toLong().coerceIn(0L, clipDurationMs)
+                                        previewElapsedMs = clamped
+                                        runCatching {
+                                            previewPlayer?.seekTo(clipStartMs + clamped)
+                                        }
+                                    },
+                                    valueRange = 0f..clipDurationMs.toFloat(),
+                                    colors = SliderDefaults.colors(
+                                        thumbColor = cardHighlightAccent,
+                                        activeTrackColor = cardHighlightAccent
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("share_preview_scrub_slider")
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = formatDurationDecimal(clipStartMs),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = "${formatDurationDecimal(clipStartMs + previewElapsedMs)} / ${formatDurationDecimal(clipEndMs)}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = cardHighlightAccent,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                    Text(
+                                        text = formatDurationDecimal(clipEndMs),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
                         }
                     }
@@ -913,7 +981,11 @@ fun LyricsShareSheet(
                                     modifier = Modifier.testTag("share_style_lyrics_only")
                                 )
                             }
-                            items(ShareCardStyle.entries) { style ->
+                            items(
+                                items = ShareCardStyle.entries,
+                                key = { it.name },
+                                contentType = { "share_card_style" }
+                            ) { style ->
                                 val selected = selectedStyle == style && customPhotoUri == null
                                 val tag = when (style) {
                                     ShareCardStyle.DYNAMIC_ARTWORK -> "share_style_dynamic"
@@ -1052,7 +1124,11 @@ fun LyricsShareSheet(
                         LazyRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            items(ShareLyricsTextSize.entries) { textSize ->
+                            items(
+                                items = ShareLyricsTextSize.entries,
+                                key = { it.name },
+                                contentType = { "share_text_size" }
+                            ) { textSize ->
                                 val selected = selectedTextSize == textSize
                                 FilterChip(
                                     selected = selected,
@@ -1075,7 +1151,11 @@ fun LyricsShareSheet(
                         LazyRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            items(ShareLyricsFont.entries) { font ->
+                            items(
+                                items = ShareLyricsFont.entries,
+                                key = { it.name },
+                                contentType = { "share_lyrics_font" }
+                            ) { font ->
                                 val selected = selectedFont == font
                                 FilterChip(
                                     selected = selected,
@@ -1214,20 +1294,14 @@ fun LyricsShareSheet(
                                 endMs = manualEndMs,
                                 baseStartMs = baseStartMs,
                                 baseEndMs = baseEndMs,
+                                maxTrackMs = trimMaxTrackMs,
                                 accentColor = cardHighlightAccent,
-                                onAdjustStart = { delta ->
-                                    val (s, e) = LyricsShareClipCalculator.clampManualVideoTrim(
-                                        startMs = manualStartMs + delta,
-                                        endMs = manualEndMs,
-                                        trackDurationMs = trimMaxTrackMs
-                                    )
-                                    manualStartMs = s
-                                    manualEndMs = e
-                                },
-                                onAdjustEnd = { delta ->
-                                    val (s, e) = LyricsShareClipCalculator.clampManualVideoTrim(
-                                        startMs = manualStartMs,
-                                        endMs = manualEndMs + delta,
+                                onRangeChange = { reqStart, reqEnd ->
+                                    val (s, e) = LyricsShareClipCalculator.clampTrimRangeFromSlider(
+                                        previousStartMs = manualStartMs,
+                                        previousEndMs = manualEndMs,
+                                        requestedStartMs = reqStart,
+                                        requestedEndMs = reqEnd,
                                         trackDurationMs = trimMaxTrackMs
                                     )
                                     manualStartMs = s
@@ -1265,7 +1339,11 @@ fun LyricsShareSheet(
                             LazyRow(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                items(ShareLyricsContentMode.entries) { mode ->
+                                items(
+                                    items = ShareLyricsContentMode.entries,
+                                    key = { it.name },
+                                    contentType = { "share_content_mode" }
+                                ) { mode ->
                                     val tag = when (mode) {
                                         ShareLyricsContentMode.ORIGINAL -> "share_lang_original"
                                         ShareLyricsContentMode.BILINGUAL -> "share_lang_bilingual"
@@ -1754,13 +1832,17 @@ private fun ManualVideoTrimCard(
     endMs: Long,
     baseStartMs: Long,
     baseEndMs: Long,
+    maxTrackMs: Long,
     accentColor: Color,
-    onAdjustStart: (Long) -> Unit,
-    onAdjustEnd: (Long) -> Unit,
+    onRangeChange: (Long, Long) -> Unit,
     onReset: () -> Unit
 ) {
     val modified = startMs != baseStartMs || endMs != baseEndMs
     val durationMs = (endMs - startMs).coerceAtLeast(1_000L)
+    val safeMaxTrackMs = maxOf(maxTrackMs, endMs, 2_000L)
+    val sliderValues = remember(startMs, endMs, safeMaxTrackMs) {
+        startMs.coerceIn(0L, safeMaxTrackMs).toFloat()..endMs.coerceIn(0L, safeMaxTrackMs).toFloat()
+    }
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -1771,7 +1853,7 @@ private fun ManualVideoTrimCard(
     ) {
         Column(
             modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1805,90 +1887,41 @@ private fun ManualVideoTrimCard(
                 }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                TrimControlColumn(
-                    label = "Inicio",
-                    valueText = formatDurationDecimal(startMs),
-                    accentColor = accentColor,
-                    minusTag = "share_trim_start_minus",
-                    plusTag = "share_trim_start_plus",
-                    onMinus = { onAdjustStart(-500L) },
-                    onPlus = { onAdjustStart(500L) },
-                    modifier = Modifier.weight(1f)
-                )
-                TrimControlColumn(
-                    label = "Fin",
-                    valueText = formatDurationDecimal(endMs),
-                    accentColor = accentColor,
-                    minusTag = "share_trim_end_minus",
-                    plusTag = "share_trim_end_plus",
-                    onMinus = { onAdjustEnd(-500L) },
-                    onPlus = { onAdjustEnd(500L) },
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun TrimControlColumn(
-    label: String,
-    valueText: String,
-    accentColor: Color,
-    minusTag: String,
-    plusTag: String,
-    onMinus: () -> Unit,
-    onPlus: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = modifier
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Text(
-                text = "$label · $valueText",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                fontWeight = FontWeight.Medium
+            RangeSlider(
+                value = sliderValues,
+                onValueChange = { range ->
+                    onRangeChange(range.start.toLong(), range.endInclusive.toLong())
+                },
+                valueRange = 0f..safeMaxTrackMs.toFloat(),
+                colors = SliderDefaults.colors(
+                    thumbColor = accentColor,
+                    activeTrackColor = accentColor,
+                    inactiveTrackColor = accentColor.copy(alpha = 0.2f)
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("share_trim_range_slider")
             )
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                OutlinedButton(
-                    onClick = onMinus,
-                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(34.dp)
-                        .testTag(minusTag)
-                ) {
-                    Text("-0.5s", style = MaterialTheme.typography.labelSmall)
-                }
-                FilledTonalButton(
-                    onClick = onPlus,
-                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
-                    colors = androidx.compose.material3.ButtonDefaults.filledTonalButtonColors(
-                        containerColor = accentColor.copy(alpha = 0.2f),
-                        contentColor = accentColor
-                    ),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(34.dp)
-                        .testTag(plusTag)
-                ) {
-                    Text("+0.5s", style = MaterialTheme.typography.labelSmall)
-                }
+                Text(
+                    text = "Inicio · ${formatDurationDecimal(startMs)}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.testTag("share_trim_start_label")
+                )
+                Text(
+                    text = "Fin · ${formatDurationDecimal(endMs)}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.testTag("share_trim_end_label")
+                )
             }
         }
     }
@@ -2342,55 +2375,82 @@ private fun PreviewLyricsBody(
         val splitMultiplier = if (isCompactSplit) 0.90f else 1.0f
 
         if (isStaticImage) {
-            val baseFont = when {
-                verseCount <= 3 -> 9.6f
-                verseCount <= 6 -> 8.0f
-                else -> 6.6f
-            }
-            val scaledPrimarySp = (baseFont * spec.textSize.multiplier * splitMultiplier)
-                .coerceAtMost(if (verseCount <= 6) 13.0f else 9.8f)
-                .sp
-            val scaledLineHeightSp = (scaledPrimarySp.value * 1.22f).sp
-            val scaledSecondarySp = (scaledPrimarySp.value * 0.74f).coerceAtLeast(5.6f).sp
-            Column(
-                modifier = modifier.clipToBounds(),
-                verticalArrangement = Arrangement.Center,
-                horizontalAlignment = horizontalAlignment
-            ) {
-                spec.verses.forEach { verse ->
-                    Text(
-                        text = primaryTextFor(verse),
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            fontSize = scaledPrimarySp,
-                            lineHeight = scaledLineHeightSp,
-                            fontFamily = fontFamily,
-                            shadow = textShadow
-                        ),
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White,
-                        textAlign = textAlign,
-                        maxLines = if (verseCount <= 6) 2 else 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = if (verseCount <= 6) 1.5.dp else 0.75.dp)
+            BoxWithConstraints(modifier = modifier.clipToBounds()) {
+                val totalCharCount = remember(spec.verses, mode, showTranslationLine) {
+                    spec.verses.sumOf { v ->
+                        primaryTextFor(v).length +
+                            if (showTranslationLine) (v.secondaryText?.length ?: 0) else 0
+                    }
+                }
+                val fit = remember(
+                    verseCount,
+                    totalCharCount,
+                    maxHeight,
+                    maxWidth,
+                    showTranslationLine,
+                    spec.textSize.multiplier,
+                    isCompactSplit
+                ) {
+                    LyricsShareClipCalculator.computePreviewLyricsFit(
+                        verseCount = verseCount,
+                        totalCharCount = totalCharCount,
+                        availableHeightDp = maxHeight.value,
+                        availableWidthDp = maxWidth.value,
+                        showTranslationLine = showTranslationLine,
+                        textSizeMultiplier = spec.textSize.multiplier,
+                        isCompactSplit = isCompactSplit,
+                        isStaticImage = true
                     )
-                    if (showTranslationLine && !verse.secondaryText.isNullOrBlank()) {
+                }
+                val scaledPrimarySp = fit.primaryFontSp.sp
+                val scaledLineHeightSp = fit.lineHeightSp.sp
+                val scaledSecondarySp = fit.secondaryFontSp.sp
+                val scrollState = rememberScrollState()
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(
+                            if (fit.fitsWithoutScrolling) Modifier else Modifier.verticalScroll(scrollState)
+                        )
+                        .testTag("share_preview_static_lyrics_column"),
+                    verticalArrangement = if (fit.fitsWithoutScrolling) Arrangement.Center else Arrangement.Top,
+                    horizontalAlignment = horizontalAlignment
+                ) {
+                    spec.verses.forEach { verse ->
                         Text(
-                            text = verse.secondaryText,
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = scaledSecondarySp,
-                                lineHeight = (scaledSecondarySp.value * 1.2f).sp,
+                            text = primaryTextFor(verse),
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontSize = scaledPrimarySp,
+                                lineHeight = scaledLineHeightSp,
                                 fontFamily = fontFamily,
                                 shadow = textShadow
                             ),
-                            fontWeight = FontWeight.SemiBold,
-                            color = brightAccentText,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
                             textAlign = textAlign,
-                            maxLines = 1,
+                            maxLines = fit.maxLinesPerVerse,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = fit.verticalPaddingDp.dp)
                         )
+                        if (showTranslationLine && !verse.secondaryText.isNullOrBlank()) {
+                            Text(
+                                text = verse.secondaryText,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = scaledSecondarySp,
+                                    lineHeight = (scaledSecondarySp.value * 1.18f).sp,
+                                    fontFamily = fontFamily,
+                                    shadow = textShadow
+                                ),
+                                fontWeight = FontWeight.SemiBold,
+                                color = brightAccentText,
+                                textAlign = textAlign,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
                     }
                 }
             }
@@ -2452,7 +2512,24 @@ private fun PreviewLyricsBody(
                     modifier = Modifier
                         .fillMaxWidth()
                         .graphicsLayer {
-                            translationY = scrollOffsetPx
+                            translationY = if (viewportHeightPx <= 0 || spec.verses.isEmpty()) {
+                                scrollOffsetPx
+                            } else {
+                                val safeCount = spec.verses.size
+                                val floorIdx = animatedIndex.toInt().coerceIn(0, safeCount - 1)
+                                val ceilIdx = (floorIdx + 1).coerceIn(0, safeCount - 1)
+                                val frac = (animatedIndex - floorIdx).coerceIn(0f, 1f)
+                                var top0 = 0f
+                                for (i in 0 until floorIdx) {
+                                    top0 += (itemHeightsPx.getOrNull(i)?.takeIf { it > 0 } ?: 34).toFloat()
+                                }
+                                val h0 = (itemHeightsPx.getOrNull(floorIdx)?.takeIf { it > 0 } ?: 34).toFloat()
+                                val y0 = top0 + h0 / 2f
+                                val y1 = if (ceilIdx == floorIdx) y0 else {
+                                    top0 + h0 + (itemHeightsPx.getOrNull(ceilIdx)?.takeIf { it > 0 } ?: 34).toFloat() / 2f
+                                }
+                                (viewportHeightPx * 0.42f) - (y0 + (y1 - y0) * frac)
+                            }
                         },
                     horizontalAlignment = horizontalAlignment
                 ) {
@@ -2720,7 +2797,11 @@ private fun UnsyncedClipRangeSelectorCard(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(durationOptions) { (rawSec, clampedSec) ->
+                    items(
+                        items = durationOptions,
+                        key = { (rawSec, _) -> rawSec },
+                        contentType = { "unsynced_duration_chip" }
+                    ) { (rawSec, clampedSec) ->
                         val selected = abs((durationMs / 1000L) - clampedSec) <= 1L
                         val labelText = if (clampedSec >= 60L) {
                             formatDuration(clampedSec * 1000L)

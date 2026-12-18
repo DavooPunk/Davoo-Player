@@ -78,7 +78,10 @@ import com.example.model.AudioTrack
 import com.example.model.SortOrder
 import com.example.playback.PlaybackUiState
 import com.example.ui.components.LazyColumnFastScroller
+import com.example.ui.components.TrackGridCard
 import com.example.ui.components.TrackRow
+import com.example.ui.theme.LocalUiCustomization
+import com.example.ui.theme.UiIconProvider
 import com.example.ui.viewmodel.SonoraUiState
 
 @Composable
@@ -145,6 +148,21 @@ fun LibraryScreen(
     BackHandler(enabled = isSelectionMode) {
         isSelectionMode = false
         selectedTrackIds = emptySet()
+    }
+
+    val uiCustomization = LocalUiCustomization.current
+    val libraryViewMode = uiCustomization.libraryViewMode
+    val iconStyle = uiCustomization.iconStyle
+    val cornerStyle = uiCustomization.cornerStyle
+    val gridColumns = libraryViewMode.columns
+    val isGridMode = libraryViewMode.isGrid
+    val (trackRows, trackIndexById) = remember(uiState.filteredTracks, gridColumns, isGridMode) {
+        if (isGridMode) {
+            uiState.filteredTracks.chunked(gridColumns) to
+                uiState.filteredTracks.withIndex().associate { (i, t) -> t.id to i }
+        } else {
+            emptyList<List<AudioTrack>>() to emptyMap()
+        }
     }
 
     val headerItemCount =
@@ -385,7 +403,7 @@ fun LibraryScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Search,
+                            imageVector = UiIconProvider.search(iconStyle),
                             contentDescription = "Buscar en toda la biblioteca",
                             tint = MaterialTheme.colorScheme.onSurface
                         )
@@ -406,7 +424,7 @@ fun LibraryScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Settings,
+                            imageVector = UiIconProvider.settings(iconStyle),
                             contentDescription = "Abrir opciones",
                             tint = MaterialTheme.colorScheme.onSurface
                         )
@@ -567,9 +585,12 @@ fun LibraryScreen(
                                         IconButton(
                                             onClick = {
                                                 coroutineScope.launch {
-                                                    listState.animateScrollToItem(
+                                                    val targetListIndex = if (isGridMode) {
+                                                        headerItemCount + (currentTrackInFilteredIndex / gridColumns)
+                                                    } else {
                                                         headerItemCount + currentTrackInFilteredIndex
-                                                    )
+                                                    }
+                                                    listState.animateScrollToItem(targetListIndex)
                                                 }
                                             },
                                             modifier = Modifier
@@ -661,6 +682,60 @@ fun LibraryScreen(
                             }
                         }
                     }
+                } else if (isGridMode) {
+                    itemsIndexed(
+                        items = trackRows,
+                        key = { _, row -> "grid_row_${row.first().id}" },
+                        contentType = { _, _ -> "audio_track_grid_row" }
+                    ) { _, rowTracks ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            for (colIdx in 0 until gridColumns) {
+                                val track = rowTracks.getOrNull(colIdx)
+                                if (track != null) {
+                                    val flatIndex = trackIndexById[track.id] ?: 0
+                                    val isCurrent = playbackState.currentTrack?.id == track.id
+                                    val isSelected = track.id in selectedTrackIds
+                                    TrackGridCard(
+                                        track = track,
+                                        columns = gridColumns,
+                                        isCurrentTrack = isCurrent,
+                                        isPlaying = isCurrent && playbackState.isPlaying,
+                                        onClick = {
+                                            if (isSelectionMode) {
+                                                selectedTrackIds = if (isSelected) {
+                                                    selectedTrackIds - track.id
+                                                } else {
+                                                    selectedTrackIds + track.id
+                                                }
+                                            } else {
+                                                onPlayTrack(uiState.filteredTracks, flatIndex)
+                                            }
+                                        },
+                                        onLongClick = {
+                                            isSelectionMode = true
+                                            selectedTrackIds = selectedTrackIds + track.id
+                                        },
+                                        onPlayNext = { onPlayNext(track) },
+                                        onAddToQueue = { onAddToQueue(track) },
+                                        onAddToPlaylist = { onAddToPlaylist(track) },
+                                        onShowMetadata = { onShowMetadata(track) },
+                                        onToggleFavorite = { onToggleFavorite(track) },
+                                        onShowLyrics = { onShowLyrics(track) },
+                                        onEditTags = { onEditTags(track) },
+                                        onDeleteFromDevice = { singleDeleteTargetTrack = track },
+                                        isSelectionMode = isSelectionMode,
+                                        isSelected = isSelected,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                } else {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
                 } else {
                     itemsIndexed(
                         items = uiState.filteredTracks,
@@ -703,13 +778,19 @@ fun LibraryScreen(
                 }
             }
 
+            val fastScrollerCount = if (isGridMode) {
+                (uiState.filteredTracks.size + gridColumns - 1) / gridColumns
+            } else {
+                uiState.filteredTracks.size
+            }
             LazyColumnFastScroller(
                 listState = listState,
-                itemCount = uiState.filteredTracks.size,
+                itemCount = fastScrollerCount,
                 headerItemCount = headerItemCount,
                 bottomPadding = bottomContentPadding.calculateBottomPadding() + 12.dp,
-                bubbleLabelForTrackIndex = { idx ->
-                    uiState.filteredTracks.getOrNull(idx)?.title
+                bubbleLabelForTrackIndex = { rowIdx ->
+                    val targetIdx = if (isGridMode) rowIdx * gridColumns else rowIdx
+                    uiState.filteredTracks.getOrNull(targetIdx)?.title
                         ?.firstOrNull()?.uppercaseChar()?.toString()
                 },
                 modifier = Modifier.align(Alignment.CenterEnd)

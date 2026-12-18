@@ -51,8 +51,8 @@ class MainActivity : ComponentActivity() {
                     lifecycleOwner.lifecycle.removeObserver(observer)
                 }
             }
-            val appearancePreferences by sonoraViewModel.appearancePreferences.collectAsStateWithLifecycle()
-            SonoraTheme(appearance = appearancePreferences) {
+            val uiCustomization by sonoraViewModel.uiCustomization.collectAsStateWithLifecycle()
+            SonoraTheme(uiCustomization = uiCustomization) {
                 SonoraApp(viewModel = sonoraViewModel)
             }
         }

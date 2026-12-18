@@ -32,6 +32,7 @@ enum class CollectionTab(val label: String) {
     FOLDERS("Carpetas")
 }
 
+@Immutable
 data class DeezerTrackEnrichment(
     val deezerTrackId: Long,
     val title: String,
@@ -630,6 +631,84 @@ object AutoEqGraphicEqParser {
             bandGainsMb = gainsMb,
             isCustom = true
         )
+    }
+}
+
+object EqualizerProCalculator {
+    const val MIN_BAND_MB = -1200
+    const val MAX_BAND_MB = 1200
+    const val BAND_COUNT = 10
+
+    fun normalizeCustomProfileName(raw: String): String {
+        return raw.trim()
+            .replace(Regex("\\s+"), " ")
+            .take(42)
+    }
+
+    fun recommendSafePreampDb(bandGainsMb: List<Int>): Float {
+        val normalized = EqPreset.normalizeToTenBands(bandGainsMb)
+        val peakMb = normalized.maxOrNull()?.coerceAtLeast(0) ?: 0
+        if (peakMb <= 0) return 0f
+        val peakDb = peakMb / 100f
+        // Round down to nearest 0.5 dB step with sign inversion to leave full headroom
+        val steps = kotlin.math.ceil((peakDb * 2f).toDouble()).toInt()
+        return (-(steps / 2f)).coerceIn(-12f, 0f)
+    }
+
+    fun mapTouchToBandAndGain(
+        normX: Float,
+        normY: Float,
+        snapStepMb: Int = 50
+    ): Pair<Int, Int> {
+        val clampedX = if (normX.isFinite()) normX.coerceIn(0f, 1f) else 0f
+        val clampedY = if (normY.isFinite()) normY.coerceIn(0f, 1f) else 0.5f
+        val bandIdx = kotlin.math.round(clampedX * (BAND_COUNT - 1)).toInt().coerceIn(0, BAND_COUNT - 1)
+        val rawMb = ((1f - clampedY) * 2400f - 1200f)
+        val step = snapStepMb.coerceAtLeast(1)
+        val snapped = kotlin.math.round(rawMb / step.toFloat()).toInt() * step
+        return bandIdx to snapped.coerceIn(MIN_BAND_MB, MAX_BAND_MB)
+    }
+
+    fun sculptBandsAlongDrag(
+        currentGainsMb: List<Int>,
+        previousBandIdx: Int?,
+        targetBandIdx: Int,
+        targetGainMb: Int
+    ): List<Int> {
+        val updated = EqPreset.normalizeToTenBands(currentGainsMb).toMutableList()
+        val safeTarget = targetBandIdx.coerceIn(0, BAND_COUNT - 1)
+        val clampedTargetGain = targetGainMb.coerceIn(MIN_BAND_MB, MAX_BAND_MB)
+        val prevIdx = previousBandIdx?.coerceIn(0, BAND_COUNT - 1)
+        if (prevIdx == null || kotlin.math.abs(safeTarget - prevIdx) <= 1) {
+            updated[safeTarget] = clampedTargetGain
+            return updated
+        }
+        val prevGain = updated[prevIdx]
+        val distance = kotlin.math.abs(safeTarget - prevIdx)
+        val stepDir = if (safeTarget > prevIdx) 1 else -1
+        for (step in 1..distance) {
+            val idx = prevIdx + step * stepDir
+            val t = step.toFloat() / distance.toFloat()
+            val interp = kotlin.math.round(prevGain + (clampedTargetGain - prevGain) * t).toInt()
+            updated[idx] = interp.coerceIn(MIN_BAND_MB, MAX_BAND_MB)
+        }
+        return updated
+    }
+
+    fun resolveRenameForCustomProfiles(
+        profiles: List<HeadphoneEqProfile>,
+        profileId: String,
+        newName: String
+    ): List<HeadphoneEqProfile> {
+        val cleanName = normalizeCustomProfileName(newName)
+        if (cleanName.isEmpty()) return profiles
+        return profiles.map { profile ->
+            if (profile.id == profileId && profile.isCustom) {
+                profile.copy(model = cleanName)
+            } else {
+                profile
+            }
+        }
     }
 }
 

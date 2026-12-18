@@ -342,6 +342,16 @@ class PlaybackPreferencesStore(context: Context) {
         return updated
     }
 
+    fun renameCustomEqProfile(profileId: String, newName: String): List<HeadphoneEqProfile> {
+        val updated = com.example.model.EqualizerProCalculator.resolveRenameForCustomProfiles(
+            profiles = loadCustomEqProfiles(),
+            profileId = profileId,
+            newName = newName
+        )
+        saveCustomEqProfiles(updated)
+        return updated
+    }
+
     fun saveCustomEqProfiles(profiles: List<HeadphoneEqProfile>) {
         val dtos = profiles.map {
             CustomEqProfileDto(

@@ -22,6 +22,7 @@ import com.example.data.local.PlaybackPreferencesStore
 import com.example.data.local.PlayHistoryEntity
 import com.example.data.local.SonoraBackupManager
 import com.example.data.local.SonoraDatabase
+import com.example.data.local.UiCustomizationStore
 import com.example.data.remote.MusicApiService
 import com.example.data.repository.AppUpdateChecker
 import com.example.data.repository.AppUpdateInfo
@@ -63,6 +64,10 @@ import com.example.model.ReplayGainScanUiState
 import com.example.model.SdCardFolder
 import com.example.model.SortOrder
 import com.example.model.ThemePreset
+import com.example.model.UiConfigImportResult
+import com.example.model.UiCustomizationConfig
+import com.example.model.UiCustomizationJson
+import com.example.model.UiThemeMode
 import com.example.playback.PlaybackController
 import com.example.playback.ReplayGainScanner
 import com.example.playback.PlaybackPositionState
@@ -159,6 +164,7 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
         trackLyricsTranslationDao = database.trackLyricsTranslationDao()
     )
     private val preferencesStore = PlaybackPreferencesStore(application)
+    private val uiCustomizationStore = UiCustomizationStore(application)
     private val backupManager = SonoraBackupManager(application, database, preferencesStore)
     private val musicApiService = MusicApiService()
     private val playbackController = PlaybackController(
@@ -205,6 +211,11 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
 
     private val _appearancePreferences = MutableStateFlow(preferencesStore.loadAppearancePreferences())
     val appearancePreferences: StateFlow<AppearancePreferences> = _appearancePreferences.asStateFlow()
+
+    private val _uiCustomization = MutableStateFlow(
+        UiCustomizationConfig.fromAppearancePreferences(_appearancePreferences.value)
+    )
+    val uiCustomization: StateFlow<UiCustomizationConfig> = _uiCustomization.asStateFlow()
 
     private val artistSplitSettingsFlow = MutableStateFlow(preferencesStore.loadArtistSplitSettings())
     val artistSplitSettings: StateFlow<ArtistSplitSettings> = artistSplitSettingsFlow.asStateFlow()
@@ -603,6 +614,25 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
     )
 
     init {
+        viewModelScope.launch {
+            if (uiCustomizationStore.hasStoredConfig()) {
+                val stored = uiCustomizationStore.readOnce().sanitized()
+                _uiCustomization.value = stored
+                val syncedAppearance = stored.toAppearancePreferences()
+                if (_appearancePreferences.value != syncedAppearance) {
+                    _appearancePreferences.value = syncedAppearance
+                    preferencesStore.saveAppearancePreferences(syncedAppearance)
+                }
+                if (playbackController.audioSettings.value.dynamicArtworkColors != stored.dynamicArtworkColors) {
+                    playbackController.updateAudioSettings(
+                        playbackController.audioSettings.value.copy(dynamicArtworkColors = stored.dynamicArtworkColors),
+                        immediate = true
+                    )
+                }
+            } else {
+                uiCustomizationStore.save(_uiCustomization.value)
+            }
+        }
         startDebouncedGlobalSearchPipeline()
         startPlaylistReorderWorker()
         playbackController.connect()
@@ -888,11 +918,19 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
             _appearancePreferences.value = synced
             preferencesStore.saveAppearancePreferences(synced)
         }
+        if (_uiCustomization.value.dynamicArtworkColors != newSettings.dynamicArtworkColors) {
+            val nextUi = _uiCustomization.value.copy(dynamicArtworkColors = newSettings.dynamicArtworkColors).sanitized()
+            _uiCustomization.value = nextUi
+            viewModelScope.launch { uiCustomizationStore.save(nextUi) }
+        }
     }
 
     fun updateAppearancePreferences(updated: AppearancePreferences) {
         _appearancePreferences.value = updated
         preferencesStore.saveAppearancePreferences(updated)
+        val nextUi = _uiCustomization.value.mergedWithAppearance(updated)
+        _uiCustomization.value = nextUi
+        viewModelScope.launch { uiCustomizationStore.save(nextUi) }
         if (playbackController.audioSettings.value.dynamicArtworkColors != updated.dynamicArtworkColors) {
             playbackController.updateAudioSettings(
                 playbackController.audioSettings.value.copy(dynamicArtworkColors = updated.dynamicArtworkColors),
@@ -901,15 +939,32 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun setThemeMode(mode: AppThemeMode, isSystemDarkNow: Boolean) {
-        val current = _appearancePreferences.value
+    fun updateUiCustomization(updated: UiCustomizationConfig) {
+        val clean = updated.sanitized()
+        _uiCustomization.value = clean
+        val syncedAppearance = clean.toAppearancePreferences()
+        _appearancePreferences.value = syncedAppearance
+        preferencesStore.saveAppearancePreferences(syncedAppearance)
+        viewModelScope.launch {
+            uiCustomizationStore.save(clean)
+        }
+        if (playbackController.audioSettings.value.dynamicArtworkColors != clean.dynamicArtworkColors) {
+            playbackController.updateAudioSettings(
+                playbackController.audioSettings.value.copy(dynamicArtworkColors = clean.dynamicArtworkColors),
+                immediate = true
+            )
+        }
+    }
+
+    fun setUiThemeMode(mode: UiThemeMode, isSystemDarkNow: Boolean) {
+        val current = _uiCustomization.value
         val targetDark = ThemePalette.resolveDarkFlag(mode, isSystemDarkNow)
         val nextColors = if (current.preset == ThemePreset.CUSTOM) {
             ThemePalette.adaptCustomSurfacesToMode(current.customColors, targetDark)
         } else {
             current.customColors
         }
-        updateAppearancePreferences(
+        updateUiCustomization(
             current.copy(
                 themeMode = mode,
                 customColors = nextColors
@@ -917,15 +972,19 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
         )
     }
 
+    fun setThemeMode(mode: AppThemeMode, isSystemDarkNow: Boolean) {
+        setUiThemeMode(UiThemeMode.fromLegacy(mode), isSystemDarkNow)
+    }
+
     fun selectThemePreset(preset: ThemePreset, isSystemDarkNow: Boolean) {
-        val current = _appearancePreferences.value
+        val current = _uiCustomization.value
         val isDark = ThemePalette.resolveDarkFlag(current.themeMode, isSystemDarkNow)
         val nextColors = if (preset == ThemePreset.CUSTOM && current.preset != ThemePreset.CUSTOM) {
             ThemePalette.seedCustomColorsFromPreset(current.preset, isDark)
         } else {
             current.customColors
         }
-        updateAppearancePreferences(
+        updateUiCustomization(
             current.copy(
                 preset = preset,
                 customColors = nextColors
@@ -934,13 +993,85 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun toggleDynamicArtworkColors(enabled: Boolean) {
-        val current = _appearancePreferences.value
-        updateAppearancePreferences(current.copy(dynamicArtworkColors = enabled))
+        val current = _uiCustomization.value
+        updateUiCustomization(current.copy(dynamicArtworkColors = enabled))
     }
 
     fun resetAppearanceToDefaults() {
-        updateAppearancePreferences(AppearancePreferences())
-        snackbarFlow.value = "Apariencia restablecida a los valores predeterminados"
+        updateUiCustomization(UiCustomizationConfig())
+        snackbarFlow.value = "Personalización restablecida a los valores predeterminados"
+    }
+
+    fun suggestThemeFileName(): String {
+        val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
+        return "davoo_tema_$stamp.json"
+    }
+
+    fun exportThemeJsonString(): String = UiCustomizationJson.exportJson(_uiCustomization.value)
+
+    fun exportThemeJsonToUri(uri: Uri) {
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val serialized = exportThemeJsonString()
+                    val out = getApplication<Application>().contentResolver.openOutputStream(uri)
+                        ?: throw IllegalStateException("No se pudo abrir el archivo de destino")
+                    out.use { stream ->
+                        stream.write(serialized.toByteArray(Charsets.UTF_8))
+                        stream.flush()
+                    }
+                }
+            }
+            result.onSuccess {
+                snackbarFlow.value = "Tema exportado en formato JSON"
+            }.onFailure { err ->
+                snackbarFlow.value = err.message ?: "No se pudo exportar el tema"
+            }
+        }
+    }
+
+    fun importThemeJsonFromUri(uri: Uri) {
+        viewModelScope.launch {
+            val rawResult = withContext(Dispatchers.IO) {
+                runCatching {
+                    getApplication<Application>().contentResolver.openInputStream(uri)?.use { stream ->
+                        stream.bufferedReader(Charsets.UTF_8).readText()
+                    } ?: throw IllegalStateException("No se pudo leer el archivo seleccionado")
+                }
+            }
+            rawResult.onSuccess { raw ->
+                when (val imported = UiCustomizationJson.importJson(raw)) {
+                    is UiConfigImportResult.Success -> {
+                        updateUiCustomization(imported.config)
+                        snackbarFlow.value = if (imported.warnings.isEmpty()) {
+                            "Tema JSON importado y aplicado"
+                        } else {
+                            "Tema importado (${imported.warnings.size} ajustes normalizados)"
+                        }
+                    }
+                    is UiConfigImportResult.Error -> {
+                        snackbarFlow.value = imported.reason
+                    }
+                }
+            }.onFailure { err ->
+                snackbarFlow.value = err.message ?: "No se pudo leer el archivo de tema"
+            }
+        }
+    }
+
+    fun importThemeJsonText(rawJson: String): UiConfigImportResult {
+        val result = UiCustomizationJson.importJson(rawJson)
+        if (result is UiConfigImportResult.Success) {
+            updateUiCustomization(result.config)
+            snackbarFlow.value = if (result.warnings.isEmpty()) {
+                "Tema JSON importado y aplicado"
+            } else {
+                "Tema importado (${result.warnings.size} ajustes normalizados)"
+            }
+        } else if (result is UiConfigImportResult.Error) {
+            snackbarFlow.value = result.reason
+        }
+        return result
     }
 
     fun suggestBackupFileName(): String {
@@ -971,7 +1102,10 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             try {
                 backupManager.importFromUri(uri).onSuccess { restored ->
+                    val mergedUi = _uiCustomization.value.mergedWithAppearance(restored.appearance)
                     _appearancePreferences.value = restored.appearance
+                    _uiCustomization.value = mergedUi
+                    uiCustomizationStore.save(mergedUi)
                     playbackController.updateAudioSettings(restored.audioSettings, immediate = true)
                     sortOrderFlow.value = preferencesStore.loadLibrarySortOrder()
                     artistSplitSettingsFlow.value = restored.artistSplitSettings
@@ -1032,6 +1166,22 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
             )
         }
         snackbarFlow.value = "Perfil personalizado eliminado"
+    }
+
+    fun renameCustomEqProfile(profileId: String, newName: String) {
+        val cleanName = com.example.model.EqualizerProCalculator.normalizeCustomProfileName(newName)
+        if (cleanName.isEmpty()) return
+        val updatedList = preferencesStore.renameCustomEqProfile(profileId, cleanName)
+        _customEqProfiles.value = updatedList
+        val renamedProfile = updatedList.firstOrNull { it.id == profileId }
+        val current = audioSettings.value
+        if (renamedProfile != null && current.activeProfileId == profileId) {
+            updateAudioSettings(
+                current.copy(activeProfileName = renamedProfile.fullName),
+                immediate = true
+            )
+        }
+        snackbarFlow.value = "Perfil renombrado a «$cleanName»"
     }
 
     fun importAutoEqProfileFromUri(uri: Uri) {
