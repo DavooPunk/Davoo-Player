@@ -2821,6 +2821,7 @@ class ExampleRobolectricTest {
                     onSelectTranslationEngine = {},
                     onOpenAboutAndLegal = {},
                     bottomContentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+                    enableGithubUpdater = true,
                     onCheckUpdatesNow = { checkUpdatesClicks++ }
                 )
             }
@@ -2839,6 +2840,46 @@ class ExampleRobolectricTest {
         composeTestRule.onNodeWithTag("settings_about_legal_row").assertIsDisplayed()
         composeTestRule.onNodeWithTag("settings_open_source_row").assertDoesNotExist()
         assertEquals(1, checkUpdatesClicks)
+    }
+
+    @Test
+    fun `settingsScreen hides GitHub updater when disabled`() {
+        composeTestRule.setContent {
+            SonoraTheme {
+                com.example.ui.screens.SettingsScreen(
+                    totalTracksCount = 12,
+                    isScanning = false,
+                    excludedFoldersCount = 0,
+                    sdCardFoldersCount = 0,
+                    audioSettings = com.example.model.AudioSettings(),
+                    isSleepTimerActive = false,
+                    preferredTranslationEngine = com.example.ai.TranslationEngine.GOOGLE,
+                    onBack = {},
+                    onRefreshLibrary = {},
+                    onImportFiles = {},
+                    onOpenFoldersManager = {},
+                    onAddSdCardFolder = {},
+                    onOpenEqualizer = {},
+                    onOpenSleepTimer = {},
+                    onUpdateAudioSettings = {},
+                    onSelectTranslationEngine = {},
+                    onOpenAboutAndLegal = {},
+                    bottomContentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+                    enableGithubUpdater = false
+                )
+            }
+        }
+
+        Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("settings_categories"))
+        composeTestRule.onNodeWithTag("settings_category_data").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("settings_list")
+            .performScrollToNode(hasTestTag("settings_about_legal_row"))
+        composeTestRule.onNodeWithTag("settings_check_updates_row").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("settings_auto_updates_switch").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("settings_about_legal_row").assertIsDisplayed()
     }
 
     @Test
