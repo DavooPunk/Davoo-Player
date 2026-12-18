@@ -142,7 +142,7 @@ private val changelogReleases = listOf(
         version = "v2.2.4",
         tag = "Actual",
         items = listOf(
-            "Reordenamiento continuo en playlists con arrastre multi-elemento fluido, scroll automático progresivo en los bordes superior e inferior de listas largas y persistencia secuencial segura en Room.",
+            "Reordenamiento continuo en playlists con seguimiento directo 1:1 al dedo, auto-scroll progresivo en bordes con freno instantáneo al salir del borde o soltar el gesto, asentamiento suave sin rebote y guardado seguro en Room.",
             "Visualizador Analógico / VU estrictamente en una sola línea horizontal compacta con indicador de pico, bloques cuadrados definidos para Cuadradas y trazos ajustados a la densidad en Onda y Puntos.",
             "Avisos automáticos de nuevas versiones más fiables al iniciar y volver a primer plano, con reintento automático tras errores de red y respaldo por redirección de GitHub Releases.",
             "Visor y pestaña de Letras persistentes al rotar la pantalla (conservando vista dividida horizontal, desplazamiento, modo bilingüe y editor/traducción) junto a transiciones visuales más fluidas.",

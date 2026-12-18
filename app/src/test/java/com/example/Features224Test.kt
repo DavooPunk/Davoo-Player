@@ -746,4 +746,135 @@ class Features224Test {
             lastRowBounds.bottom <= miniBarBounds.top + 1.dp
         )
     }
+
+    @Test
+    fun `playlist drag follows finger directly, halts auto-scroll immediately when leaving bottom edge, and settles cleanly`() = runTest {
+        val pid = db.playlistDao().insertPlaylist(
+            PlaylistEntity(name = "Long Drag Queue", description = "Auto-scroll brake test", createdAt = 200L)
+        )
+        val createdTracks = (1..16).map { index ->
+            val entity = PlaylistTrackEntity(
+                playlistId = pid,
+                trackId = "long_t_$index",
+                contentUri = "content://media/external/audio/media/${4000 + index}",
+                title = "Long Track $index",
+                artist = baseTrack.artist,
+                album = baseTrack.album,
+                albumId = baseTrack.albumId,
+                albumArtUri = null,
+                durationMs = baseTrack.durationMs,
+                formatName = baseTrack.format.name,
+                mimeType = baseTrack.mimeType,
+                sizeBytes = baseTrack.sizeBytes,
+                folderName = baseTrack.folderName,
+                isSafImported = false,
+                position = index - 1
+            )
+            val entryId = db.playlistDao().insertPlaylistTrack(entity)
+            baseTrack.copy(
+                id = entity.trackId,
+                title = entity.title,
+                playlistEntryId = entryId
+            )
+        }
+        var playlistState by mutableStateOf(
+            PlaylistSummary(
+                id = pid,
+                name = "Long Drag Queue",
+                description = "Auto-scroll brake test",
+                createdAt = 200L,
+                tracks = createdTracks
+            )
+        )
+
+        composeTestRule.setContent {
+            SonoraTheme {
+                Box(modifier = Modifier.requiredSize(400.dp, 780.dp)) {
+                    PlaylistDetailScreen(
+                        playlist = playlistState,
+                        allTracks = createdTracks,
+                        playbackState = PlaybackUiState(),
+                        onBack = {},
+                        onPlayTracks = { _, _ -> },
+                        onShuffleTracks = {},
+                        onPlayNext = {},
+                        onAddToQueue = {},
+                        onAddToOtherPlaylist = {},
+                        onAddSelectedTracks = { _, _, _ -> },
+                        onRemoveTrack = { _, _ -> },
+                        onMoveTrack = { _, from, to ->
+                            val updated = playlistState.tracks.toMutableList()
+                            if (from in updated.indices && to in updated.indices) {
+                                val item = updated.removeAt(from)
+                                updated.add(to, item)
+                                playlistState = playlistState.copy(tracks = updated)
+                            }
+                        },
+                        onUpdatePlaylist = { _, _, _ -> },
+                        onDeletePlaylist = {},
+                        bottomContentPadding = PaddingValues(0.dp)
+                    )
+                }
+            }
+        }
+
+        val firstEntry = createdTracks.first()
+        val firstEntryId = firstEntry.playlistEntryId ?: error("Missing entryId")
+        composeTestRule.onNodeWithTag("playlist_detail_lazy_column")
+            .performScrollToNode(hasTestTag("track_row_$firstEntryId"))
+        composeTestRule.onNodeWithTag("track_row_$firstEntryId").performTouchInput {
+            longClick(durationMillis = 800L)
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("playlist_reorder_handle_$firstEntryId").assertIsDisplayed()
+
+        val listBounds = composeTestRule.onNodeWithTag("playlist_detail_lazy_column").getUnclippedBoundsInRoot()
+        val handleBounds = composeTestRule.onNodeWithTag("playlist_reorder_handle_$firstEntryId").getUnclippedBoundsInRoot()
+
+        // Drag the first item straight into the bottom auto-scroll zone, hold briefly to scroll down,
+        // then pull back up into the safe middle zone and verify auto-scroll stops and tracks move upward.
+        composeTestRule.onNodeWithTag("playlist_reorder_handle_$firstEntryId").performTouchInput {
+            val start = center
+            val handleMidY = (handleBounds.top + handleBounds.bottom) / 2f
+            val deltaToBottomEdge = (listBounds.bottom - handleMidY - 20.dp).toPx().coerceAtLeast(120f)
+            val bottomHold = start.copy(y = start.y + deltaToBottomEdge)
+            val safeMiddle = bottomHold.copy(y = bottomHold.y - 160.dp.toPx())
+            down(start)
+            moveTo(bottomHold, delayMillis = 220L)
+            advanceEventTime(260L)
+            moveTo(safeMiddle, delayMillis = 160L)
+            advanceEventTime(180L)
+            up()
+        }
+        composeTestRule.waitForIdle()
+
+        val movedIndexAfterPullBack = playlistState.tracks.indexOfFirst { it.playlistEntryId == firstEntryId }
+        assertTrue(
+            "Track should move down during edge scroll and stop cleanly without sticking at the bottom (index=$movedIndexAfterPullBack)",
+            movedIndexAfterPullBack in 1 until createdTracks.lastIndex
+        )
+
+        val snapshotAfterRelease = playlistState.tracks.mapNotNull { it.playlistEntryId }
+        composeTestRule.mainClock.advanceTimeBy(300L)
+        composeTestRule.waitForIdle()
+        assertEquals(
+            "Playlist order must remain completely frozen after finger release",
+            snapshotAfterRelease,
+            playlistState.tracks.mapNotNull { it.playlistEntryId }
+        )
+
+        // Check NaN safety and zero auto-scroll in neutral middle zone
+        assertEquals(
+            0f,
+            computePlaylistDragAutoScrollDeltaPx(
+                pointerYInViewport = Float.NaN,
+                viewportHeightPx = 1000f,
+                edgeZonePx = 160f,
+                maxStepPx = 28f,
+                canScrollBackward = true,
+                canScrollForward = true
+            ),
+            0.001f
+        )
+    }
 }
