@@ -173,6 +173,7 @@ fun SettingsScreen(
     isCheckingUpdates: Boolean = false,
     updateStatusSubtitle: String? = null,
     githubRepoConfigured: Boolean = false,
+    enableGithubUpdater: Boolean = BuildConfig.ENABLE_GITHUB_UPDATER,
     onCheckUpdatesNow: () -> Unit = {},
     onToggleAutoCheckUpdates: (Boolean) -> Unit = {},
     onConfigureGithubRepo: () -> Unit = {},
@@ -1245,53 +1246,55 @@ fun SettingsScreen(
             // 7. Créditos, Actualizaciones y Soporte
             if (selectedCategory == SettingsCategory.DATA_APP) item(key = "section_about") {
                 SettingsSectionCard(title = "Créditos, código abierto y soporte") {
-                    SettingsActionRow(
-                        icon = Icons.Rounded.SystemUpdate,
-                        iconTint = secondaryColor,
-                        title = "Comprobar actualizaciones",
-                        subtitle = when {
-                            isCheckingUpdates -> "Consultando GitHub…"
-                            !updateStatusSubtitle.isNullOrBlank() -> updateStatusSubtitle
-                            githubRepoConfigured -> "Buscar nuevas versiones en GitHub (Davoo-Player)"
-                            else -> "Toca para comprobar o vincular tu repositorio de GitHub"
-                        },
-                        onClick = onCheckUpdatesNow,
-                        testTag = "settings_check_updates_row",
-                        trailing = {
-                            if (isCheckingUpdates) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(20.dp),
-                                    strokeWidth = 2.dp
-                                )
+                    if (enableGithubUpdater) {
+                        SettingsActionRow(
+                            icon = Icons.Rounded.SystemUpdate,
+                            iconTint = secondaryColor,
+                            title = "Comprobar actualizaciones",
+                            subtitle = when {
+                                isCheckingUpdates -> "Consultando GitHub…"
+                                !updateStatusSubtitle.isNullOrBlank() -> updateStatusSubtitle
+                                githubRepoConfigured -> "Buscar nuevas versiones en GitHub (Davoo-Player)"
+                                else -> "Toca para comprobar o vincular tu repositorio de GitHub"
+                            },
+                            onClick = onCheckUpdatesNow,
+                            testTag = "settings_check_updates_row",
+                            trailing = {
+                                if (isCheckingUpdates) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(20.dp),
+                                        strokeWidth = 2.dp
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        )
+                        SettingsDivider()
+                        SettingsToggleRow(
+                            icon = Icons.Rounded.Refresh,
+                            iconTint = if (autoCheckUpdatesEnabled) secondaryColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                            title = "Aviso automático de actualizaciones",
+                            subtitle = if (githubRepoConfigured) {
+                                "Comprobación ligera diaria al abrir (Davoo-Player)"
                             } else {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    )
-                    SettingsDivider()
-                    SettingsToggleRow(
-                        icon = Icons.Rounded.Refresh,
-                        iconTint = if (autoCheckUpdatesEnabled) secondaryColor else MaterialTheme.colorScheme.onSurfaceVariant,
-                        title = "Aviso automático de actualizaciones",
-                        subtitle = if (githubRepoConfigured) {
-                            "Comprobación ligera diaria al abrir (Davoo-Player)"
-                        } else {
-                            "Opcional: activa avisos al vincular tu repositorio GitHub"
-                        },
-                        checked = autoCheckUpdatesEnabled,
-                        onCheckedChange = { enabled ->
-                            if (enabled && !githubRepoConfigured) {
-                                onConfigureGithubRepo()
-                            }
-                            onToggleAutoCheckUpdates(enabled)
-                        },
-                        testTag = "settings_auto_updates_switch"
-                    )
-                    SettingsDivider()
+                                "Opcional: activa avisos al vincular tu repositorio GitHub"
+                            },
+                            checked = autoCheckUpdatesEnabled,
+                            onCheckedChange = { enabled ->
+                                if (enabled && !githubRepoConfigured) {
+                                    onConfigureGithubRepo()
+                                }
+                                onToggleAutoCheckUpdates(enabled)
+                            },
+                            testTag = "settings_auto_updates_switch"
+                        )
+                        SettingsDivider()
+                    }
                     SettingsActionRow(
                         icon = Icons.Rounded.Info,
                         iconTint = primaryColor,

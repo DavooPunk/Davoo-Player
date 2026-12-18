@@ -13,6 +13,19 @@ android {
   namespace = "com.example"
   compileSdk { version = release(36) { minorApiLevel = 1 } }
 
+  flavorDimensions += "distribution"
+
+  productFlavors {
+    create("github") {
+      dimension = "distribution"
+      buildConfigField("Boolean", "ENABLE_GITHUB_UPDATER", "true")
+    }
+    create("play") {
+      dimension = "distribution"
+      buildConfigField("Boolean", "ENABLE_GITHUB_UPDATER", "false")
+    }
+  }
+
   defaultConfig {
     applicationId = "com.aistudio.sonoramusic.vfkcrq"
     minSdk = 24

@@ -639,12 +639,14 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
         observeLibraryReadyForSessionRestore()
         observeTrackChangesToCancelTranslation()
         refreshLibrary()
-        viewModelScope.launch {
-            delay(2_000L)
-            maybeRunPeriodicUpdateCheck()
-            while (true) {
-                delay(AppUpdateChecker.PERIODIC_INTERVAL_MS)
+        if (BuildConfig.ENABLE_GITHUB_UPDATER) {
+            viewModelScope.launch {
+                delay(2_000L)
                 maybeRunPeriodicUpdateCheck()
+                while (true) {
+                    delay(AppUpdateChecker.PERIODIC_INTERVAL_MS)
+                    maybeRunPeriodicUpdateCheck()
+                }
             }
         }
     }
@@ -1876,6 +1878,7 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
 
     // Optional GitHub update checker
     fun setAutoUpdateCheckEnabled(enabled: Boolean) {
+        if (!BuildConfig.ENABLE_GITHUB_UPDATER) return
         preferencesStore.setAutoUpdateCheckEnabled(enabled)
         _updateUiState.value = _updateUiState.value.copy(autoCheckEnabled = enabled)
         if (enabled && _updateUiState.value.githubRepoUrl.isNotBlank()) {
@@ -1884,6 +1887,7 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun requestConfigureGithubRepo() {
+        if (!BuildConfig.ENABLE_GITHUB_UPDATER) return
         _updateUiState.value = _updateUiState.value.copy(promptConfigureRepo = true)
     }
 
@@ -1900,6 +1904,7 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun saveGithubRepoAndCheck(rawUrl: String, checkNow: Boolean = true) {
+        if (!BuildConfig.ENABLE_GITHUB_UPDATER) return
         val normalized = AppUpdateChecker.normalizeRepoUrl(rawUrl)
         if (normalized.isEmpty()) {
             snackbarFlow.value = "Ingresa un enlace válido de GitHub (ej. ${AppUpdateChecker.DEFAULT_GITHUB_REPO_URL})"
@@ -1916,6 +1921,7 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun checkForUpdates(manual: Boolean = true) {
+        if (!BuildConfig.ENABLE_GITHUB_UPDATER) return
         val current = _updateUiState.value
         if (current.isChecking) return
         val repoUrl = AppUpdateChecker.normalizeRepoUrl(
@@ -1965,6 +1971,7 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private fun maybeRunPeriodicUpdateCheck(forceImmediate: Boolean = false) {
+        if (!BuildConfig.ENABLE_GITHUB_UPDATER) return
         val state = _updateUiState.value
         if (!state.autoCheckEnabled || state.isChecking) return
         val repoUrl = AppUpdateChecker.normalizeRepoUrl(

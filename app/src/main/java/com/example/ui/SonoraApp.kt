@@ -121,6 +121,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
+import com.example.BuildConfig
 import com.example.R
 import com.example.ai.LyricsTranslationUiState
 import com.example.data.repository.LrcLibLyricsFetcher
@@ -1237,6 +1238,7 @@ fun SonoraApp(
                                 isCheckingUpdates = updateUiState.isChecking,
                                 updateStatusSubtitle = updateUiState.lastStatusMessage,
                                 githubRepoConfigured = updateUiState.githubRepoUrl.isNotBlank(),
+                                enableGithubUpdater = BuildConfig.ENABLE_GITHUB_UPDATER,
                                 onCheckUpdatesNow = { viewModel.checkForUpdates(manual = true) },
                                 onToggleAutoCheckUpdates = { enabled ->
                                     if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !viewModel.hasNotificationPermission()) {
@@ -2340,7 +2342,7 @@ fun SonoraApp(
     }
 
     // Optional GitHub Repository Configuration Dialog for update checks
-    if (updateUiState.promptConfigureRepo) {
+    if (BuildConfig.ENABLE_GITHUB_UPDATER && updateUiState.promptConfigureRepo) {
         var repoDraft by remember(updateUiState.githubRepoUrl) {
             mutableStateOf(updateUiState.githubRepoUrl)
         }
@@ -2388,7 +2390,7 @@ fun SonoraApp(
     }
 
     // In-app Update Available Notice (opens GitHub directly in external browser)
-    updateUiState.availableUpdate?.let { updateInfo ->
+    if (BuildConfig.ENABLE_GITHUB_UPDATER) updateUiState.availableUpdate?.let { updateInfo ->
         AlertDialog(
             onDismissRequest = viewModel::dismissAvailableUpdate,
             icon = {
