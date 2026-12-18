@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Política de Privacidad – Davoo Player</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #ffffff;
+      --text: #1f2937;
+      --muted: #4b5563;
+      --card: #f9fafb;
+      --border: #e5e7eb;
+      --accent: #2563eb;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0f172a;
+        --text: #f1f5f9;
+        --muted: #94a3b8;
+        --card: #1e293b;
+        --border: #334155;
+        --accent: #60a5fa;
+      }
+    }
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background-color: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      margin: 0;
+      padding: 2rem 1rem;
+    }
+    main {
+      max-width: 760px;
+      margin: 0 auto;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 2rem;
+    }
+    h1 {
+      margin-top: 0;
+      font-size: 1.85rem;
+    }
+    h2 {
+      margin-top: 1.75rem;
+      font-size: 1.25rem;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 0.35rem;
+    }
+    p, li {
+      color: var(--text);
+    }
+    .updated {
+      color: var(--muted);
+      font-size: 0.9rem;
+      margin-bottom: 1.5rem;
+    }
+    a {
+      color: var(--accent);
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Política de Privacidad de Davoo Player</h1>
+    <p class="updated">Última actualización: 18 de diciembre de 2026</p>
+
+    <p>
+      <strong>Davoo Player</strong> es una aplicación gratuita y de código abierto para la reproducción de música local en Android, desarrollada por David Andrés Marín García (<strong>DavooPunk</strong>). Tu privacidad es fundamental: la aplicación funciona principalmente sin conexión y está diseñada para no recopilar datos personales.
+    </p>
+
+    <h2>1. Información que recopilamos</h2>
+    <p>
+      <strong>Davoo Player no recopila, almacena, vende ni comparte información personal identificable</strong> de sus usuarios. La aplicación no incluye anuncios publicitarios, rastreadores ni servicios de analítica de terceros.
+    </p>
+    <p>
+      Tus listas de reproducción, ajustes del ecualizador y preferencias de la interfaz se guardan exclusivamente de forma local en tu dispositivo.
+    </p>
+
+    <h2>2. Permisos del dispositivo</h2>
+    <p>Para funcionar correctamente, la aplicación solicita únicamente los permisos estrictamente necesarios:</p>
+    <ul>
+      <li><strong>Acceso a archivos de audio (<code>READ_MEDIA_AUDIO</code> / <code>READ_EXTERNAL_STORAGE</code>):</strong> Se utiliza únicamente para leer, indexar y reproducir los archivos de música almacenados localmente en tu dispositivo. Estos archivos nunca se suben a ningún servidor.</li>
+      <li><strong>Reproducción en segundo plano (<code>FOREGROUND_SERVICE</code> / <code>FOREGROUND_SERVICE_MEDIA_PLAYBACK</code>):</strong> Permite mantener la música sonando mientras usas otras aplicaciones o con la pantalla apagada.</li>
+      <li><strong>Notificaciones (<code>POST_NOTIFICATIONS</code>):</strong> Se emplea para mostrar los controles de reproducción en la barra de notificaciones.</li>
+      <li><strong>Acceso a Internet (<code>INTERNET</code>):</strong> Se utiliza únicamente para funciones opcionales en línea activadas por el usuario (como descarga de metadatos, traducciones o integración con servicios externos).</li>
+    </ul>
+
+    <h2>3. Servicios de terceros opcionales</h2>
+    <p>
+      Si decides utilizar funciones en línea opcionales dentro de la aplicación —como la obtención de metadatos o scrobbling mediante <strong>Last.fm</strong>, o la traducción de letras mediante <strong>DeepL</strong>—, la aplicación enviará únicamente los datos estrictamente necesarios para completar esa solicitud (por ejemplo, el nombre del artista, título de la canción o el texto de la letra). El tratamiento de dichas solicitudes está sujeto a las políticas de privacidad de los respectivos proveedores.
+    </p>
+
+    <h2>4. Privacidad de menores</h2>
+    <p>
+      Davoo Player no recopila deliberadamente información personal de menores de 13 años ni de ningún otro usuario.
+    </p>
+
+    <h2>5. Cambios en esta política</h2>
+    <p>
+      Esta política de privacidad puede actualizarse ocasionalmente para reflejar mejoras o cambios en la aplicación. Cualquier modificación se publicará en esta misma página con la fecha de actualización correspondiente.
+    </p>
+
+    <h2>6. Contacto</h2>
+    <p>
+      Si tienes preguntas o dudas sobre esta política de privacidad, puedes escribir a
+      <a href="mailto:davidmarin2704@gmail.com">davidmarin2704@gmail.com</a>
+      o abrir un issue en el repositorio oficial:
+      <a href="https://github.com/DavooPunk/Davoo-Player" target="_blank" rel="noopener noreferrer">github.com/DavooPunk/Davoo-Player</a>.
+    </p>
+  </main>
+</body>
+</html>
