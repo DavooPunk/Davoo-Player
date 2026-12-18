@@ -25,6 +25,7 @@ import com.example.model.VisualizerColorMode
 import com.example.model.VisualizerDensity
 import com.example.model.VisualizerPreferences
 import com.example.model.VisualizerStyle
+import com.example.playback.PlaybackShuffleMode
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -801,18 +802,34 @@ class PlaybackPreferencesStore(context: Context) {
                 else putString(KEY_DEEPSEEK_API_KEY, trimmed)
             }.apply()
         }
+    }
 
-        fun loadDeepLApiKey(): String =
-            secretsPrefs.getString(KEY_DEEPL_API_KEY, null)?.trim().orEmpty()
+    fun loadShuffleMode(): PlaybackShuffleMode =
+        PlaybackShuffleMode.entries.firstOrNull {
+            it.name == prefs.getString(KEY_SHUFFLE_MODE, PlaybackShuffleMode.OFF.name)
+        } ?: PlaybackShuffleMode.OFF
 
-        fun saveDeepLApiKey(apiKey: String) {
-            val trimmed = apiKey.trim()
-            runCatching {
-                secretsPrefs.edit().apply {
-                    if (trimmed.isEmpty()) remove(KEY_DEEPL_API_KEY)
-                    else putString(KEY_DEEPL_API_KEY, trimmed)
-                }.apply()
-            }
+    fun saveShuffleMode(mode: PlaybackShuffleMode) {
+        prefs.edit().putString(KEY_SHUFFLE_MODE, mode.name).apply()
+    }
+
+    fun loadFetchArtistInfoEnabled(): Boolean =
+        prefs.getBoolean(KEY_FETCH_ARTIST_INFO, false)
+
+    fun saveFetchArtistInfoEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_FETCH_ARTIST_INFO, enabled).apply()
+    }
+
+    fun loadDeepLApiKey(): String =
+        secretsPrefs.getString(KEY_DEEPL_API_KEY, null)?.trim().orEmpty()
+
+    fun saveDeepLApiKey(apiKey: String) {
+        val trimmed = apiKey.trim()
+        runCatching {
+            secretsPrefs.edit().apply {
+                if (trimmed.isEmpty()) remove(KEY_DEEPL_API_KEY)
+                else putString(KEY_DEEPL_API_KEY, trimmed)
+            }.apply()
         }
     }
 
@@ -1022,5 +1039,7 @@ class PlaybackPreferencesStore(context: Context) {
         private const val KEY_VISUALIZER_PREFS = "visualizer_preferences_json"
         private const val KEY_LANDSCAPE_LYRICS_ENABLED = "landscape_lyrics_enabled"
         private const val KEY_COLLECTION_LAYOUT_PREFS = "collection_layout_preferences_json"
+        private const val KEY_SHUFFLE_MODE = "playback_shuffle_mode"
+        private const val KEY_FETCH_ARTIST_INFO = "fetch_artist_info_enabled"
     }
 }

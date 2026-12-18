@@ -44,6 +44,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -56,6 +57,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -68,6 +70,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -89,7 +92,12 @@ import com.example.model.ArtistAlbumSortOrder
 import com.example.model.FastScrollStyle
 import com.example.model.FolderGroup
 import com.example.model.GenreGroup
+import com.example.playback.PlaybackCategory
+import com.example.playback.PlaybackCategoryContext
+import com.example.playback.PlaybackCategoryType
 import com.example.playback.PlaybackUiState
+import com.example.playback.orderTracksByDiscAndTrack
+import com.example.ui.viewmodel.ArtistInfoUiState
 import com.example.ui.components.AudioAlbumArtThumbnail
 import com.example.ui.components.FormatBadge
 import com.example.ui.components.LazyColumnFastScroller
@@ -97,6 +105,7 @@ import com.example.ui.components.LazyGridFastScroller
 import com.example.ui.components.alphabeticalFastScrollLabel
 import com.example.ui.components.TrackRow
 import com.example.ui.components.formatDuration
+import coil.compose.AsyncImage
 
 private enum class DrilldownSource { ARTIST, GENRE, FOLDER }
 
@@ -123,7 +132,13 @@ fun AlbumsScreen(
     playbackState: PlaybackUiState = PlaybackUiState(),
     onAlbumClick: (AlbumGroup) -> Unit,
     onPlayTracks: (List<AudioTrack>, Int) -> Unit = { _, _ -> },
+    onPlayTracksWithContext: (List<AudioTrack>, Int, PlaybackCategoryContext?) -> Unit = { tracks, index, _ ->
+        onPlayTracks(tracks, index)
+    },
     onShuffleTracks: (List<AudioTrack>) -> Unit = {},
+    onShuffleTracksWithContext: (List<AudioTrack>, PlaybackCategoryContext?) -> Unit = { tracks, _ ->
+        onShuffleTracks(tracks)
+    },
     onPlayNext: (AudioTrack) -> Unit = {},
     onAddToQueue: (AudioTrack) -> Unit = {},
     onAddToPlaylist: (AudioTrack) -> Unit = {},
@@ -201,6 +216,42 @@ fun AlbumsScreen(
     if (activeDrilldown != null) {
         BackHandler { activeDrilldownKey = null }
         val detail = activeDrilldown
+        val drilldownCategories = when (activeDrilldownKey?.source) {
+            DrilldownSource.ARTIST -> {
+                val artistTracks = detail.tracks.mapTo(HashSet()) { it.id }
+                albums.filter { album -> album.tracks.any { it.id in artistTracks } }
+                    .map { album ->
+                        PlaybackCategory(
+                            id = "artist-album:${album.artist}:${album.albumName}",
+                            title = album.albumName,
+                            tracks = orderTracksByDiscAndTrack(album.tracks)
+                        )
+                    }
+            }
+            DrilldownSource.GENRE -> genres.map { genre ->
+                PlaybackCategory("genre:${genre.genreName}", genre.genreName, genre.tracks)
+            }
+            DrilldownSource.FOLDER -> folders.filterNot { it.isExcluded }.map { folder ->
+                PlaybackCategory("folder:${folder.folderName}", folder.folderName, folder.tracks)
+            }
+            null -> emptyList()
+        }
+        val drilldownCategoryType = when (activeDrilldownKey?.source) {
+            DrilldownSource.ARTIST -> PlaybackCategoryType.ARTIST_ALBUM
+            DrilldownSource.GENRE -> PlaybackCategoryType.GENRE
+            DrilldownSource.FOLDER -> PlaybackCategoryType.FOLDER
+            null -> PlaybackCategoryType.ALBUM
+        }
+        val drilldownTrackIds = detail.tracks.mapTo(HashSet()) { it.id }
+        val drilldownContext = drilldownCategories.takeIf { it.isNotEmpty() }?.let { categories ->
+            PlaybackCategoryContext(
+                type = drilldownCategoryType,
+                categories = categories,
+                selectedCategoryId = categories.firstOrNull { category ->
+                    category.tracks.any { it.id in drilldownTrackIds }
+                }?.id ?: categories.first().id
+            )
+        }
         Column(modifier = modifier.fillMaxSize()) {
             TopAppBar(
                 title = {
@@ -239,7 +290,7 @@ fun AlbumsScreen(
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Button(
-                                onClick = { onPlayTracks(detail.tracks, 0) },
+                                onClick = { onPlayTracksWithContext(detail.tracks, 0, drilldownContext) },
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Icon(Icons.Rounded.PlayArrow, contentDescription = null)
@@ -247,7 +298,7 @@ fun AlbumsScreen(
                                 Text(stringResource(R.string.action_play))
                             }
                             OutlinedButton(
-                                onClick = { onShuffleTracks(detail.tracks) },
+                                onClick = { onShuffleTracksWithContext(detail.tracks, drilldownContext) },
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Icon(Icons.Rounded.Shuffle, contentDescription = null)
@@ -262,7 +313,7 @@ fun AlbumsScreen(
                             track = track,
                             isCurrentTrack = isCurrent,
                             isPlaying = isCurrent && playbackState.isPlaying,
-                            onClick = { onPlayTracks(detail.tracks, index) },
+                            onClick = { onPlayTracksWithContext(detail.tracks, index, drilldownContext) },
                             onPlayNext = { onPlayNext(track) },
                             onAddToQueue = { onAddToQueue(track) },
                             onAddToPlaylist = { onAddToPlaylist(track) },
@@ -934,6 +985,9 @@ fun AlbumsScreen(
                             defaultFolderName
                         )
                     }
+                    val folderCategories = folders.filterNot { it.isExcluded }.map { folder ->
+                        PlaybackCategory("folder:${folder.folderName}", folder.folderName, folder.tracks)
+                    }
 
                     Column(modifier = Modifier.fillMaxSize()) {
                         if (currentFolderPath.isNotEmpty()) {
@@ -1044,7 +1098,17 @@ fun AlbumsScreen(
                                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                                         ) {
                                             Button(
-                                                onClick = { onPlayTracks(folderSnapshot.subtreeTracks, 0) },
+                                                onClick = {
+                                                    onPlayTracksWithContext(
+                                                        folderSnapshot.subtreeTracks,
+                                                        0,
+                                                        createPlaybackCategoryContext(
+                                                            PlaybackCategoryType.FOLDER,
+                                                            folderCategories,
+                                                            folderSnapshot.subtreeTracks
+                                                        )
+                                                    )
+                                                },
                                                 modifier = Modifier
                                                     .weight(1f)
                                                     .testTag("folder_play_all_button")
@@ -1059,7 +1123,16 @@ fun AlbumsScreen(
                                                 )
                                             }
                                             OutlinedButton(
-                                                onClick = { onShuffleTracks(folderSnapshot.subtreeTracks) },
+                                                onClick = {
+                                                    onShuffleTracksWithContext(
+                                                        folderSnapshot.subtreeTracks,
+                                                        createPlaybackCategoryContext(
+                                                            PlaybackCategoryType.FOLDER,
+                                                            folderCategories,
+                                                            folderSnapshot.subtreeTracks
+                                                        )
+                                                    )
+                                                },
                                                 modifier = Modifier
                                                     .weight(1f)
                                                     .testTag("folder_shuffle_all_button")
@@ -1173,7 +1246,17 @@ fun AlbumsScreen(
                                         track = track,
                                         isCurrentTrack = isCurrent,
                                         isPlaying = isCurrent && playbackState.isPlaying,
-                                        onClick = { onPlayTracks(folderSnapshot.directTracks, index) },
+                                        onClick = {
+                                            onPlayTracksWithContext(
+                                                folderSnapshot.directTracks,
+                                                index,
+                                                createPlaybackCategoryContext(
+                                                    PlaybackCategoryType.FOLDER,
+                                                    folderCategories,
+                                                    folderSnapshot.directTracks
+                                                )
+                                            )
+                                        },
                                         onPlayNext = { onPlayNext(track) },
                                         onAddToQueue = { onAddToQueue(track) },
                                         onAddToPlaylist = { onAddToPlaylist(track) },
@@ -1246,8 +1329,9 @@ fun AlbumDetailScreen(
     album: AlbumGroup?,
     playbackState: PlaybackUiState,
     onBack: () -> Unit,
-    onPlayTrack: (List<AudioTrack>, Int) -> Unit,
-    onShuffleAlbum: (List<AudioTrack>) -> Unit,
+    playbackContext: PlaybackCategoryContext? = null,
+    onPlayTrack: (List<AudioTrack>, Int, PlaybackCategoryContext?) -> Unit,
+    onShuffleAlbum: (List<AudioTrack>, PlaybackCategoryContext?) -> Unit,
     onPlayNext: (AudioTrack) -> Unit,
     onAddToQueue: (AudioTrack) -> Unit,
     onAddToPlaylist: (AudioTrack) -> Unit,
@@ -1372,7 +1456,7 @@ fun AlbumDetailScreen(
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Button(
-                                onClick = { onPlayTrack(orderedAlbumTracks, 0) },
+                                onClick = { onPlayTrack(orderedAlbumTracks, 0, playbackContext) },
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Icon(Icons.Rounded.PlayArrow, contentDescription = null)
@@ -1380,7 +1464,7 @@ fun AlbumDetailScreen(
                                 Text(stringResource(R.string.action_play))
                             }
                             OutlinedButton(
-                                onClick = { onShuffleAlbum(orderedAlbumTracks) },
+                                onClick = { onShuffleAlbum(orderedAlbumTracks, playbackContext) },
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Icon(Icons.Rounded.Shuffle, contentDescription = null)
@@ -1411,7 +1495,7 @@ fun AlbumDetailScreen(
                             track = track,
                             isCurrentTrack = isCurrent,
                             isPlaying = isCurrent && playbackState.isPlaying,
-                            onClick = { onPlayTrack(orderedAlbumTracks, startIndex + index) },
+                            onClick = { onPlayTrack(orderedAlbumTracks, startIndex + index, playbackContext) },
                             onPlayNext = { onPlayNext(track) },
                             onAddToQueue = { onAddToQueue(track) },
                             onAddToPlaylist = { onAddToPlaylist(track) },
@@ -1453,13 +1537,22 @@ fun ArtistDetailScreen(
     artist: ArtistGroup?,
     fallbackArtistName: String,
     artistAlbums: List<AlbumGroup>,
+    artistInfoState: ArtistInfoUiState = ArtistInfoUiState(),
+    fetchArtistInfoEnabled: Boolean = false,
+    onLoadArtistInfo: (String) -> Unit = {},
     albumSortOrder: ArtistAlbumSortOrder = ArtistAlbumSortOrder.CHRONOLOGICAL,
     onAlbumSortOrderChange: (ArtistAlbumSortOrder) -> Unit = {},
     playbackState: PlaybackUiState,
     onBack: () -> Unit,
     onAlbumClick: (AlbumGroup) -> Unit,
-    onPlayTrack: (List<AudioTrack>, Int) -> Unit,
-    onShuffleArtist: (List<AudioTrack>) -> Unit,
+    onPlayTrack: (List<AudioTrack>, Int) -> Unit = { _, _ -> },
+    onPlayTrackWithContext: (List<AudioTrack>, Int, PlaybackCategoryContext?) -> Unit = { tracks, index, _ ->
+        onPlayTrack(tracks, index)
+    },
+    onShuffleArtist: (List<AudioTrack>) -> Unit = {},
+    onShuffleArtistWithContext: (List<AudioTrack>, PlaybackCategoryContext?) -> Unit = { tracks, _ ->
+        onShuffleArtist(tracks)
+    },
     onPlayNext: (AudioTrack) -> Unit,
     onAddToQueue: (AudioTrack) -> Unit,
     onAddToPlaylist: (AudioTrack) -> Unit,
@@ -1472,6 +1565,9 @@ fun ArtistDetailScreen(
 ) {
     val displayTitle = artist?.artistName?.takeIf { it.isNotBlank() }
         ?: fallbackArtistName.ifBlank { stringResource(R.string.label_artist) }
+    LaunchedEffect(displayTitle, fetchArtistInfoEnabled) {
+        if (fetchArtistInfoEnabled) onLoadArtistInfo(displayTitle)
+    }
     val sortedArtistAlbums = remember(artistAlbums, albumSortOrder) {
         when (albumSortOrder) {
             ArtistAlbumSortOrder.CHRONOLOGICAL -> artistAlbums.sortedWith(
@@ -1494,6 +1590,15 @@ fun ArtistDetailScreen(
                     )
                 }
             }
+        }
+    }
+    val artistPlaybackCategories = remember(sortedArtistAlbums) {
+        sortedArtistAlbums.map { album ->
+            PlaybackCategory(
+                id = "artist-album:${album.artist}:${album.albumName}",
+                title = album.albumName,
+                tracks = orderTracksByDiscAndTrack(album.tracks)
+            )
         }
     }
     var albumSortMenuExpanded by remember { mutableStateOf(false) }
@@ -1521,9 +1626,24 @@ fun ArtistDetailScreen(
             return
         }
 
+        val matchingArtistInfo = artistInfoState.takeIf {
+            it.artistName.equals(displayTitle, ignoreCase = true)
+        } ?: ArtistInfoUiState()
+        val artistBiography = matchingArtistInfo.info.biography
+        val showArtistInfoItem = fetchArtistInfoEnabled &&
+            (matchingArtistInfo.isLoading || !artistBiography.isNullOrBlank() || matchingArtistInfo.isLoaded)
+        val topTracks = remember(artist.tracks) {
+            artist.tracks.filter { it.playCount > 0 }
+                .sortedWith(compareByDescending<AudioTrack> { it.playCount }.thenBy { it.title.lowercase() })
+                .take(5)
+        }
+        var biographyExpanded by remember(displayTitle) { mutableStateOf(false) }
         val artistListState = rememberLazyListState()
         val hasAlbumsStrip = sortedArtistAlbums.isNotEmpty()
-        val headerCount = if (hasAlbumsStrip) 2 else 1
+        val headerCount = 1 +
+            (if (topTracks.isNotEmpty()) 1 else 0) +
+            (if (showArtistInfoItem) 1 else 0) +
+            (if (hasAlbumsStrip) 1 else 0)
 
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             LazyColumn(
@@ -1546,7 +1666,16 @@ fun ArtistDetailScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         val representativeTrack = artist.tracks.firstOrNull()
-                        if (artist.albumArtUri != null || representativeTrack != null) {
+                        if (!matchingArtistInfo.info.photoUri.isNullOrBlank()) {
+                            AsyncImage(
+                                model = matchingArtistInfo.info.photoUri,
+                                contentDescription = displayTitle,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(164.dp)
+                                    .clip(CircleShape)
+                            )
+                        } else if (artist.albumArtUri != null || representativeTrack != null) {
                             AudioAlbumArtThumbnail(
                                 audioUri = representativeTrack?.contentUri.orEmpty(),
                                 albumArtUri = artist.albumArtUri,
@@ -1597,7 +1726,17 @@ fun ArtistDetailScreen(
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Button(
-                                onClick = { onPlayTrack(artist.tracks, 0) },
+                                onClick = {
+                                    onPlayTrackWithContext(
+                                        artist.tracks,
+                                        0,
+                                        createPlaybackCategoryContext(
+                                            PlaybackCategoryType.ARTIST_ALBUM,
+                                            artistPlaybackCategories,
+                                            artist.tracks
+                                        )
+                                    )
+                                },
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Icon(Icons.Rounded.PlayArrow, contentDescription = null)
@@ -1605,12 +1744,142 @@ fun ArtistDetailScreen(
                                 Text(stringResource(R.string.action_play))
                             }
                             OutlinedButton(
-                                onClick = { onShuffleArtist(artist.tracks) },
+                                onClick = {
+                                    onShuffleArtistWithContext(
+                                        artist.tracks,
+                                        createPlaybackCategoryContext(
+                                            PlaybackCategoryType.ARTIST_ALBUM,
+                                            artistPlaybackCategories,
+                                            artist.tracks
+                                        )
+                                    )
+                                },
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Icon(Icons.Rounded.Shuffle, contentDescription = null)
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(stringResource(R.string.action_shuffle))
+                            }
+                        }
+                    }
+                }
+
+                if (topTracks.isNotEmpty()) {
+                    item(key = "artist_top_tracks") {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.artist_top_tracks),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            topTracks.forEachIndexed { rank, track ->
+                                Surface(
+                                    onClick = {
+                                        val index = artist.tracks.indexOfFirst { it.id == track.id }
+                                        if (index >= 0) {
+                                            onPlayTrackWithContext(
+                                                artist.tracks,
+                                                index,
+                                                createPlaybackCategoryContext(
+                                                    PlaybackCategoryType.ARTIST_ALBUM,
+                                                    artistPlaybackCategories,
+                                                    artist.tracks
+                                                )
+                                            )
+                                        }
+                                    },
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainer,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = (rank + 1).toString(),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                        Spacer(modifier = Modifier.width(10.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = track.title,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = track.album,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        Text(
+                                            text = track.playCount.toString(),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (showArtistInfoItem) {
+                    item(key = "artist_online_biography") {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.artist_biography),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            when {
+                                matchingArtistInfo.isLoading -> Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                                    Text(
+                                        text = stringResource(R.string.artist_info_loading),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                !artistBiography.isNullOrBlank() -> {
+                                    Text(
+                                        text = artistBiography,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        maxLines = if (biographyExpanded) Int.MAX_VALUE else 4,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    if (artistBiography.length > 240) {
+                                        TextButton(onClick = { biographyExpanded = !biographyExpanded }) {
+                                            Text(
+                                                stringResource(
+                                                    if (biographyExpanded) R.string.artist_read_less
+                                                    else R.string.artist_read_more
+                                                )
+                                            )
+                                        }
+                                    }
+                                }
+                                else -> Text(
+                                    text = stringResource(R.string.artist_biography_unavailable),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
                         }
                     }
@@ -1741,7 +2010,17 @@ fun ArtistDetailScreen(
                         track = track,
                         isCurrentTrack = isCurrent,
                         isPlaying = isCurrent && playbackState.isPlaying,
-                        onClick = { onPlayTrack(artist.tracks, index) },
+                        onClick = {
+                            onPlayTrack(
+                                artist.tracks,
+                                index,
+                                createPlaybackCategoryContext(
+                                    PlaybackCategoryType.ARTIST_ALBUM,
+                                    artistPlaybackCategories,
+                                    artist.tracks
+                                )
+                            )
+                        },
                         onPlayNext = { onPlayNext(track) },
                         onAddToQueue = { onAddToQueue(track) },
                         onAddToPlaylist = { onAddToPlaylist(track) },

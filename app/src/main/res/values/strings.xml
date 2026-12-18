@@ -1343,4 +1343,23 @@
     <string name="message_deepl_key_removed">DeepL API key removed.</string>
     <string name="label_more_options">More options</string>
     <string name="label_artist_album_count">%1$d albums</string>
+    <string name="shuffle_mode_off">Shuffle Off</string>
+    <string name="shuffle_mode_all">Shuffle All</string>
+    <string name="shuffle_mode_songs">Shuffle Songs</string>
+    <string name="shuffle_mode_categories">Shuffle Categories</string>
+    <string name="shuffle_mode_songs_and_categories">Shuffle Songs &amp; Categories</string>
+    <string name="shuffle_badge_all">ALL</string>
+    <string name="shuffle_badge_songs">S</string>
+    <string name="shuffle_badge_categories">C</string>
+    <string name="shuffle_badge_songs_and_categories">S+C</string>
+    <string name="message_skipped_to_category">Now playing: %1$s</string>
+    <string name="settings_artist_online_info">Online artist information</string>
+    <string name="settings_fetch_artist_info">Fetch artist photo &amp; bio</string>
+    <string name="settings_fetch_artist_info_description">Optionally download public artist photos and biographies. Turn off for fully offline use.</string>
+    <string name="artist_top_tracks">Top tracks</string>
+    <string name="artist_biography">Biography</string>
+    <string name="artist_info_loading">Loading public artist information…</string>
+    <string name="artist_read_more">Read more</string>
+    <string name="artist_read_less">Read less</string>
+    <string name="artist_biography_unavailable">No biography is available.</string>
 </resources>

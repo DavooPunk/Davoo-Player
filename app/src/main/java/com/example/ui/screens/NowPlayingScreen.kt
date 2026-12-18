@@ -19,6 +19,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -49,6 +50,7 @@ import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.BluetoothAudio
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.Headphones
@@ -116,6 +118,7 @@ import com.example.model.VisualizerDensity
 import com.example.model.VisualizerPreferences
 import com.example.model.VisualizerStyle
 import com.example.playback.PlaybackPositionState
+import com.example.playback.PlaybackShuffleMode
 import com.example.playback.PlaybackUiState
 import com.example.playback.rememberAudioOutputDeviceInfo
 import com.example.ui.components.AudioAlbumArtThumbnail
@@ -146,7 +149,9 @@ fun NowPlayingScreen(
     onSeekForward: () -> Unit = {},
     onSkipPrevious: () -> Unit,
     onSkipNext: () -> Unit,
-    onToggleShuffle: () -> Unit,
+    onSkipCategory: (Int) -> Unit = {},
+    onToggleShuffle: () -> Unit = {},
+    onSetShuffleMode: (PlaybackShuffleMode) -> Unit = { onToggleShuffle() },
     onCycleRepeat: () -> Unit,
     onOpenQueue: () -> Unit,
     onAddToPlaylist: (AudioTrack) -> Unit,
@@ -177,6 +182,7 @@ fun NowPlayingScreen(
     val artworkStyle = uiCustomization.artworkStyle
     val progressStyle = uiCustomization.progressStyle
     val secondaryControls = uiCustomization.nowPlayingControls
+    var shuffleMenuExpanded by remember { mutableStateOf(false) }
     val customSliderTrackColor = remember(uiCustomization.sliderTrackArgb) {
         uiCustomization.sliderTrackArgb?.let { Color(it.toInt()) }
     }
@@ -853,30 +859,89 @@ fun NowPlayingScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         if (secondaryControls.showShuffle) {
-                            IconButton(
-                                onClick = onToggleShuffle,
+                            Box(
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()
+                                    .size(48.dp)
+                                    .combinedClickable(
+                                        onClick = { shuffleMenuExpanded = true },
+                                        onLongClick = { shuffleMenuExpanded = true }
+                                    )
                                     .testTag("now_playing_shuffle_button")
                             ) {
-                                Icon(
-                                    imageVector = UiIconProvider.shuffle(iconStyle),
-                                    contentDescription = stringResource(R.string.action_shuffle_mode),
-                                    tint = if (playbackState.shuffleEnabled) accentColor else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                                Box(
+                                    modifier = Modifier.align(Alignment.Center),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = UiIconProvider.shuffle(iconStyle),
+                                        contentDescription = stringResource(R.string.action_shuffle_mode),
+                                        tint = if (playbackState.shuffleEnabled) accentColor else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    if (playbackState.shuffleMode != PlaybackShuffleMode.OFF) {
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = accentColor,
+                                            modifier = Modifier
+                                                .align(Alignment.BottomEnd)
+                                                .padding(start = 16.dp, top = 14.dp)
+                                        ) {
+                                            Text(
+                                                text = stringResource(playbackState.shuffleMode.badgeRes),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = ThemePalette.bestContrastingTextColor(accentColor),
+                                                modifier = Modifier.padding(horizontal = 3.dp, vertical = 1.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                                DropdownMenu(
+                                    expanded = shuffleMenuExpanded,
+                                    onDismissRequest = { shuffleMenuExpanded = false }
+                                ) {
+                                    PlaybackShuffleMode.entries.forEach { mode ->
+                                        val labelRes = when (mode) {
+                                            PlaybackShuffleMode.OFF -> R.string.shuffle_mode_off
+                                            PlaybackShuffleMode.ALL -> R.string.shuffle_mode_all
+                                            PlaybackShuffleMode.SONGS -> R.string.shuffle_mode_songs
+                                            PlaybackShuffleMode.CATEGORIES -> R.string.shuffle_mode_categories
+                                            PlaybackShuffleMode.SONGS_AND_CATEGORIES -> R.string.shuffle_mode_songs_and_categories
+                                        }
+                                        DropdownMenuItem(
+                                            text = {
+                                                Text(stringResource(labelRes))
+                                            },
+                                            trailingIcon = {
+                                                if (playbackState.shuffleMode == mode) {
+                                                    Icon(Icons.Rounded.Check, contentDescription = null)
+                                                }
+                                            },
+                                            onClick = {
+                                                shuffleMenuExpanded = false
+                                                onSetShuffleMode(mode)
+                                            },
+                                            modifier = Modifier.testTag("shuffle_mode_${mode.name.lowercase()}")
+                                        )
+                                    }
+                                }
                             }
                         }
 
-                        IconButton(
-                            onClick = onSkipPrevious,
+                        Box(
                             modifier = Modifier
                                 .size(48.dp)
+                                .combinedClickable(
+                                    onClick = onSkipPrevious,
+                                    onLongClick = { onSkipCategory(-1) }
+                                )
                                 .testTag("now_playing_prev_button")
                         ) {
                             Icon(
                                 imageVector = UiIconProvider.skipPrevious(iconStyle),
                                 contentDescription = stringResource(R.string.action_previous_track),
-                                modifier = Modifier.size(32.dp)
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .align(Alignment.Center)
                             )
                         }
 
@@ -904,16 +969,21 @@ fun NowPlayingScreen(
                             )
                         }
 
-                        IconButton(
-                            onClick = onSkipNext,
+                        Box(
                             modifier = Modifier
                                 .size(48.dp)
+                                .combinedClickable(
+                                    onClick = onSkipNext,
+                                    onLongClick = { onSkipCategory(1) }
+                                )
                                 .testTag("now_playing_next_button")
                         ) {
                             Icon(
                                 imageVector = UiIconProvider.skipNext(iconStyle),
                                 contentDescription = stringResource(R.string.action_next_track),
-                                modifier = Modifier.size(32.dp)
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .align(Alignment.Center)
                             )
                         }
 

@@ -135,6 +135,10 @@ import com.example.model.ArtistGroup
 import com.example.model.LyricsData
 import com.example.model.NavTabId
 import com.example.model.PlaylistSummary
+import com.example.playback.PlaybackCategory
+import com.example.playback.PlaybackCategoryContext
+import com.example.playback.PlaybackCategoryType
+import com.example.playback.orderTracksByDiscAndTrack
 import com.example.model.SmartPlaylistType
 import com.example.model.UiConfigImportResult
 import com.example.model.UiCustomizationConfig
@@ -198,7 +202,7 @@ sealed interface Route {
     data object Statistics : Route
 
     @Serializable
-    data class AlbumDetail(val albumName: String) : Route
+    data class AlbumDetail(val albumName: String, val artistName: String? = null) : Route
 
     @Serializable
     data class ArtistDetail(val artistName: String) : Route
@@ -286,9 +290,20 @@ fun SonoraApp(
     val visualizerPreferences by viewModel.visualizerPreferences.collectAsStateWithLifecycle()
     val landscapeLyricsEnabled by viewModel.landscapeLyricsEnabled.collectAsStateWithLifecycle()
     val collectionLayoutPreferences by viewModel.collectionLayoutPreferences.collectAsStateWithLifecycle()
+    val fetchArtistInfoEnabled by viewModel.fetchArtistInfoEnabled.collectAsStateWithLifecycle()
+    val artistInfoState by viewModel.artistInfoState.collectAsStateWithLifecycle()
     val isBackupBusy by viewModel.isBackupBusy.collectAsStateWithLifecycle()
     val systemDark = isSystemInDarkTheme()
     var requestedSettingsTranslatorFocus by rememberSaveable { mutableStateOf(false) }
+    val albumPlaybackCategories = remember(uiState.albums) {
+        uiState.albums.map { album ->
+            PlaybackCategory(
+                id = "album:${album.artist}:${album.albumName}",
+                title = album.albumName,
+                tracks = orderTracksByDiscAndTrack(album.tracks)
+            )
+        }
+    }
 
     val visibleNavDestinations = remember(uiCustomization.navTabs, uiCustomization.iconStyle) {
         uiCustomization.navTabs
@@ -1364,6 +1379,8 @@ fun SonoraApp(
                                 onOpenReplayGainScanner = viewModel::openReplayGainScanner,
                                 deepSeekApiKey = deepSeekApiKey,
                                 deepLApiKey = deepLApiKey,
+                                fetchArtistInfoEnabled = fetchArtistInfoEnabled,
+                                onToggleFetchArtistInfo = viewModel::setFetchArtistInfoEnabled,
                                 onSaveDeepLApiKey = viewModel::saveDeepLApiKey,
                                 deepSeekTestState = deepSeekTestState,
                                 onSaveDeepSeekApiKey = viewModel::saveDeepSeekApiKey,
@@ -1389,14 +1406,24 @@ fun SonoraApp(
                                 onAlbumClick = { album ->
                                     navController.navigate(Route.AlbumDetail(album.albumName))
                                 },
-                                onPlayTracks = { tracks, index ->
+                                onPlayTracksWithContext = { tracks, index, categoryContext ->
                                     ensureNotificationPermissionForPlayback()
-                                    viewModel.playTracks(tracks, index, shuffle = false)
+                                    viewModel.playTracks(
+                                        tracks,
+                                        index,
+                                        shuffle = false,
+                                        categoryContext = categoryContext
+                                    )
                                 },
-                                onShuffleTracks = { tracks ->
+                                onShuffleTracksWithContext = { tracks, categoryContext ->
                                     ensureNotificationPermissionForPlayback()
                                     val randomStart = tracks.indices.randomOrNull() ?: 0
-                                    viewModel.playTracks(tracks, randomStart, shuffle = true)
+                                    viewModel.playTracks(
+                                        tracks,
+                                        randomStart,
+                                        shuffle = true,
+                                        categoryContext = categoryContext
+                                    )
                                 },
                                 onPlayNext = viewModel::playNext,
                                 onAddToQueue = viewModel::enqueueTrack,
@@ -1425,19 +1452,60 @@ fun SonoraApp(
 
                         composable<Route.AlbumDetail> { entry ->
                             val detail = entry.toRoute<Route.AlbumDetail>()
-                            val album = uiState.albums.find { it.albumName == detail.albumName }
+                            val albumCandidates = uiState.albums.filter { it.albumName == detail.albumName }
+                            val album = if (detail.artistName.isNullOrBlank()) {
+                                albumCandidates.firstOrNull()
+                            } else {
+                                albumCandidates.firstOrNull { candidate ->
+                                    candidate.artist.equals(detail.artistName, ignoreCase = true) ||
+                                        candidate.tracks.any { track ->
+                                            track.artist.equals(detail.artistName, ignoreCase = true) ||
+                                                track.albumArtist.equals(detail.artistName, ignoreCase = true)
+                                        }
+                                } ?: albumCandidates.firstOrNull()
+                            }
+                            val albumScope = if (detail.artistName.isNullOrBlank()) {
+                                albumPlaybackCategories
+                            } else {
+                                albumPlaybackCategories.filter { category ->
+                                    category.tracks.any { track ->
+                                        track.artist.equals(detail.artistName, ignoreCase = true) ||
+                                            track.albumArtist.equals(detail.artistName, ignoreCase = true)
+                                    }
+                                }
+                            }
+                            val albumContext = album?.let { selectedAlbum ->
+                                createPlaybackCategoryContext(
+                                    type = if (detail.artistName.isNullOrBlank()) PlaybackCategoryType.ALBUM
+                                    else PlaybackCategoryType.ARTIST_ALBUM,
+                                    categories = albumScope,
+                                    selectedTracks = selectedAlbum.tracks,
+                                    preferredCategoryId = "album:${selectedAlbum.artist}:${selectedAlbum.albumName}"
+                                )
+                            }
                             AlbumDetailScreen(
                                 album = album,
                                 playbackState = playbackState,
                                 onBack = safePopBackStack,
-                                onPlayTrack = { tracks, index ->
+                                playbackContext = albumContext,
+                                onPlayTrack = { tracks, index, categoryContext ->
                                     ensureNotificationPermissionForPlayback()
-                                    viewModel.playTracks(tracks, index, shuffle = false)
+                                    viewModel.playTracks(
+                                        tracks,
+                                        index,
+                                        shuffle = false,
+                                        categoryContext = categoryContext
+                                    )
                                 },
-                                onShuffleAlbum = { tracks ->
+                                onShuffleAlbum = { tracks, categoryContext ->
                                     ensureNotificationPermissionForPlayback()
                                     val randomStart = tracks.indices.randomOrNull() ?: 0
-                                    viewModel.playTracks(tracks, randomStart, shuffle = true)
+                                    viewModel.playTracks(
+                                        tracks,
+                                        randomStart,
+                                        shuffle = true,
+                                        categoryContext = categoryContext
+                                    )
                                 },
                                 onPlayNext = viewModel::playNext,
                                 onAddToQueue = viewModel::enqueueTrack,
@@ -1494,6 +1562,9 @@ fun SonoraApp(
                                 artist = matchedArtist,
                                 fallbackArtistName = detail.artistName,
                                 artistAlbums = artistAlbums,
+                                artistInfoState = artistInfoState,
+                                fetchArtistInfoEnabled = fetchArtistInfoEnabled,
+                                onLoadArtistInfo = viewModel::loadArtistInfo,
                                 albumSortOrder = collectionLayoutPreferences.artistAlbumSortOrder,
                                 onAlbumSortOrderChange = { order ->
                                     viewModel.updateCollectionLayoutPreferences(
@@ -1503,16 +1574,26 @@ fun SonoraApp(
                                 playbackState = playbackState,
                                 onBack = safePopBackStack,
                                 onAlbumClick = { album ->
-                                    navController.navigate(Route.AlbumDetail(album.albumName))
+                                    navController.navigate(Route.AlbumDetail(album.albumName, normalizedName))
                                 },
-                                onPlayTrack = { tracks, index ->
+                                onPlayTrackWithContext = { tracks, index, categoryContext ->
                                     ensureNotificationPermissionForPlayback()
-                                    viewModel.playTracks(tracks, index, shuffle = false)
+                                    viewModel.playTracks(
+                                        tracks,
+                                        index,
+                                        shuffle = false,
+                                        categoryContext = categoryContext
+                                    )
                                 },
-                                onShuffleArtist = { tracks ->
+                                onShuffleArtistWithContext = { tracks, categoryContext ->
                                     ensureNotificationPermissionForPlayback()
                                     val randomStart = tracks.indices.randomOrNull() ?: 0
-                                    viewModel.playTracks(tracks, randomStart, shuffle = true)
+                                    viewModel.playTracks(
+                                        tracks,
+                                        randomStart,
+                                        shuffle = true,
+                                        categoryContext = categoryContext
+                                    )
                                 },
                                 onPlayNext = viewModel::playNext,
                                 onAddToQueue = viewModel::enqueueTrack,
@@ -1559,6 +1640,14 @@ fun SonoraApp(
                                 SmartPlaylistType.FAVORITES -> uiState.favoriteTracks
                                 SmartPlaylistType.RECENTLY_ADDED -> uiState.recentTracks
                             }
+                            val smartPlaylistContext = createPlaybackCategoryContext(
+                                type = PlaybackCategoryType.PLAYLIST,
+                                categories = listOf(
+                                    PlaybackCategory("smart:${type.name}", context.getString(type.titleRes), tracks)
+                                ),
+                                selectedTracks = tracks,
+                                preferredCategoryId = "smart:${type.name}"
+                            )
                             SmartPlaylistDetailScreen(
                                 type = type,
                                 tracks = tracks,
@@ -1566,12 +1655,22 @@ fun SonoraApp(
                                 onBack = safePopBackStack,
                                 onPlayTracks = { list, index ->
                                     ensureNotificationPermissionForPlayback()
-                                    viewModel.playTracks(list, index, shuffle = false)
+                                    viewModel.playTracks(
+                                        list,
+                                        index,
+                                        shuffle = false,
+                                        categoryContext = smartPlaylistContext
+                                    )
                                 },
                                 onShuffleTracks = { list ->
                                     ensureNotificationPermissionForPlayback()
                                     val randomStart = list.indices.randomOrNull() ?: 0
-                                    viewModel.playTracks(list, randomStart, shuffle = true)
+                                    viewModel.playTracks(
+                                        list,
+                                        randomStart,
+                                        shuffle = true,
+                                        categoryContext = smartPlaylistContext
+                                    )
                                 },
                                 onPlayNext = viewModel::playNext,
                                 onAddToQueue = viewModel::enqueueTrack,
@@ -1588,6 +1687,23 @@ fun SonoraApp(
                         composable<Route.PlaylistDetail> { entry ->
                             val detail = entry.toRoute<Route.PlaylistDetail>()
                             val playlist = uiState.playlists.find { it.id == detail.playlistId }
+                            val playlistCategories = remember(uiState.playlists) {
+                                uiState.playlists.map { item ->
+                                    PlaybackCategory(
+                                        id = "playlist:${item.id}",
+                                        title = item.name,
+                                        tracks = item.tracks
+                                    )
+                                }
+                            }
+                            val playlistContext = playlist?.let { selectedPlaylist ->
+                                createPlaybackCategoryContext(
+                                    type = PlaybackCategoryType.PLAYLIST,
+                                    categories = playlistCategories,
+                                    selectedTracks = selectedPlaylist.tracks,
+                                    preferredCategoryId = "playlist:${selectedPlaylist.id}"
+                                )
+                            }
                             PlaylistDetailScreen(
                                 playlist = playlist,
                                 allTracks = uiState.allTracks,
@@ -1595,12 +1711,22 @@ fun SonoraApp(
                                 onBack = safePopBackStack,
                                 onPlayTracks = { tracks, index ->
                                     ensureNotificationPermissionForPlayback()
-                                    viewModel.playTracks(tracks, index, shuffle = false)
+                                    viewModel.playTracks(
+                                        tracks,
+                                        index,
+                                        shuffle = false,
+                                        categoryContext = playlistContext
+                                    )
                                 },
                                 onShuffleTracks = { tracks ->
                                     ensureNotificationPermissionForPlayback()
                                     val randomStart = tracks.indices.randomOrNull() ?: 0
-                                    viewModel.playTracks(tracks, randomStart, shuffle = true)
+                                    viewModel.playTracks(
+                                        tracks,
+                                        randomStart,
+                                        shuffle = true,
+                                        categoryContext = playlistContext
+                                    )
                                 },
                                 onPlayNext = viewModel::playNext,
                                 onAddToQueue = viewModel::enqueueTrack,
@@ -1659,7 +1785,8 @@ fun SonoraApp(
                                 onSeekForward = { viewModel.seekForward() },
                                 onSkipPrevious = viewModel::skipPrevious,
                                 onSkipNext = viewModel::skipNext,
-                                onToggleShuffle = viewModel::toggleShuffle,
+                                onSkipCategory = viewModel::skipCategory,
+                                onSetShuffleMode = viewModel::setShuffleMode,
                                 onCycleRepeat = viewModel::cycleRepeatMode,
                                 onOpenQueue = { showQueueSheet = true },
                                 onAddToPlaylist = { track -> tracksToAddToPlaylist = listOf(track) },
@@ -1671,7 +1798,14 @@ fun SonoraApp(
                                 onShowMetadata = openMetadataForTrack,
                                 onOpenAlbum = { albumName ->
                                     safePopBackStack()
-                                    navController.navigate(Route.AlbumDetail(albumName))
+                                    val artistName = if (
+                                        playbackState.activeCategoryType == PlaybackCategoryType.ARTIST_ALBUM
+                                    ) {
+                                        playbackState.currentTrack?.let { track ->
+                                            track.albumArtist.takeIf(String::isNotBlank) ?: track.artist
+                                        }
+                                    } else null
+                                    navController.navigate(Route.AlbumDetail(albumName, artistName))
                                 },
                                 onOpenArtist = { artistName ->
                                     safePopBackStack()
@@ -1919,7 +2053,12 @@ fun SonoraApp(
                     onOpenAlbum = { albumName ->
                         activeNowPlayingTabName = null
                         safePopBackStack()
-                        navController.navigate(Route.AlbumDetail(albumName))
+                        val artistName = if (
+                            playbackState.activeCategoryType == PlaybackCategoryType.ARTIST_ALBUM
+                        ) {
+                            target.albumArtist.takeIf(String::isNotBlank) ?: target.artist
+                        } else null
+                        navController.navigate(Route.AlbumDetail(albumName, artistName))
                     },
                     onOpenArtist = { artistName ->
                         activeNowPlayingTabName = null

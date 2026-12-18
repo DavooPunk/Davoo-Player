@@ -30,6 +30,8 @@ import com.example.data.repository.AppUpdateChecker
 import com.example.data.repository.AppUpdateInfo
 import com.example.data.repository.AudioTagParsers
 import com.example.data.repository.AudioTagWriter
+import com.example.data.repository.ArtistInfo
+import com.example.data.repository.ArtistInfoRepository
 import com.example.data.repository.DeviceMusicScanner
 import com.example.data.repository.LibraryEnrichmentCoordinator
 import com.example.data.repository.MusicRepository
@@ -71,6 +73,9 @@ import com.example.model.UiCustomizationConfig
 import com.example.model.UiCustomizationJson
 import com.example.model.UiThemeMode
 import com.example.playback.PlaybackController
+import com.example.playback.PlaybackCategoryContext
+import com.example.playback.PlaybackShuffleMode
+import java.util.Locale
 import com.example.playback.ReplayGainScanner
 import com.example.playback.PlaybackPositionState
 import com.example.playback.PlaybackUiState
@@ -148,6 +153,14 @@ data class AppUpdateUiState(
     val promptConfigureRepo: Boolean = false
 )
 
+@Immutable
+data class ArtistInfoUiState(
+    val artistName: String = "",
+    val info: ArtistInfo = ArtistInfo(),
+    val isLoading: Boolean = false,
+    val isLoaded: Boolean = false
+)
+
 class SonoraViewModel(application: Application) : AndroidViewModel(application) {
     private fun localizedString(resourceId: Int, vararg formatArgs: Any): String =
         getApplication<Application>().getString(resourceId, *formatArgs)
@@ -169,6 +182,7 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
         trackLyricsTranslationDao = database.trackLyricsTranslationDao()
     )
     private val preferencesStore = PlaybackPreferencesStore(application)
+    private val artistInfoRepository = ArtistInfoRepository(application)
     private val uiCustomizationStore = UiCustomizationStore(application)
     private val backupManager = SonoraBackupManager(application, database, preferencesStore)
     private val musicApiService = MusicApiService()
@@ -242,6 +256,13 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
 
     private val _deepLApiKey = MutableStateFlow(preferencesStore.loadDeepLApiKey())
     val deepLApiKey: StateFlow<String> = _deepLApiKey.asStateFlow()
+
+    private val _fetchArtistInfoEnabled = MutableStateFlow(preferencesStore.loadFetchArtistInfoEnabled())
+    val fetchArtistInfoEnabled: StateFlow<Boolean> = _fetchArtistInfoEnabled.asStateFlow()
+
+    private val _artistInfoState = MutableStateFlow(ArtistInfoUiState())
+    val artistInfoState: StateFlow<ArtistInfoUiState> = _artistInfoState.asStateFlow()
+    private var artistInfoJob: Job? = null
 
     private val _deepSeekApiKey = MutableStateFlow(preferencesStore.loadDeepSeekApiKey())
     val deepSeekApiKey: StateFlow<String> = _deepSeekApiKey.asStateFlow()
@@ -882,9 +903,20 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     // Playback actions
-    fun playTracks(tracks: List<AudioTrack>, startIndex: Int = 0, shuffle: Boolean = false) {
+    fun playTracks(
+        tracks: List<AudioTrack>,
+        startIndex: Int = 0,
+        shuffle: Boolean = false,
+        categoryContext: PlaybackCategoryContext? = null
+    ) {
         if (tracks.isEmpty()) return
-        playbackController.playTracks(tracks, startIndex, shuffle)
+        playbackController.playTracks(
+            tracks = tracks,
+            startIndex = startIndex,
+            shuffle = shuffle,
+            categoryContext = categoryContext,
+            libraryTracks = uiState.value.allTracks
+        )
     }
 
     fun playNext(track: AudioTrack) {
@@ -915,11 +947,19 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
     fun seekForward(deltaMs: Long = 10_000L) = playbackController.seekForward(deltaMs)
     fun skipNext() = playbackController.skipNext()
     fun skipPrevious() = playbackController.skipPrevious()
+    fun skipCategory(direction: Int) {
+        playbackController.skipCategory(direction)?.takeIf(String::isNotBlank)?.let { title ->
+            snackbarFlow.value = localizedString(R.string.message_skipped_to_category, title)
+        }
+    }
     fun skipToQueueIndex(index: Int) = playbackController.skipToQueueIndex(index)
     fun removeFromQueue(index: Int) = playbackController.removeFromQueue(index)
     fun moveQueueItem(fromIndex: Int, toIndex: Int) = playbackController.moveQueueItem(fromIndex, toIndex)
     fun removeTracksFromPlaybackQueue(trackIds: Set<String>) = playbackController.removeTracksFromQueue(trackIds)
     fun toggleShuffle() = playbackController.toggleShuffle()
+    fun setShuffleMode(mode: PlaybackShuffleMode) {
+        playbackController.setShuffleMode(mode, uiState.value.allTracks)
+    }
     fun cycleRepeatMode() = playbackController.cycleRepeatMode()
     fun setUiForeground(inForeground: Boolean) {
         playbackController.setUiForeground(inForeground)
@@ -1430,6 +1470,43 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
             localizedString(R.string.message_deepl_key_saved)
         } else {
             localizedString(R.string.message_deepl_key_removed)
+        }
+    }
+
+    fun setFetchArtistInfoEnabled(enabled: Boolean) {
+        preferencesStore.saveFetchArtistInfoEnabled(enabled)
+        _fetchArtistInfoEnabled.value = enabled
+        if (!enabled) {
+            artistInfoJob?.cancel()
+            artistInfoJob = null
+            _artistInfoState.value = ArtistInfoUiState()
+        }
+    }
+
+    fun loadArtistInfo(artistName: String) {
+        val name = artistName.trim()
+        if (!_fetchArtistInfoEnabled.value || name.isBlank()) return
+        if (_artistInfoState.value.artistName.equals(name, ignoreCase = true) &&
+            (_artistInfoState.value.isLoading || _artistInfoState.value.isLoaded)
+        ) return
+        artistInfoJob?.cancel()
+        _artistInfoState.value = ArtistInfoUiState(artistName = name, isLoading = true)
+        artistInfoJob = viewModelScope.launch {
+            try {
+                val info = artistInfoRepository.getArtistInfo(name, Locale.getDefault().language)
+                _artistInfoState.value = ArtistInfoUiState(
+                    artistName = name,
+                    info = info,
+                    isLoaded = true
+                )
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                _artistInfoState.value = ArtistInfoUiState(
+                    artistName = name,
+                    isLoaded = true
+                )
+            }
         }
     }
 

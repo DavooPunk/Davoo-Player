@@ -40,6 +40,7 @@ import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SdCard
 import androidx.compose.material.icons.rounded.SystemUpdate
@@ -186,6 +187,8 @@ fun SettingsScreen(
     onOpenReplayGainScanner: () -> Unit = {},
     deepSeekApiKey: String = "",
     deepLApiKey: String = "",
+    fetchArtistInfoEnabled: Boolean = false,
+    onToggleFetchArtistInfo: (Boolean) -> Unit = {},
     onSaveDeepLApiKey: (String) -> Unit = {},
     deepSeekTestState: DeepSeekTestUiState = DeepSeekTestUiState.Idle,
     onSaveDeepSeekApiKey: (String) -> Unit = {},
@@ -1336,6 +1339,23 @@ fun SettingsScreen(
                                 )
                             }
                         }
+                    }
+                }
+            }
+
+            if (selectedCategory == SettingsCategory.LYRICS_METADATA) {
+                item(key = "section_artist_online_info") {
+                    SettingsSectionCard(title = stringResource(R.string.settings_artist_online_info)) {
+                        SettingsToggleRow(
+                            icon = Icons.Rounded.Person,
+                            iconTint = if (fetchArtistInfoEnabled) secondaryColor
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                            title = stringResource(R.string.settings_fetch_artist_info),
+                            subtitle = stringResource(R.string.settings_fetch_artist_info_description),
+                            checked = fetchArtistInfoEnabled,
+                            onCheckedChange = onToggleFetchArtistInfo,
+                            testTag = "settings_fetch_artist_info_toggle"
+                        )
                     }
                 }
             }

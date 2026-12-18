@@ -1343,4 +1343,23 @@
     <string name="message_deepl_key_removed">Se eliminó la clave de DeepL API.</string>
     <string name="label_more_options">Más opciones</string>
     <string name="label_artist_album_count">%1$d álbumes</string>
+    <string name="shuffle_mode_off">Aleatorio desactivado</string>
+    <string name="shuffle_mode_all">Aleatorio total</string>
+    <string name="shuffle_mode_songs">Mezclar canciones</string>
+    <string name="shuffle_mode_categories">Mezclar categorías</string>
+    <string name="shuffle_mode_songs_and_categories">Mezclar canciones y categorías</string>
+    <string name="shuffle_badge_all">TODO</string>
+    <string name="shuffle_badge_songs">C</string>
+    <string name="shuffle_badge_categories">CAT</string>
+    <string name="shuffle_badge_songs_and_categories">C+CAT</string>
+    <string name="message_skipped_to_category">Reproduciendo: %1$s</string>
+    <string name="settings_artist_online_info">Información online del artista</string>
+    <string name="settings_fetch_artist_info">Descargar foto y biografía de artistas</string>
+    <string name="settings_fetch_artist_info_description">Descarga opcional de fotos y biografías públicas. Desactívalo para un uso totalmente sin conexión.</string>
+    <string name="artist_top_tracks">Más escuchadas</string>
+    <string name="artist_biography">Biografía</string>
+    <string name="artist_info_loading">Cargando información pública del artista…</string>
+    <string name="artist_read_more">Leer más</string>
+    <string name="artist_read_less">Leer menos</string>
+    <string name="artist_biography_unavailable">No hay una biografía disponible.</string>
 </resources>
