@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import com.example.R
+import androidx.compose.ui.res.stringResource
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -70,18 +72,18 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.BuildConfig
 
-private enum class AboutSheetSection(val label: String, val tag: String) {
-    ABOUT("Acerca", "about_tab_about"),
-    LEGAL("Legal", "about_tab_legal"),
-    LICENSES("Licencias", "about_tab_licenses"),
-    CHANGELOG("Cambios", "about_tab_changelog")
+private enum class AboutSheetSection(val labelRes: Int, val tag: String) {
+    ABOUT(R.string.label_about, "about_tab_about"),
+    LEGAL(R.string.label_legal, "about_tab_legal"),
+    LICENSES(R.string.label_licenses, "about_tab_licenses"),
+    CHANGELOG(R.string.label_changelog, "about_tab_changelog")
 }
 
 private data class OpenSourceNotice(
-    val library: String,
-    val author: String,
-    val license: String,
-    val purpose: String
+    val libraryRes: Int,
+    val authorRes: Int,
+    val licenseRes: Int,
+    val purposeRes: Int
 )
 
 private data class ChangelogRelease(
@@ -94,46 +96,46 @@ private const val SUPPORT_EMAIL = "davidmarin2704@gmail.com"
 
 private val openSourceNotices = listOf(
     OpenSourceNotice(
-        library = "AndroidX Media3 (ExoPlayer & MediaSession)",
-        author = "The Android Open Source Project / Google LLC",
-        license = "Apache License 2.0",
-        purpose = "Motor de reproducción de audio Hi-Res, controles multimedia y soporte Android Auto"
+        libraryRes = R.string.oss_media3_library,
+        authorRes = R.string.oss_android_author,
+        licenseRes = R.string.oss_apache_license,
+        purposeRes = R.string.oss_media3_purpose
     ),
     OpenSourceNotice(
-        library = "Jetpack Compose & Material 3",
-        author = "The Android Open Source Project / Google LLC",
-        license = "Apache License 2.0",
-        purpose = "Interfaz declarativa Material Design 3 y diseño adaptativo"
+        libraryRes = R.string.oss_compose_library,
+        authorRes = R.string.oss_android_author,
+        licenseRes = R.string.oss_apache_license,
+        purposeRes = R.string.oss_compose_purpose
     ),
     OpenSourceNotice(
-        library = "AndroidX Room & Lifecycle",
-        author = "The Android Open Source Project / Google LLC",
-        license = "Apache License 2.0",
-        purpose = "Base de datos local para listas, estadísticas, letras y etiquetas"
+        libraryRes = R.string.oss_room_library,
+        authorRes = R.string.oss_android_author,
+        licenseRes = R.string.oss_apache_license,
+        purposeRes = R.string.oss_room_purpose
     ),
     OpenSourceNotice(
-        library = "Material Design Icons / Symbols",
-        author = "Google LLC",
-        license = "Apache License 2.0",
-        purpose = "Iconografía vectorial del reproductor"
+        libraryRes = R.string.oss_material_icons_library,
+        authorRes = R.string.oss_google_author,
+        licenseRes = R.string.oss_apache_license,
+        purposeRes = R.string.oss_material_icons_purpose
     ),
     OpenSourceNotice(
-        library = "Coil (Compose Image Loader)",
-        author = "Coil Contributors",
-        license = "Apache License 2.0",
-        purpose = "Carga eficiente y caché en memoria de carátulas de álbumes"
+        libraryRes = R.string.oss_coil_library,
+        authorRes = R.string.oss_coil_author,
+        licenseRes = R.string.oss_apache_license,
+        purposeRes = R.string.oss_coil_purpose
     ),
     OpenSourceNotice(
-        library = "OkHttp",
-        author = "Square, Inc.",
-        license = "Apache License 2.0",
-        purpose = "Cliente HTTP ligero para descarga opcional de letras (LRCLIB), carátulas Deezer y traducción con DeepL / Google Traductor / DeepSeek AI"
+        libraryRes = R.string.oss_okhttp_library,
+        authorRes = R.string.oss_square_author,
+        licenseRes = R.string.oss_apache_license,
+        purposeRes = R.string.oss_okhttp_purpose
     ),
     OpenSourceNotice(
-        library = "Kotlin, Coroutines & Kotlinx Serialization",
-        author = "JetBrains s.r.o. y colaboradores",
-        license = "Apache License 2.0",
-        purpose = "Lenguaje, concurrencia segura y serialización de preferencias"
+        libraryRes = R.string.oss_kotlin_library,
+        authorRes = R.string.oss_jetbrains_author,
+        licenseRes = R.string.oss_apache_license,
+        purposeRes = R.string.oss_kotlin_purpose
     )
 )
 
@@ -391,7 +393,7 @@ fun CreditsBottomSheet(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.KeyboardArrowDown,
-                            contentDescription = "Cerrar créditos y legal",
+                            contentDescription = stringResource(R.string.label_close_credits_legal),
                             modifier = Modifier.size(28.dp)
                         )
                     }
@@ -406,11 +408,15 @@ fun CreditsBottomSheet(
                             .padding(start = 4.dp)
                     ) {
                         Text(
-                            text = "Davoo Player",
+                            text = stringResource(R.string.app_name),
                             style = MaterialTheme.typography.titleLarge
                         )
                         Text(
-                            text = "Versión ${BuildConfig.VERSION_NAME} (Comp. ${BuildConfig.VERSION_CODE}) · Audio local",
+                            text = stringResource(
+                                R.string.label_build_version,
+                                BuildConfig.VERSION_NAME,
+                                BuildConfig.VERSION_CODE
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -430,7 +436,7 @@ fun CreditsBottomSheet(
                         FilterChip(
                             selected = selected,
                             onClick = { selectedSection = section },
-                            label = { Text(section.label) },
+                            label = { Text(stringResource(section.labelRes)) },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
                                 selectedLabelColor = MaterialTheme.colorScheme.primary
@@ -455,15 +461,15 @@ fun CreditsBottomSheet(
                                 onSendSupportEmail = {
                                     val launched = openSupportEmail(context)
                                     supportFeedback = if (launched) {
-                                        "Abriendo cliente de correo…"
+                                        context.getString(R.string.message_opening_email_app)
                                     } else {
                                         copyEmailToClipboard(context)
-                                        "No hay app de correo instalada. Dirección copiada al portapapeles."
+                                        context.getString(R.string.message_email_app_missing_copied)
                                     }
                                 },
                                 onCopySupportEmail = {
                                     copyEmailToClipboard(context)
-                                    supportFeedback = "Correo copiado: $SUPPORT_EMAIL"
+                                    supportFeedback = context.getString(R.string.message_email_copied, SUPPORT_EMAIL)
                                 },
                                 onNavigateSection = { selectedSection = it }
                             )
@@ -517,19 +523,19 @@ private fun AboutOverviewSection(
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Text(
-                    text = "DESARROLLADO POR",
+                    text = stringResource(R.string.label_developed_by),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
-                    text = "DavooPunk",
+                    text = stringResource(R.string.label_branded_track),
                     style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.onSurface,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "Idea, diseño e ingeniería de Davoo Player. Reproductor local sin publicidad ni rastreo.",
+                    text = stringResource(R.string.label_about_description),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -551,10 +557,10 @@ private fun AboutOverviewSection(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Icon(Icons.Rounded.Email, contentDescription = null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(18.dp))
-                Text("Canal de Contacto y Soporte", style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(R.string.label_contact_support), style = MaterialTheme.typography.titleSmall)
             }
             Text(
-                text = "Para reportar fallos, enviar sugerencias o realizar consultas legales / DMCA:",
+                text = stringResource(R.string.label_report_contact),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -571,15 +577,15 @@ private fun AboutOverviewSection(
                 ) {
                     Icon(Icons.Rounded.Email, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Escribir correo")
+                    Text(stringResource(R.string.label_send_email))
                 }
                 OutlinedButton(
                     onClick = onCopySupportEmail,
                     modifier = Modifier.testTag("copy_support_email_button")
                 ) {
-                    Icon(Icons.Rounded.ContentCopy, contentDescription = "Copiar correo", modifier = Modifier.size(16.dp))
+                    Icon(Icons.Rounded.ContentCopy, contentDescription = stringResource(R.string.label_copy_support_email), modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Copiar")
+                    Text(stringResource(R.string.label_copy))
                 }
             }
             if (supportFeedback != null) {
@@ -606,10 +612,10 @@ private fun AboutOverviewSection(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Icon(Icons.Rounded.Info, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-                Text("Accesos directos legales y transparencia", style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(R.string.label_legal_shortcuts), style = MaterialTheme.typography.titleSmall)
             }
             Text(
-                text = "Versión instalada: ${BuildConfig.VERSION_NAME} · Software de Código Abierto (Licencia MIT). Reproducción local; las funciones en línea opcionales envían metadatos o letras únicamente a los servicios que actives.",
+                text = stringResource(R.string.label_about_installed_version, BuildConfig.VERSION_NAME),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -621,13 +627,13 @@ private fun AboutOverviewSection(
                     onClick = { onNavigateSection(AboutSheetSection.LEGAL) },
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text("Privacidad y DMCA")
+                    Text(stringResource(R.string.label_privacy_dmca))
                 }
                 OutlinedButton(
                     onClick = { onNavigateSection(AboutSheetSection.LICENSES) },
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text("Licencias OSS")
+                    Text(stringResource(R.string.label_oss_licenses))
                 }
             }
         }
@@ -638,74 +644,29 @@ private fun AboutOverviewSection(
 private fun LegalDocumentsSection() {
     ExpandableLegalCard(
         icon = Icons.Rounded.Lock,
-        title = "Política de Privacidad",
-        summary = "Offline por defecto · Integraciones opcionales (Deezer, Genius y letras)",
+        title = stringResource(R.string.label_privacy_policy),
+        summary = stringResource(R.string.label_privacy_summary),
         testTag = "legal_privacy_card",
         initiallyExpanded = true,
-        body = """
-            Davoo Player funciona de forma local y privada por defecto. Cualquier conexión a servicios externos es opcional o se activa únicamente bajo tu solicitud.
-
-            1. Almacenamiento local y procesamiento en el dispositivo:
-            Tus canciones, carátulas, listas de reproducción (.m3u), letras guardadas (.lrc), historial local y ajustes de ecualización permanecen únicamente en la memoria privada de tu teléfono o en las carpetas que tú autorices.
-
-            2. Sin servidores propios ni telemetría (GDPR / CCPA):
-            DavooPunk no opera servidores propios, rastreadores publicitarios ni telemetría analítica; no vendemos, alquilamos ni transferimos información personal a terceros.
-
-            3. Enriquecimiento anónimo con Deezer API:
-            Cuando solicitas carátulas o vistas previas, la app consulta la API pública de Deezer enviando únicamente título y artista, sin enviar identificadores personales ni del dispositivo.
-
-            4. Letras, traducción opcional y comprobación de actualizaciones:
-            Solo cuando pulsas manualmente buscar letras, se envían el título y artista a LRCLIB y, si no hay resultados, a Genius. El texto se envía a DeepL o Google Traductor únicamente al solicitar una traducción. Si activas o pulsas comprobar actualizaciones, la app consulta la API pública de GitHub Releases.
-
-            5. Permisos del sistema:
-            Los permisos de lectura de audio, Selector del Sistema (SAF / Tarjeta SD) y confirmaciones del sistema (MediaStore) se utilizan exclusivamente para reproducir, editar etiquetas, renombrar o eliminar archivos locales bajo tu autorización.
-        """.trimIndent()
+        body = stringResource(R.string.label_privacy_body)
     )
 
     ExpandableLegalCard(
         icon = Icons.Rounded.Gavel,
-        title = "Términos y Condiciones de Uso",
-        summary = "Software libre (MIT), APIs de terceros y uso responsable",
+        title = stringResource(R.string.label_terms),
+        summary = stringResource(R.string.label_terms_summary),
         testTag = "legal_terms_card",
         initiallyExpanded = false,
-        body = """
-            Al instalar, compilar o utilizar Davoo Player aceptas los siguientes términos:
-
-            1. Licencia de Código Abierto (MIT):
-            Davoo Player es software de código abierto publicado bajo la Licencia MIT. Puedes usar, estudiar, modificar y redistribuir el código fuente conservando el aviso de derechos de autor original y el texto de la licencia MIT.
-
-            2. Uso lícito:
-            Eres responsable de utilizar la aplicación respetando la legislación vigente y los derechos de propiedad intelectual de los archivos de audio que reproduzcas, edites o administres.
-
-            3. Servicios y APIs de terceros (no afiliación):
-            Las funciones opcionales conectadas a Deezer API, Genius, LRCLIB, DeepL, Google Traductor y GitHub dependen de servicios externos sujetos a sus propios términos y disponibilidad. Davoo Player es un proyecto independiente sin afiliación, patrocinio ni respaldo oficial por parte de dichas plataformas.
-
-            4. Disponibilidad y garantía:
-            El software se entrega "tal cual" (as-is), sin garantías expresas ni implícitas. El autor y colaboradores pueden actualizar funciones o publicar nuevas versiones en cualquier momento.
-        """.trimIndent()
+        body = stringResource(R.string.label_terms_body)
     )
 
     ExpandableLegalCard(
         icon = Icons.Rounded.Shield,
-        title = "Descargo de Responsabilidad (Copyright / DMCA)",
-        summary = "Reproductor local · Vistas previas transmitidas desde API pública",
+        title = stringResource(R.string.label_disclaimer),
+        summary = stringResource(R.string.label_disclaimer_summary),
         testTag = "legal_dmca_card",
         initiallyExpanded = false,
-        body = """
-            Davoo Player es exclusivamente una herramienta técnica para reproducir y organizar archivos de audio almacenados localmente por el usuario.
-
-            1. Cero contenido alojado o distribuido:
-            La aplicación no incluye, aloja ni distribuye música protegida, y no promueve ni facilita la piratería ni la descarga ilegal de material con derechos de autor.
-
-            2. Vistas previas y carátulas de Deezer API:
-            Las carátulas y fragmentos de vista previa de 30 segundos se transmiten directamente desde la API pública oficial de Deezer bajo demanda del usuario, sin almacenar ni redistribuir obras completas dentro de la app.
-
-            3. Responsabilidad exclusiva del usuario:
-            El usuario es el único responsable de contar con los derechos legales, licencias o autorizaciones correspondientes sobre cualquier archivo MP3, FLAC, WAV, AAC u OGG que reproduzca o administre en la aplicación.
-
-            4. Consultas DMCA o propiedad intelectual:
-            Para cualquier notificación relacionada con derechos de autor, escribe a $SUPPORT_EMAIL.
-        """.trimIndent()
+        body = stringResource(R.string.label_disclaimer_body, SUPPORT_EMAIL)
     )
 }
 
@@ -726,15 +687,15 @@ private fun IntellectualPropertySection() {
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Icon(Icons.Rounded.Copyright, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-                Text("Licencia de Código Abierto (MIT)", style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(R.string.label_open_source_license), style = MaterialTheme.typography.titleSmall)
             }
             Text(
-                text = "© 2025–2026 DavooPunk ($SUPPORT_EMAIL) · MIT License (Open Source).",
+                text = stringResource(R.string.label_license_copyright, SUPPORT_EMAIL),
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold
             )
             Text(
-                text = "Davoo Player es un proyecto de código abierto bajo la Licencia MIT. Se permite su uso, copia, modificación, fusión, publicación y distribución manteniendo el aviso de copyright y esta licencia.",
+                text = stringResource(R.string.label_license_mit_text),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -755,10 +716,10 @@ private fun IntellectualPropertySection() {
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Icon(Icons.Rounded.Palette, contentDescription = null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(18.dp))
-                Text("Derechos de Recursos Visuales y Tipografía", style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(R.string.label_visual_rights), style = MaterialTheme.typography.titleSmall)
             }
             Text(
-                text = "El logotipo adaptativo y las ilustraciones integradas fueron generados específicamente para Davoo Player. Los iconos vectoriales proceden de Material Symbols (Google, licencia Apache 2.0, apta para uso comercial).",
+                text = stringResource(R.string.label_artwork_rights_text),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -772,7 +733,7 @@ private fun IntellectualPropertySection() {
     ) {
         Icon(Icons.Rounded.Code, contentDescription = null, tint = MaterialTheme.colorScheme.secondary, modifier = Modifier.size(18.dp))
         Text(
-            text = "Atribuciones de Terceros (Open Source Notices)",
+            text = stringResource(R.string.label_third_party_notices),
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.secondary
         )
@@ -795,24 +756,24 @@ private fun IntellectualPropertySection() {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = notice.library,
+                            text = stringResource(notice.libraryRes),
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.weight(1f)
                         )
                         Text(
-                            text = notice.license,
+                            text = stringResource(notice.licenseRes),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary
                         )
                     }
                     Text(
-                        text = notice.author,
+                        text = stringResource(notice.authorRes),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
-                        text = notice.purpose,
+                        text = stringResource(notice.purposeRes),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -829,7 +790,7 @@ private fun ChangelogSection() {
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Icon(Icons.Rounded.History, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-        Text("Registro de Cambios (Changelog)", style = MaterialTheme.typography.titleSmall)
+        Text(stringResource(R.string.label_changelog), style = MaterialTheme.typography.titleSmall)
     }
 
     changelogReleases.forEach { release ->
@@ -857,14 +818,20 @@ private fun ChangelogSection() {
                         color = if (release.tag == "Actual") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = release.tag,
+                        text = stringResource(
+                            when (release.tag) {
+                                "Actual" -> R.string.label_release_current
+                                "Inicial" -> R.string.label_release_initial
+                                else -> R.string.label_release_previous
+                            }
+                        ),
                         style = MaterialTheme.typography.labelSmall,
                         color = if (release.tag == "Actual") MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 release.items.forEach { line ->
                     Text(
-                        text = "• $line",
+                        text = stringResource(R.string.label_changelog_bullet, line),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -909,7 +876,9 @@ private fun ExpandableLegalCard(
                 }
                 Icon(
                     imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                    contentDescription = if (expanded) "Contraer" else "Expandir"
+                    contentDescription = stringResource(
+                        if (expanded) R.string.action_collapse else R.string.action_expand
+                    )
                 )
             }
             AnimatedVisibility(visible = expanded) {
@@ -917,7 +886,7 @@ private fun ExpandableLegalCard(
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Icon(Icons.Rounded.Description, contentDescription = null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.secondary)
-                        Text("Documento completo", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+                        Text(stringResource(R.string.label_full_document), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
                     }
                     Text(
                         text = body,
@@ -933,7 +902,7 @@ private fun ExpandableLegalCard(
 private fun openSupportEmail(context: Context): Boolean {
     return runCatching {
         val uri = Uri.parse(
-            "mailto:$SUPPORT_EMAIL?subject=${Uri.encode("Soporte / Consulta - Davoo Player v${BuildConfig.VERSION_NAME}")}"
+            "mailto:$SUPPORT_EMAIL?subject=${Uri.encode(context.getString(R.string.label_support_email_subject, BuildConfig.VERSION_NAME))}"
         )
         val intent = Intent(Intent.ACTION_SENDTO, uri).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -946,6 +915,8 @@ private fun openSupportEmail(context: Context): Boolean {
 private fun copyEmailToClipboard(context: Context) {
     runCatching {
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-        clipboard?.setPrimaryClip(ClipData.newPlainText("Soporte Davoo Player", SUPPORT_EMAIL))
+        clipboard?.setPrimaryClip(
+            ClipData.newPlainText(context.getString(R.string.label_copy_support), SUPPORT_EMAIL)
+        )
     }
 }

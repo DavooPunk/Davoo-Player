@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import com.example.R
+import androidx.compose.ui.res.stringResource
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
@@ -150,14 +152,14 @@ fun LocalAudioScannerList(
         ) {
             Column {
                 Text(
-                    text = "Archivos locales (MP3 / FLAC)",
+                    text = stringResource(R.string.label_local_files),
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 val flacCount = discoveredTracks.count { it.format == AudioFormat.FLAC }
                 val mp3Count = discoveredTracks.count { it.format == AudioFormat.MP3 }
                 Text(
-                    text = "$flacCount FLAC · $mp3Count MP3 encontrados",
+                    text = stringResource(R.string.label_local_audio_count, flacCount, mp3Count),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -180,7 +182,7 @@ fun LocalAudioScannerList(
                 } else {
                     Icon(
                         imageVector = Icons.Rounded.Refresh,
-                        contentDescription = "Escanear almacenamiento local"
+                        contentDescription = stringResource(R.string.action_open_folder_scan)
                     )
                 }
             }
@@ -192,12 +194,12 @@ fun LocalAudioScannerList(
             onValueChange = { searchQuery = it },
             placeholder = {
                 Text(
-                    text = "Buscar por título o artista…",
+                    text = stringResource(R.string.placeholder_search_title_artist),
                     style = MaterialTheme.typography.bodyMedium
                 )
             },
             leadingIcon = {
-                Icon(Icons.Rounded.Search, contentDescription = "Buscar")
+                Icon(Icons.Rounded.Search, contentDescription = stringResource(R.string.action_search))
             },
             trailingIcon = {
                 if (searchQuery.isNotEmpty()) {
@@ -205,7 +207,7 @@ fun LocalAudioScannerList(
                         onClick = { searchQuery = "" },
                         modifier = Modifier.testTag("local_scanner_search_clear")
                     ) {
-                        Icon(Icons.Rounded.Clear, contentDescription = "Limpiar búsqueda")
+                        Icon(Icons.Rounded.Clear, contentDescription = stringResource(R.string.action_clear_search))
                     }
                 }
             },
@@ -240,7 +242,7 @@ fun LocalAudioScannerList(
                 FilterChip(
                     selected = selectedFilter == filter,
                     onClick = { selectedFilter = filter },
-                    label = { Text(filter.label) },
+                    label = { Text(stringResource(filter.labelRes)) },
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = chipColor.copy(alpha = 0.2f),
                         selectedLabelColor = chipColor
@@ -278,12 +280,12 @@ fun LocalAudioScannerList(
                                 modifier = Modifier.size(40.dp)
                             )
                             Text(
-                                text = "Permiso de audio requerido",
+                                text = stringResource(R.string.label_audio_permission_required),
                                 style = MaterialTheme.typography.titleMedium,
                                 textAlign = TextAlign.Center
                             )
                             Text(
-                                text = "Concede acceso al almacenamiento para escanear automáticamente tus canciones MP3 y FLAC.",
+                                text = stringResource(R.string.label_grant_audio_permission),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center
@@ -292,7 +294,7 @@ fun LocalAudioScannerList(
                                 onClick = { permissionLauncher.launch(requiredPermission) },
                                 modifier = Modifier.testTag("local_scanner_grant_permission")
                             ) {
-                                Text("Permitir acceso")
+                                Text(stringResource(R.string.permission_grant))
                             }
                         }
                     }
@@ -310,7 +312,7 @@ fun LocalAudioScannerList(
                     ) {
                         CircularProgressIndicator()
                         Text(
-                            text = "Escaneando MP3 y FLAC en el dispositivo…",
+                            text = stringResource(R.string.label_scanning_audio),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -336,7 +338,14 @@ fun LocalAudioScannerList(
                             modifier = Modifier.size(48.dp)
                         )
                         Text(
-                            text = "No se encontraron archivos ${if (selectedFilter == LibraryFilter.ALL) "MP3 o FLAC" else selectedFilter.label}",
+                            text = stringResource(
+                                R.string.label_no_matching_audio_files,
+                                if (selectedFilter == LibraryFilter.ALL) {
+                                    stringResource(R.string.label_mp3_or_flac)
+                                } else {
+                                    stringResource(selectedFilter.labelRes)
+                                }
+                            ),
                             style = MaterialTheme.typography.titleSmall,
                             textAlign = TextAlign.Center
                         )

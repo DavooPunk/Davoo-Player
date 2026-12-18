@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.R
+import androidx.compose.ui.res.stringResource
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.basicMarquee
@@ -21,6 +23,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -30,15 +33,19 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOff
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -78,12 +85,16 @@ import com.example.model.AudioTrack
 import com.example.model.CollectionLayoutPreferences
 import com.example.model.CollectionTab
 import com.example.model.CollectionViewStyle
+import com.example.model.ArtistAlbumSortOrder
+import com.example.model.FastScrollStyle
 import com.example.model.FolderGroup
 import com.example.model.GenreGroup
 import com.example.playback.PlaybackUiState
 import com.example.ui.components.AudioAlbumArtThumbnail
 import com.example.ui.components.FormatBadge
 import com.example.ui.components.LazyColumnFastScroller
+import com.example.ui.components.LazyGridFastScroller
+import com.example.ui.components.alphabeticalFastScrollLabel
 import com.example.ui.components.TrackRow
 import com.example.ui.components.formatDuration
 
@@ -120,6 +131,7 @@ fun AlbumsScreen(
     onShowLyrics: (AudioTrack) -> Unit = {},
     onEditTags: (AudioTrack) -> Unit = {},
     onShowMetadata: (AudioTrack) -> Unit = {},
+    onEditAlbumMetadata: (AlbumGroup) -> Unit = {},
     onDeleteTrack: ((AudioTrack) -> Unit)? = null,
     onToggleFolderExclude: (folderName: String, currentlyExcluded: Boolean) -> Unit = { _, _ -> },
     onOpenGlobalSearch: () -> Unit = {},
@@ -151,21 +163,34 @@ fun AlbumsScreen(
                 DrilldownSource.ARTIST -> artists.find { it.artistName == key.name }?.let { artist ->
                     CollectionDrilldown(
                         title = artist.artistName,
-                        subtitle = "${artist.albumCount} álbumes · ${artist.tracks.size} pistas · ${formatDuration(artist.totalDurationMs)}",
+                        subtitle = stringResource(
+                            R.string.label_album_tracks_summary,
+                            artist.albumCount,
+                            artist.tracks.size,
+                            formatDuration(artist.totalDurationMs)
+                        ),
                         tracks = artist.tracks
                     )
                 }
                 DrilldownSource.GENRE -> genres.find { it.genreName == key.name }?.let { genre ->
                     CollectionDrilldown(
                         title = genre.genreName,
-                        subtitle = "${genre.tracks.size} canciones · ${formatDuration(genre.totalDurationMs)}",
+                        subtitle = stringResource(
+                            R.string.label_genre_tracks_summary,
+                            genre.tracks.size,
+                            formatDuration(genre.totalDurationMs)
+                        ),
                         tracks = genre.tracks
                     )
                 }
                 DrilldownSource.FOLDER -> folders.find { it.folderName == key.name && !it.isExcluded }?.let { folder ->
                     CollectionDrilldown(
                         title = folder.folderName,
-                        subtitle = "${folder.tracks.size} pistas · ${formatDuration(folder.totalDurationMs)}",
+                        subtitle = stringResource(
+                            R.string.label_folder_tracks_summary,
+                            folder.tracks.size,
+                            formatDuration(folder.totalDurationMs)
+                        ),
                         tracks = folder.tracks
                     )
                 }
@@ -190,7 +215,7 @@ fun AlbumsScreen(
                 },
                 navigationIcon = {
                     IconButton(onClick = { activeDrilldownKey = null }) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Volver a colección")
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.action_return_collection))
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
@@ -219,7 +244,7 @@ fun AlbumsScreen(
                             ) {
                                 Icon(Icons.Rounded.PlayArrow, contentDescription = null)
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Reproducir")
+                                Text(stringResource(R.string.action_play))
                             }
                             OutlinedButton(
                                 onClick = { onShuffleTracks(detail.tracks) },
@@ -227,7 +252,7 @@ fun AlbumsScreen(
                             ) {
                                 Icon(Icons.Rounded.Shuffle, contentDescription = null)
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Aleatorio")
+                                Text(stringResource(R.string.action_shuffle))
                             }
                         }
                     }
@@ -254,9 +279,7 @@ fun AlbumsScreen(
                     itemCount = detail.tracks.size,
                     headerItemCount = 1,
                     bottomPadding = bottomContentPadding.calculateBottomPadding() + 16.dp,
-                    bubbleLabelForTrackIndex = { idx ->
-                        detail.tracks.getOrNull(idx)?.title?.firstOrNull()?.uppercaseChar()?.toString()
-                    },
+                    bubbleLabelForTrackIndex = null,
                     modifier = Modifier.align(Alignment.CenterEnd)
                 )
             }
@@ -278,18 +301,22 @@ fun AlbumsScreen(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "COLECCIÓN",
+                    text = stringResource(R.string.label_collection_header),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary
                 )
-                val heading = when (selectedTab) {
-                    CollectionTab.ALBUMS -> "Álbumes (${albums.size})"
-                    CollectionTab.ARTISTS -> "Artistas (${artists.size})"
-                    CollectionTab.GENRES -> "Géneros (${genres.size})"
-                    CollectionTab.FOLDERS -> "Carpetas (${folders.size})"
+                val count = when (selectedTab) {
+                    CollectionTab.ALBUMS -> albums.size
+                    CollectionTab.ARTISTS -> artists.size
+                    CollectionTab.GENRES -> genres.size
+                    CollectionTab.FOLDERS -> folders.size
                 }
                 Text(
-                    text = heading,
+                    text = stringResource(
+                        R.string.label_collection_tab_count,
+                        stringResource(selectedTab.labelRes),
+                        count
+                    ),
                     style = MaterialTheme.typography.headlineMedium
                 )
             }
@@ -312,7 +339,7 @@ fun AlbumsScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Search,
-                            contentDescription = "Buscar en toda la biblioteca",
+                            contentDescription = stringResource(R.string.action_global_search),
                             tint = MaterialTheme.colorScheme.onSurface
                         )
                     }
@@ -332,7 +359,7 @@ fun AlbumsScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Settings,
-                            contentDescription = "Abrir opciones",
+                            contentDescription = stringResource(R.string.action_more_options),
                             tint = MaterialTheme.colorScheme.onSurface
                         )
                     }
@@ -350,7 +377,7 @@ fun AlbumsScreen(
                 FilterChip(
                     selected = isSelected,
                     onClick = { selectedTab = tab },
-                    label = { Text(tab.label) },
+                    label = { Text(stringResource(tab.labelRes)) },
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
                         selectedLabelColor = MaterialTheme.colorScheme.primary
@@ -365,22 +392,25 @@ fun AlbumsScreen(
                 if (albums.isEmpty()) {
                     EmptyCollectionPlaceholder(
                         icon = Icons.Rounded.Album,
-                        title = "Sin álbumes detectados todavía",
-                        subtitle = "Escanea o importa pistas desde la pestaña Biblioteca."
+                        title = stringResource(R.string.empty_album_list),
+                        subtitle = stringResource(R.string.empty_album_scan_hint)
                     )
                 } else if (collectionLayout.viewStyle == CollectionViewStyle.LIST) {
-                    LazyColumn(
-                        contentPadding = PaddingValues(
-                            start = 16.dp,
-                            end = 16.dp,
-                            top = 4.dp,
-                            bottom = bottomContentPadding.calculateBottomPadding() + 16.dp
-                        ),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .testTag("albums_collection_list")
-                    ) {
+                    val albumsListState = rememberLazyListState()
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        LazyColumn(
+                            state = albumsListState,
+                            contentPadding = PaddingValues(
+                                start = 16.dp,
+                                end = 16.dp,
+                                top = 4.dp,
+                                bottom = bottomContentPadding.calculateBottomPadding() + 16.dp
+                            ),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag("albums_collection_list")
+                        ) {
                         items(albums, key = { it.albumName }, contentType = { "album_list_row" }) { album ->
                             Surface(
                                 modifier = Modifier
@@ -422,7 +452,7 @@ fun AlbumsScreen(
                                         val albumMetaParts = buildList {
                                             if (album.artist.isNotBlank()) add(album.artist)
                                             album.year?.let { add(it.toString()) }
-                                            add("${album.tracks.size} pistas")
+                                            add(stringResource(R.string.label_track_count_plain, album.tracks.size))
                                         }
                                         Text(
                                             text = albumMetaParts.joinToString(" · "),
@@ -436,9 +466,19 @@ fun AlbumsScreen(
                                         Spacer(modifier = Modifier.width(8.dp))
                                         FormatBadge(format = AudioFormat.FLAC)
                                     }
+                                    AlbumOverflowMenu(onEdit = { onEditAlbumMetadata(album) })
                                 }
                             }
                         }
+                        LazyColumnFastScroller(
+                            listState = albumsListState,
+                            itemCount = albums.size,
+                            bottomPadding = bottomContentPadding.calculateBottomPadding() + 16.dp,
+                            bubbleLabelForTrackIndex = if (collectionLayout.fastScrollStyle == FastScrollStyle.ALPHABETICAL) {
+                                { index -> alphabeticalFastScrollLabel(albums.getOrNull(index)?.albumName) }
+                            } else null,
+                            modifier = Modifier.align(Alignment.CenterEnd)
+                        )
                     }
                 } else {
                     val cols = collectionLayout.safeColumns
@@ -462,7 +502,10 @@ fun AlbumsScreen(
                     }
                     val metaStyle = if (cols >= 4) MaterialTheme.typography.labelSmall else MaterialTheme.typography.bodySmall
 
+                    val albumsGridState = rememberLazyGridState()
+                    Box(modifier = Modifier.fillMaxSize()) {
                     LazyVerticalGrid(
+                        state = albumsGridState,
                         columns = GridCells.Fixed(cols),
                         contentPadding = PaddingValues(
                             start = 16.dp,
@@ -514,6 +557,9 @@ fun AlbumsScreen(
                                                     .padding(if (cols == 3) 5.dp else 8.dp)
                                             )
                                         }
+                                        Box(modifier = Modifier.align(Alignment.TopStart)) {
+                                            AlbumOverflowMenu(onEdit = { onEditAlbumMetadata(album) })
+                                        }
                                     }
                                     Spacer(modifier = Modifier.height(if (cols >= 4) 6.dp else 10.dp))
                                     Text(
@@ -532,12 +578,12 @@ fun AlbumsScreen(
                                             )
                                     )
                                     val albumMetaParts = if (cols >= 4) {
-                                        listOf("${album.tracks.size} pistas")
+                                        listOf(stringResource(R.string.label_track_count_plain, album.tracks.size))
                                     } else {
                                         buildList {
                                             if (album.artist.isNotBlank()) add(album.artist)
                                             album.year?.let { add(it.toString()) }
-                                            add("${album.tracks.size} pistas")
+                                            add(stringResource(R.string.label_track_count_plain, album.tracks.size))
                                         }
                                     }
                                     Text(
@@ -553,15 +599,26 @@ fun AlbumsScreen(
                             }
                         }
                     }
+                    LazyGridFastScroller(
+                        gridState = albumsGridState,
+                        itemCount = albums.size,
+                        bottomPadding = bottomContentPadding.calculateBottomPadding() + 16.dp,
+                        bubbleLabelForTrackIndex = if (collectionLayout.fastScrollStyle == FastScrollStyle.ALPHABETICAL) {
+                            { index -> alphabeticalFastScrollLabel(albums.getOrNull(index)?.albumName) }
+                        } else null,
+                        modifier = Modifier.align(Alignment.CenterEnd)
+                    )
+                    }
                 }
+            }
             }
 
             CollectionTab.ARTISTS -> {
                 if (artists.isEmpty()) {
                     EmptyCollectionPlaceholder(
                         icon = Icons.Rounded.Person,
-                        title = "Sin artistas aún",
-                        subtitle = "Tus artistas aparecerán aquí organizados automáticamente."
+                        title = stringResource(R.string.empty_artist_list),
+                        subtitle = stringResource(R.string.empty_artist_hint)
                     )
                 } else if (collectionLayout.viewStyle == CollectionViewStyle.LIST) {
                     val artistsListState = rememberLazyListState()
@@ -622,7 +679,12 @@ fun AlbumsScreen(
                                                     )
                                             )
                                             Text(
-                                                text = "${artist.albumCount} álbumes · ${artist.tracks.size} canciones · ${formatDuration(artist.totalDurationMs)}",
+                                                text = stringResource(
+                                                    R.string.label_artist_albums_tracks_duration,
+                                                    artist.albumCount,
+                                                    artist.tracks.size,
+                                                    formatDuration(artist.totalDurationMs)
+                                                ),
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
@@ -635,9 +697,9 @@ fun AlbumsScreen(
                             listState = artistsListState,
                             itemCount = artists.size,
                             bottomPadding = bottomContentPadding.calculateBottomPadding() + 16.dp,
-                            bubbleLabelForTrackIndex = { idx ->
-                                artists.getOrNull(idx)?.artistName?.firstOrNull()?.uppercaseChar()?.toString()
-                            },
+                            bubbleLabelForTrackIndex = if (collectionLayout.fastScrollStyle == FastScrollStyle.ALPHABETICAL) {
+                                { idx -> alphabeticalFastScrollLabel(artists.getOrNull(idx)?.artistName) }
+                            } else null,
                             modifier = Modifier.align(Alignment.CenterEnd)
                         )
                     }
@@ -663,7 +725,10 @@ fun AlbumsScreen(
                     }
                     val metaStyle = if (cols >= 4) MaterialTheme.typography.labelSmall else MaterialTheme.typography.bodySmall
 
+                    val artistsGridState = rememberLazyGridState()
+                    Box(modifier = Modifier.fillMaxSize()) {
                     LazyVerticalGrid(
+                        state = artistsGridState,
                         columns = GridCells.Fixed(cols),
                         contentPadding = PaddingValues(
                             start = 16.dp,
@@ -726,9 +791,10 @@ fun AlbumsScreen(
                                     )
                                     Text(
                                         text = if (cols >= 4) {
-                                            "${artist.tracks.size} pistas"
+                                            stringResource(R.string.label_track_count_plain, artist.tracks.size)
                                         } else {
-                                            "${artist.albumCount} álbumes · ${artist.tracks.size} pistas"
+                                            stringResource(R.string.label_artist_album_count, artist.albumCount) +
+                                                " · " + stringResource(R.string.label_track_count_plain, artist.tracks.size)
                                         },
                                         style = metaStyle,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -739,7 +805,17 @@ fun AlbumsScreen(
                                     )
                                 }
                             }
+                            }
                         }
+                    LazyGridFastScroller(
+                        gridState = artistsGridState,
+                        itemCount = artists.size,
+                        bottomPadding = bottomContentPadding.calculateBottomPadding() + 16.dp,
+                        bubbleLabelForTrackIndex = if (collectionLayout.fastScrollStyle == FastScrollStyle.ALPHABETICAL) {
+                            { index -> alphabeticalFastScrollLabel(artists.getOrNull(index)?.artistName) }
+                        } else null,
+                        modifier = Modifier.align(Alignment.CenterEnd)
+                    )
                     }
                 }
             }
@@ -748,11 +824,14 @@ fun AlbumsScreen(
                 if (genres.isEmpty()) {
                     EmptyCollectionPlaceholder(
                         icon = Icons.Rounded.Category,
-                        title = "Sin géneros etiquetados",
-                        subtitle = "Los géneros de tus etiquetas MP3 y FLAC aparecerán aquí."
+                        title = stringResource(R.string.empty_genre_list),
+                        subtitle = stringResource(R.string.empty_genre_hint)
                     )
                 } else {
+                    val genresListState = rememberLazyListState()
+                    Box(modifier = Modifier.fillMaxSize()) {
                     LazyColumn(
+                        state = genresListState,
                         contentPadding = PaddingValues(
                             start = 16.dp,
                             end = 16.dp,
@@ -810,14 +889,28 @@ fun AlbumsScreen(
                                                 )
                                         )
                                         Text(
-                                            text = "${genre.tracks.size} canciones · ${formatDuration(genre.totalDurationMs)}",
+                                            text = stringResource(
+                                                R.string.label_genre_song_count,
+                                                genre.tracks.size,
+                                                formatDuration(genre.totalDurationMs)
+                                            ),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
                                 }
+                                }
                             }
                         }
+                    LazyColumnFastScroller(
+                        listState = genresListState,
+                        itemCount = genres.size,
+                        bottomPadding = bottomContentPadding.calculateBottomPadding() + 16.dp,
+                        bubbleLabelForTrackIndex = if (collectionLayout.fastScrollStyle == FastScrollStyle.ALPHABETICAL) {
+                            { index -> alphabeticalFastScrollLabel(genres.getOrNull(index)?.genreName) }
+                        } else null,
+                        modifier = Modifier.align(Alignment.CenterEnd)
+                    )
                     }
                 }
             }
@@ -826,15 +919,20 @@ fun AlbumsScreen(
                 if (folders.isEmpty()) {
                     EmptyCollectionPlaceholder(
                         icon = Icons.Rounded.Folder,
-                        title = "Sin carpetas detectadas",
-                        subtitle = "Escanea el dispositivo para explorar por carpetas."
+                        title = stringResource(R.string.empty_folder_list),
+                        subtitle = stringResource(R.string.empty_folder_scan_hint)
                     )
                 } else {
                     BackHandler(enabled = currentFolderPath.isNotEmpty()) {
                         currentFolderPath = currentFolderPath.dropLast(1)
                     }
-                    val folderSnapshot = remember(folders, currentFolderPath) {
-                        FolderBrowserTree.buildView(folders, currentFolderPath)
+                    val defaultFolderName = stringResource(R.string.label_music_folder)
+                    val folderSnapshot = remember(folders, currentFolderPath, defaultFolderName) {
+                        FolderBrowserTree.buildView(
+                            folders,
+                            currentFolderPath,
+                            defaultFolderName
+                        )
                     }
 
                     Column(modifier = Modifier.fillMaxSize()) {
@@ -861,12 +959,12 @@ fun AlbumsScreen(
                                     ) {
                                         Icon(
                                             imageVector = Icons.Rounded.Home,
-                                            contentDescription = "Ir a carpeta raíz",
+                                            contentDescription = stringResource(R.string.action_root_folder),
                                             modifier = Modifier.size(14.dp),
                                             tint = MaterialTheme.colorScheme.primary
                                         )
                                         Text(
-                                            text = "Raíz",
+                                            text = stringResource(R.string.label_root_folder),
                                             style = MaterialTheme.typography.labelMedium,
                                             color = MaterialTheme.colorScheme.onSurface
                                         )
@@ -914,11 +1012,20 @@ fun AlbumsScreen(
                         if (folderSnapshot.subfolders.isEmpty() && folderSnapshot.directTracks.isEmpty()) {
                             EmptyCollectionPlaceholder(
                                 icon = Icons.Rounded.FolderOff,
-                                title = "Carpeta vacía o excluida",
-                                subtitle = "Vuelve atrás para explorar otras carpetas."
+                                title = stringResource(R.string.empty_folder),
+                                subtitle = stringResource(R.string.empty_folder_hint)
                             )
                         } else {
+                            val folderListState = rememberLazyListState()
+                            val hasFolderActionHeader =
+                                currentFolderPath.isNotEmpty() && folderSnapshot.subtreeTracks.isNotEmpty()
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth()
+                            ) {
                             LazyColumn(
+                                state = folderListState,
                                 contentPadding = PaddingValues(
                                     start = 16.dp,
                                     end = 16.dp,
@@ -930,7 +1037,7 @@ fun AlbumsScreen(
                                     .fillMaxSize()
                                     .testTag("folders_browser_list")
                             ) {
-                                if (currentFolderPath.isNotEmpty() && folderSnapshot.subtreeTracks.isNotEmpty()) {
+                                if (hasFolderActionHeader) {
                                     item(key = "folder_subtree_actions") {
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
@@ -944,7 +1051,12 @@ fun AlbumsScreen(
                                             ) {
                                                 Icon(Icons.Rounded.PlayArrow, contentDescription = null)
                                                 Spacer(modifier = Modifier.width(6.dp))
-                                                Text("Reproducir (${folderSnapshot.subtreeTracks.size})")
+                                                Text(
+                                                    stringResource(
+                                                        R.string.label_play_tracks_count,
+                                                        folderSnapshot.subtreeTracks.size
+                                                    )
+                                                )
                                             }
                                             OutlinedButton(
                                                 onClick = { onShuffleTracks(folderSnapshot.subtreeTracks) },
@@ -954,8 +1066,9 @@ fun AlbumsScreen(
                                             ) {
                                                 Icon(Icons.Rounded.Shuffle, contentDescription = null)
                                                 Spacer(modifier = Modifier.width(6.dp))
-                                                Text("Aleatorio")
+                                                Text(stringResource(R.string.action_shuffle))
                                             }
+                                        }
                                         }
                                     }
                                 }
@@ -1004,11 +1117,23 @@ fun AlbumsScreen(
                                                 )
                                                 val meta = buildList {
                                                     if (node.childFolderCount > 0) {
-                                                        add("${node.childFolderCount} subcarpetas")
+                                                        add(
+                                                            stringResource(
+                                                                if (node.childFolderCount == 1) R.string.label_subfolder_count_one
+                                                                else R.string.label_subfolders_count,
+                                                                node.childFolderCount
+                                                            )
+                                                        )
                                                     }
-                                                    add("${node.totalTracks} canciones")
                                                     add(
-                                                        if (node.isExcluded) "Oculta"
+                                                        stringResource(
+                                                            if (node.totalTracks == 1) R.string.label_songs_count_one
+                                                            else R.string.label_songs_count,
+                                                            node.totalTracks
+                                                        )
+                                                    )
+                                                    add(
+                                                        if (node.isExcluded) stringResource(R.string.label_hidden)
                                                         else formatDuration(node.totalDurationMs)
                                                     )
                                                 }.joinToString(" · ")
@@ -1030,7 +1155,7 @@ fun AlbumsScreen(
                                             } else {
                                                 Icon(
                                                     imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                                                    contentDescription = "Abrir subcarpeta",
+                                                    contentDescription = stringResource(R.string.action_open_subfolder),
                                                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                                                 )
                                             }
@@ -1060,6 +1185,21 @@ fun AlbumsScreen(
                                     )
                                 }
                             }
+                            LazyColumnFastScroller(
+                                listState = folderListState,
+                                itemCount = folderSnapshot.subfolders.size + folderSnapshot.directTracks.size,
+                                headerItemCount = if (hasFolderActionHeader) 1 else 0,
+                                bottomPadding = bottomContentPadding.calculateBottomPadding() + 16.dp,
+                                bubbleLabelForTrackIndex = if (collectionLayout.fastScrollStyle == FastScrollStyle.ALPHABETICAL) {
+                                    { index ->
+                                        alphabeticalFastScrollLabel(
+                                            folderSnapshot.subfolders.getOrNull(index)?.name
+                                                ?: folderSnapshot.directTracks.getOrNull(index - folderSnapshot.subfolders.size)?.title
+                                        )
+                                    }
+                                } else null,
+                                modifier = Modifier.align(Alignment.CenterEnd)
+                            )
                         }
                     }
                 }
@@ -1116,14 +1256,46 @@ fun AlbumDetailScreen(
     onShowLyrics: (AudioTrack) -> Unit = {},
     onEditTags: (AudioTrack) -> Unit = {},
     onShowMetadata: (AudioTrack) -> Unit = {},
+    onEditAlbumMetadata: (AlbumGroup) -> Unit = {},
     onDeleteTrack: ((AudioTrack) -> Unit)? = null
 ) {
+    var albumMenuExpanded by remember { mutableStateOf(false) }
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
-            title = { Text(album?.albumName ?: "Álbum", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            title = {
+                Text(
+                    album?.albumName ?: stringResource(R.string.label_album),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            },
             navigationIcon = {
                 IconButton(onClick = onBack, modifier = Modifier.testTag("album_back_button")) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Volver")
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.action_back))
+                }
+            },
+            actions = {
+                if (album != null) {
+                    Box {
+                        IconButton(
+                            onClick = { albumMenuExpanded = true },
+                            modifier = Modifier.testTag("album_detail_overflow")
+                        ) {
+                            Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.label_more_options))
+                        }
+                        DropdownMenu(
+                            expanded = albumMenuExpanded,
+                            onDismissRequest = { albumMenuExpanded = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.menu_edit_album_metadata)) },
+                                onClick = {
+                                    albumMenuExpanded = false
+                                    onEditAlbumMetadata(album)
+                                }
+                            )
+                        }
+                    }
                 }
             },
             colors = TopAppBarDefaults.topAppBarColors(
@@ -1133,12 +1305,23 @@ fun AlbumDetailScreen(
 
         if (album == null) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("Álbum no encontrado", style = MaterialTheme.typography.bodyLarge)
+                Text(stringResource(R.string.empty_album_detail), style = MaterialTheme.typography.bodyLarge)
             }
             return
         }
 
         val albumListState = rememberLazyListState()
+        val orderedAlbumTracks = remember(album.tracks) {
+            album.tracks.sortedWith(
+                compareBy<AudioTrack> { it.discNumber.coerceAtLeast(1) }
+                    .thenBy { it.trackNumber.takeIf { n -> n > 0 } ?: Int.MAX_VALUE }
+                    .thenBy { it.title.lowercase() }
+            )
+        }
+        val albumDiscGroups = remember(orderedAlbumTracks) {
+            orderedAlbumTracks.groupBy { it.discNumber.coerceAtLeast(1) }.toSortedMap()
+        }
+        val isMultiDiscAlbum = albumDiscGroups.size > 1
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             LazyColumn(
                 state = albumListState,
@@ -1157,7 +1340,7 @@ fun AlbumDetailScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        val representativeTrack = album.tracks.firstOrNull()
+                        val representativeTrack = orderedAlbumTracks.firstOrNull()
                         AudioAlbumArtThumbnail(
                             audioUri = representativeTrack?.contentUri.orEmpty(),
                             albumArtUri = album.albumArtUri,
@@ -1174,7 +1357,7 @@ fun AlbumDetailScreen(
                             if (album.artist.isNotBlank()) add(album.artist)
                             album.year?.let { add(it.toString()) }
                             album.genre?.let { add(it) }
-                            add("${album.tracks.size} canciones")
+                            add(stringResource(R.string.label_songs_count, album.tracks.size))
                             add(formatDuration(album.totalDurationMs))
                         }
                         Text(
@@ -1189,51 +1372,75 @@ fun AlbumDetailScreen(
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Button(
-                                onClick = { onPlayTrack(album.tracks, 0) },
+                                onClick = { onPlayTrack(orderedAlbumTracks, 0) },
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Icon(Icons.Rounded.PlayArrow, contentDescription = null)
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Reproducir")
+                                Text(stringResource(R.string.action_play))
                             }
                             OutlinedButton(
-                                onClick = { onShuffleAlbum(album.tracks) },
+                                onClick = { onShuffleAlbum(orderedAlbumTracks) },
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Icon(Icons.Rounded.Shuffle, contentDescription = null)
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Aleatorio")
+                                Text(stringResource(R.string.action_shuffle))
                             }
                         }
                     }
                 }
 
-                itemsIndexed(album.tracks, key = { _, t -> t.id }, contentType = { _, _ -> "track" }) { index, track ->
-                    val isCurrent = playbackState.currentTrack?.id == track.id
-                    TrackRow(
-                        track = track,
-                        isCurrentTrack = isCurrent,
-                        isPlaying = isCurrent && playbackState.isPlaying,
-                        onClick = { onPlayTrack(album.tracks, index) },
-                        onPlayNext = { onPlayNext(track) },
-                        onAddToQueue = { onAddToQueue(track) },
-                        onAddToPlaylist = { onAddToPlaylist(track) },
-                        onShowMetadata = { onShowMetadata(track) },
-                        onToggleFavorite = { onToggleFavorite(track) },
-                        onShowLyrics = { onShowLyrics(track) },
-                        onEditTags = { onEditTags(track) },
-                        onDeleteFromDevice = onDeleteTrack?.let { cb -> { cb(track) } }
-                    )
+                var trackStartIndex = 0
+                albumDiscGroups.forEach { (discNumber, tracks) ->
+                    if (isMultiDiscAlbum) {
+                        item(key = "album_disc_header_$discNumber") {
+                            Text(
+                                text = stringResource(R.string.label_disc_number, discNumber),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(top = 8.dp, bottom = 2.dp)
+                            )
+                        }
+                    }
+                    val startIndex = trackStartIndex
+                    itemsIndexed(tracks, key = { _, t -> t.id }, contentType = { _, _ -> "track" }) { index, track ->
+                        val isCurrent = playbackState.currentTrack?.id == track.id
+                        TrackRow(
+                            track = track,
+                            isCurrentTrack = isCurrent,
+                            isPlaying = isCurrent && playbackState.isPlaying,
+                            onClick = { onPlayTrack(orderedAlbumTracks, startIndex + index) },
+                            onPlayNext = { onPlayNext(track) },
+                            onAddToQueue = { onAddToQueue(track) },
+                            onAddToPlaylist = { onAddToPlaylist(track) },
+                            onShowMetadata = { onShowMetadata(track) },
+                            onToggleFavorite = { onToggleFavorite(track) },
+                            onShowLyrics = { onShowLyrics(track) },
+                            onEditTags = { onEditTags(track) },
+                            onDeleteFromDevice = onDeleteTrack?.let { cb -> { cb(track) } }
+                        )
+                    }
+                    trackStartIndex += tracks.size
                 }
             }
             LazyColumnFastScroller(
                 listState = albumListState,
-                itemCount = album.tracks.size,
+                itemCount = orderedAlbumTracks.size,
                 headerItemCount = 1,
+                lazyIndexForTrackIndex = if (isMultiDiscAlbum) {
+                    { trackIndex ->
+                        val priorDiscs = orderedAlbumTracks
+                            .take(trackIndex.coerceAtLeast(0))
+                            .map { it.discNumber.coerceAtLeast(1) }
+                            .distinct()
+                            .size
+                        1 + trackIndex + priorDiscs
+                    }
+                } else null,
                 bottomPadding = bottomContentPadding.calculateBottomPadding() + 16.dp,
-                bubbleLabelForTrackIndex = { idx ->
-                    album.tracks.getOrNull(idx)?.title?.firstOrNull()?.uppercaseChar()?.toString()
-                },
+                bubbleLabelForTrackIndex = null,
                 modifier = Modifier.align(Alignment.CenterEnd)
             )
         }
@@ -1246,6 +1453,8 @@ fun ArtistDetailScreen(
     artist: ArtistGroup?,
     fallbackArtistName: String,
     artistAlbums: List<AlbumGroup>,
+    albumSortOrder: ArtistAlbumSortOrder = ArtistAlbumSortOrder.CHRONOLOGICAL,
+    onAlbumSortOrderChange: (ArtistAlbumSortOrder) -> Unit = {},
     playbackState: PlaybackUiState,
     onBack: () -> Unit,
     onAlbumClick: (AlbumGroup) -> Unit,
@@ -1261,7 +1470,33 @@ fun ArtistDetailScreen(
     onShowMetadata: (AudioTrack) -> Unit = {},
     onDeleteTrack: ((AudioTrack) -> Unit)? = null
 ) {
-    val displayTitle = artist?.artistName?.takeIf { it.isNotBlank() } ?: fallbackArtistName.ifBlank { "Artista" }
+    val displayTitle = artist?.artistName?.takeIf { it.isNotBlank() }
+        ?: fallbackArtistName.ifBlank { stringResource(R.string.label_artist) }
+    val sortedArtistAlbums = remember(artistAlbums, albumSortOrder) {
+        when (albumSortOrder) {
+            ArtistAlbumSortOrder.CHRONOLOGICAL -> artistAlbums.sortedWith(
+                compareBy<AlbumGroup> { it.year ?: Int.MAX_VALUE }
+                    .thenBy { it.albumName.lowercase() }
+            )
+            ArtistAlbumSortOrder.ALPHABETICAL -> artistAlbums.sortedBy { it.albumName.lowercase() }
+            ArtistAlbumSortOrder.MOST_PLAYED -> {
+                val hasPlayCounts = artistAlbums.any { album -> album.tracks.any { it.playCount > 0 } }
+                if (hasPlayCounts) {
+                    artistAlbums.sortedWith(
+                        compareByDescending<AlbumGroup> { album -> album.tracks.sumOf { it.playCount } }
+                            .thenByDescending { it.tracks.size }
+                            .thenBy { it.albumName.lowercase() }
+                    )
+                } else {
+                    artistAlbums.sortedWith(
+                        compareByDescending<AlbumGroup> { it.tracks.size }
+                            .thenBy { it.albumName.lowercase() }
+                    )
+                }
+            }
+        }
+    }
+    var albumSortMenuExpanded by remember { mutableStateOf(false) }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -1271,7 +1506,7 @@ fun ArtistDetailScreen(
             title = { Text(displayTitle, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             navigationIcon = {
                 IconButton(onClick = onBack, modifier = Modifier.testTag("artist_back_button")) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Volver")
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.action_back))
                 }
             },
             colors = TopAppBarDefaults.topAppBarColors(
@@ -1281,13 +1516,13 @@ fun ArtistDetailScreen(
 
         if (artist == null || artist.tracks.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("Artista no encontrado", style = MaterialTheme.typography.bodyLarge)
+                Text(stringResource(R.string.empty_artist_detail), style = MaterialTheme.typography.bodyLarge)
             }
             return
         }
 
         val artistListState = rememberLazyListState()
-        val hasAlbumsStrip = artistAlbums.isNotEmpty()
+        val hasAlbumsStrip = sortedArtistAlbums.isNotEmpty()
         val headerCount = if (hasAlbumsStrip) 2 else 1
 
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
@@ -1344,10 +1579,13 @@ fun ArtistDetailScreen(
                             fontWeight = FontWeight.Bold,
                             textAlign = TextAlign.Center
                         )
-                        val albumLabel = if (artist.albumCount == 1) "1 álbum" else "${artist.albumCount} álbumes"
-                        val trackLabel = if (artist.tracks.size == 1) "1 canción" else "${artist.tracks.size} canciones"
                         Text(
-                            text = "$albumLabel · $trackLabel · ${formatDuration(artist.totalDurationMs)}",
+                            text = stringResource(
+                                R.string.label_album_summary,
+                                stringResource(R.string.label_artist_album_count, artist.albumCount),
+                                stringResource(R.string.label_track_count_plain, artist.tracks.size),
+                                formatDuration(artist.totalDurationMs)
+                            ),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center
@@ -1364,7 +1602,7 @@ fun ArtistDetailScreen(
                             ) {
                                 Icon(Icons.Rounded.PlayArrow, contentDescription = null)
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Reproducir")
+                                Text(stringResource(R.string.action_play))
                             }
                             OutlinedButton(
                                 onClick = { onShuffleArtist(artist.tracks) },
@@ -1372,7 +1610,7 @@ fun ArtistDetailScreen(
                             ) {
                                 Icon(Icons.Rounded.Shuffle, contentDescription = null)
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Aleatorio")
+                                Text(stringResource(R.string.action_shuffle))
                             }
                         }
                     }
@@ -1386,18 +1624,72 @@ fun ArtistDetailScreen(
                                 .padding(vertical = 6.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text(
-                                text = "Álbumes",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.nav_albums),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Box {
+                                    OutlinedButton(
+                                        onClick = { albumSortMenuExpanded = true },
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                        modifier = Modifier.testTag("artist_album_sort_button")
+                                    ) {
+                                        Text(
+                                            text = stringResource(
+                                                when (albumSortOrder) {
+                                                    ArtistAlbumSortOrder.CHRONOLOGICAL -> R.string.settings_album_sort_chronological
+                                                    ArtistAlbumSortOrder.ALPHABETICAL -> R.string.settings_album_sort_alphabetical
+                                                    ArtistAlbumSortOrder.MOST_PLAYED -> R.string.settings_album_sort_most_played
+                                                }
+                                            ),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            maxLines = 1
+                                        )
+                                        Icon(
+                                            Icons.Rounded.ArrowDropDown,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                    DropdownMenu(
+                                        expanded = albumSortMenuExpanded,
+                                        onDismissRequest = { albumSortMenuExpanded = false }
+                                    ) {
+                                        ArtistAlbumSortOrder.entries.forEach { order ->
+                                            DropdownMenuItem(
+                                                text = {
+                                                    Text(
+                                                        stringResource(
+                                                            when (order) {
+                                                                ArtistAlbumSortOrder.CHRONOLOGICAL -> R.string.settings_album_sort_chronological
+                                                                ArtistAlbumSortOrder.ALPHABETICAL -> R.string.settings_album_sort_alphabetical
+                                                                ArtistAlbumSortOrder.MOST_PLAYED -> R.string.settings_album_sort_most_played
+                                                            }
+                                                        )
+                                                    )
+                                                },
+                                                onClick = {
+                                                    albumSortMenuExpanded = false
+                                                    onAlbumSortOrderChange(order)
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                             LazyRow(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 items(
-                                    items = artistAlbums,
+                                items = sortedArtistAlbums,
                                     key = { it.albumName },
                                     contentType = { "artist_album_card" }
                                 ) { album ->
@@ -1430,7 +1722,7 @@ fun ArtistDetailScreen(
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                             Text(
-                                                text = "${album.tracks.size} pistas",
+                                                text = stringResource(R.string.label_track_count_plain, album.tracks.size),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 maxLines = 1
@@ -1466,10 +1758,33 @@ fun ArtistDetailScreen(
                 itemCount = artist.tracks.size,
                 headerItemCount = headerCount,
                 bottomPadding = bottomContentPadding.calculateBottomPadding() + 16.dp,
-                bubbleLabelForTrackIndex = { idx ->
-                    artist.tracks.getOrNull(idx)?.title?.firstOrNull()?.uppercaseChar()?.toString()
-                },
+                bubbleLabelForTrackIndex = null,
                 modifier = Modifier.align(Alignment.CenterEnd)
+            )
+        }
+    }
+}
+
+@Composable
+private fun AlbumOverflowMenu(onEdit: () -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        IconButton(
+            onClick = { expanded = true },
+            modifier = Modifier.testTag("album_card_overflow")
+        ) {
+            Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.label_more_options))
+        }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false }
+        ) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.menu_edit_album_metadata)) },
+                onClick = {
+                    expanded = false
+                    onEdit()
+                }
             )
         }
     }
@@ -1499,7 +1814,7 @@ object FolderBrowserTree {
     private val emulatedRootRegex = Regex("^/(?:storage/emulated/\\d+|storage/self/primary|mnt/sdcard|sdcard)/+", RegexOption.IGNORE_CASE)
     private val genericStoragePrefixRegex = Regex("^/storage/+", RegexOption.IGNORE_CASE)
 
-    fun normalizeSegments(track: AudioTrack): List<String> {
+    fun normalizeSegments(track: AudioTrack, defaultFolderName: String): List<String> {
         val rawPath = track.filePath.trim().replace('\\', '/')
         if (rawPath.isNotEmpty() && rawPath.contains('/')) {
             val dirPath = rawPath.substringBeforeLast('/', "")
@@ -1512,12 +1827,13 @@ object FolderBrowserTree {
                 .filter { it.isNotEmpty() }
             if (segments.isNotEmpty()) return segments
         }
-        return listOf(track.folderName.ifBlank { "Música" })
+        return listOf(track.folderName.ifBlank { defaultFolderName })
     }
 
     fun buildView(
         folders: List<FolderGroup>,
-        currentSegments: List<String>
+        currentSegments: List<String>,
+        defaultFolderName: String
     ): FolderBrowserSnapshot {
         val directTracks = ArrayList<AudioTrack>()
         val subtreeTracks = ArrayList<AudioTrack>()
@@ -1535,7 +1851,7 @@ object FolderBrowserTree {
 
         for (group in folders) {
             for (track in group.tracks) {
-                val segments = normalizeSegments(track)
+                val segments = normalizeSegments(track, defaultFolderName)
                 if (segments.size < currentSegments.size) continue
                 if (currentSegments.isNotEmpty() && segments.subList(0, currentSegments.size) != currentSegments) {
                     continue

@@ -12,7 +12,9 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.Player
 import com.example.BuildConfig
+import com.example.R
 import com.example.ai.DeepSeekLyricsTranslator
+import com.example.ai.DeepLLyricsTranslator
 import com.example.ai.DeepSeekTestUiState
 import com.example.ai.LyricsTranslationCoordinator
 import com.example.ai.LyricsTranslationLanguage
@@ -147,6 +149,9 @@ data class AppUpdateUiState(
 )
 
 class SonoraViewModel(application: Application) : AndroidViewModel(application) {
+    private fun localizedString(resourceId: Int, vararg formatArgs: Any): String =
+        getApplication<Application>().getString(resourceId, *formatArgs)
+
 
     @Suppress("unused")
     private val httpClientsInitialized = com.example.data.remote.SharedHttpClients.init(application)
@@ -235,6 +240,9 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
     private val _preferredTranslationEngine = MutableStateFlow(preferencesStore.loadTranslationEngine())
     val preferredTranslationEngine: StateFlow<TranslationEngine> = _preferredTranslationEngine
 
+    private val _deepLApiKey = MutableStateFlow(preferencesStore.loadDeepLApiKey())
+    val deepLApiKey: StateFlow<String> = _deepLApiKey.asStateFlow()
+
     private val _deepSeekApiKey = MutableStateFlow(preferencesStore.loadDeepSeekApiKey())
     val deepSeekApiKey: StateFlow<String> = _deepSeekApiKey.asStateFlow()
 
@@ -268,9 +276,19 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
     private val deepSeekTranslator = DeepSeekLyricsTranslator(
         apiKeyProvider = { preferencesStore.loadDeepSeekApiKey() }
     )
+    private val deepLTranslator = DeepLLyricsTranslator(
+        apiKeyProvider = { preferencesStore.loadDeepLApiKey() },
+        missingApiKeyMessageProvider = {
+            localizedString(R.string.message_deepl_api_key_required)
+        },
+        rejectedApiKeyMessageProvider = { code ->
+            localizedString(R.string.message_deepl_api_key_rejected, code)
+        }
+    )
 
     private val lyricsTranslationCoordinator = LyricsTranslationCoordinator(
         scope = viewModelScope,
+        deepLTranslator = deepLTranslator,
         deepSeekTranslator = deepSeekTranslator,
         onPersistTranslation = { trackId, language, translated ->
             repository.saveLyricsTranslation(trackId, language, translated)
@@ -417,7 +435,8 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
             .groupBy { it.album }
             .map { (albumName, albumTracks) ->
                 val sortedAlbumTracks = albumTracks.sortedWith(
-                    compareBy<AudioTrack> { if (it.trackNumber > 0) it.trackNumber else Int.MAX_VALUE }
+                    compareBy<AudioTrack> { it.discNumber.coerceAtLeast(1) }
+                        .thenBy { if (it.trackNumber > 0) it.trackNumber else Int.MAX_VALUE }
                         .thenBy { it.title.lowercase() }
                 )
                 AlbumGroup(
@@ -438,7 +457,7 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
         val artistDisplayNames = LinkedHashMap<String, String>()
         tracks.forEach { track ->
             val resolvedArtists = ArtistSplitter.splitArtists(
-                rawArtist = track.artist.ifBlank { "Artista desconocido" },
+                rawArtist = track.artist.ifBlank { localizedString(R.string.label_unknown_artist) },
                 settings = splitSettings
             )
             resolvedArtists.forEach { artistName ->
@@ -470,7 +489,7 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
             .sortedBy { it.artistName.lowercase() }
 
         val genres = tracks
-            .groupBy { it.genre.ifBlank { "Sin género" } }
+            .groupBy { it.genre.ifBlank { localizedString(R.string.label_unknown_genre) } }
             .map { (genreName, genreTracks) ->
                 GenreGroup(
                     genreName = genreName,
@@ -481,7 +500,7 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
             .sortedBy { it.genreName.lowercase() }
 
         val folders = bundle.unfilteredTracks
-            .groupBy { it.folderName.ifBlank { "Música" } }
+            .groupBy { it.folderName.ifBlank { localizedString(R.string.label_music_folder) } }
             .map { (folderName, folderTracks) ->
                 FolderGroup(
                     folderName = folderName,
@@ -784,9 +803,9 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             val added = repository.addSdCardFolder(treeUri)
             snackbarFlow.value = if (added != null) {
-                "Carpeta «${added.displayName}» vinculada (${added.trackCount} pistas)"
+                localizedString(R.string.message_folder_linked, added.displayName, added.trackCount)
             } else {
-                "No se pudo vincular la carpeta seleccionada"
+                localizedString(R.string.message_folder_link_failed)
             }
         }
     }
@@ -795,13 +814,13 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
         val displayName = uiState.value.sdCardFolders
             .firstOrNull { it.treeUri == treeUri }
             ?.displayName
-            ?: "Carpeta SD"
+            ?: localizedString(R.string.label_sd_card_folder)
         // Optimistic immediate UI update without blocking the rest of the app
         removingSdFoldersFlow.value = removingSdFoldersFlow.value + (treeUri to displayName)
         viewModelScope.launch {
             try {
                 repository.removeSdCardFolder(treeUri)
-                snackbarFlow.value = "Carpeta «$displayName» quitada"
+                snackbarFlow.value = localizedString(R.string.message_folder_unlinked, displayName)
             } finally {
                 removingSdFoldersFlow.value = removingSdFoldersFlow.value - treeUri
             }
@@ -813,10 +832,10 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             val count = repository.importAudioFiles(uris)
             snackbarFlow.value = if (count > 0) {
-                if (count == 1) "Se importó 1 canción a tu biblioteca"
-                else "Se importaron $count canciones a tu biblioteca"
+                if (count == 1) localizedString(R.string.message_song_imported)
+                else localizedString(R.string.message_songs_imported, count)
             } else {
-                "Solo se admiten formatos de audio compatibles (MP3, FLAC, WAV, AAC, OGG)"
+                localizedString(R.string.message_unsupported_audio_formats)
             }
         }
     }
@@ -870,21 +889,21 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
 
     fun playNext(track: AudioTrack) {
         playbackController.playNext(track)
-        snackbarFlow.value = "«${track.title}» sonará a continuación"
+        snackbarFlow.value = localizedString(R.string.message_play_next, track.title)
     }
 
     fun enqueueTrack(track: AudioTrack) {
         playbackController.enqueueTrack(track)
-        snackbarFlow.value = "«${track.title}» agregada a la cola"
+        snackbarFlow.value = localizedString(R.string.message_added_to_queue, track.title)
     }
 
     fun enqueueTracks(tracks: List<AudioTrack>) {
         if (tracks.isEmpty()) return
         playbackController.enqueueTracks(tracks)
         snackbarFlow.value = if (tracks.size == 1) {
-            "«${tracks.first().title}» agregada a la cola"
+            localizedString(R.string.message_added_to_queue, tracks.first().title)
         } else {
-            "${tracks.size} canciones agregadas a la cola"
+            localizedString(R.string.message_tracks_added_to_queue, tracks.size)
         }
     }
 
@@ -1001,12 +1020,12 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
 
     fun resetAppearanceToDefaults() {
         updateUiCustomization(UiCustomizationConfig())
-        snackbarFlow.value = "Personalización restablecida a los valores predeterminados"
+        snackbarFlow.value = localizedString(R.string.message_customization_reset)
     }
 
     fun suggestThemeFileName(): String {
         val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
-        return "davoo_tema_$stamp.json"
+        return localizedString(R.string.filename_theme_export, stamp)
     }
 
     fun exportThemeJsonString(): String = UiCustomizationJson.exportJson(_uiCustomization.value)
@@ -1017,7 +1036,7 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
                 runCatching {
                     val serialized = exportThemeJsonString()
                     val out = getApplication<Application>().contentResolver.openOutputStream(uri)
-                        ?: throw IllegalStateException("No se pudo abrir el archivo de destino")
+                        ?: throw IllegalStateException(localizedString(R.string.message_output_file_open_failed))
                     out.use { stream ->
                         stream.write(serialized.toByteArray(Charsets.UTF_8))
                         stream.flush()
@@ -1025,9 +1044,9 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
                 }
             }
             result.onSuccess {
-                snackbarFlow.value = "Tema exportado en formato JSON"
+                snackbarFlow.value = localizedString(R.string.message_theme_exported)
             }.onFailure { err ->
-                snackbarFlow.value = err.message ?: "No se pudo exportar el tema"
+                snackbarFlow.value = err.message ?: localizedString(R.string.message_theme_export_failed)
             }
         }
     }
@@ -1038,7 +1057,7 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
                 runCatching {
                     getApplication<Application>().contentResolver.openInputStream(uri)?.use { stream ->
                         stream.bufferedReader(Charsets.UTF_8).readText()
-                    } ?: throw IllegalStateException("No se pudo leer el archivo seleccionado")
+                    } ?: throw IllegalStateException(localizedString(R.string.message_selected_file_read_failed))
                 }
             }
             rawResult.onSuccess { raw ->
@@ -1046,9 +1065,9 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
                     is UiConfigImportResult.Success -> {
                         updateUiCustomization(imported.config)
                         snackbarFlow.value = if (imported.warnings.isEmpty()) {
-                            "Tema JSON importado y aplicado"
+                            localizedString(R.string.message_theme_imported)
                         } else {
-                            "Tema importado (${imported.warnings.size} ajustes normalizados)"
+                            localizedString(R.string.message_theme_imported_warnings, imported.warnings.size)
                         }
                     }
                     is UiConfigImportResult.Error -> {
@@ -1056,7 +1075,7 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
                     }
                 }
             }.onFailure { err ->
-                snackbarFlow.value = err.message ?: "No se pudo leer el archivo de tema"
+                snackbarFlow.value = err.message ?: localizedString(R.string.message_theme_read_failed)
             }
         }
     }
@@ -1066,9 +1085,9 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
         if (result is UiConfigImportResult.Success) {
             updateUiCustomization(result.config)
             snackbarFlow.value = if (result.warnings.isEmpty()) {
-                "Tema JSON importado y aplicado"
+                localizedString(R.string.message_theme_imported)
             } else {
-                "Tema importado (${result.warnings.size} ajustes normalizados)"
+                localizedString(R.string.message_theme_imported_warnings, result.warnings.size)
             }
         } else if (result is UiConfigImportResult.Error) {
             snackbarFlow.value = result.reason
@@ -1078,7 +1097,7 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
 
     fun suggestBackupFileName(): String {
         val stamp = SimpleDateFormat("yyyyMMdd_HHmm", Locale.US).format(Date())
-        return "davoo_player_respaldo_$stamp.json"
+        return localizedString(R.string.filename_backup_export, stamp)
     }
 
     fun exportBackupToUri(uri: Uri) {
@@ -1087,10 +1106,9 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             try {
                 backupManager.exportToUri(uri).onSuccess { payload ->
-                    snackbarFlow.value =
-                        "Respaldo exportado (${payload.playlists.size} listas y ajustes)"
+                    snackbarFlow.value = localizedString(R.string.message_backup_exported, payload.playlists.size)
                 }.onFailure { err ->
-                    snackbarFlow.value = err.message ?: "No se pudo exportar la copia de seguridad"
+                    snackbarFlow.value = err.message ?: localizedString(R.string.message_backup_export_failed)
                 }
             } finally {
                 _isBackupBusy.value = false
@@ -1123,9 +1141,9 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
                         )
                     }
                     snackbarFlow.value =
-                        "Respaldo restaurado (${restored.playlistsRestored} listas, tema y ajustes)"
+                        localizedString(R.string.message_backup_restored, restored.playlistsRestored)
                 }.onFailure { err ->
-                    snackbarFlow.value = err.message ?: "Archivo de respaldo inválido o dañado"
+                    snackbarFlow.value = err.message ?: localizedString(R.string.message_backup_invalid)
                 }
             } finally {
                 _isBackupBusy.value = false
@@ -1138,9 +1156,9 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
         if (trimmed.isEmpty()) return
         val profile = HeadphoneEqProfile(
             id = "custom_${System.currentTimeMillis()}",
-            brand = "Personal",
+            brand = localizedString(R.string.label_personal),
             model = trimmed,
-            formFactor = "Perfil guardado",
+            formFactor = localizedString(R.string.label_saved_profile),
             preampDb = settings.preampDb.coerceIn(-12f, 12f),
             bandGainsMb = EqPreset.normalizeToTenBands(settings.bandGainsMb),
             isCustom = true
@@ -1155,7 +1173,7 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
             ),
             immediate = true
         )
-        snackbarFlow.value = "Perfil «$trimmed» guardado"
+        snackbarFlow.value = localizedString(R.string.message_eq_profile_saved, trimmed)
     }
 
     fun deleteCustomEqProfile(profileId: String) {
@@ -1167,7 +1185,7 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
                 immediate = true
             )
         }
-        snackbarFlow.value = "Perfil personalizado eliminado"
+        snackbarFlow.value = localizedString(R.string.message_eq_profile_deleted)
     }
 
     fun renameCustomEqProfile(profileId: String, newName: String) {
@@ -1183,7 +1201,7 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
                 immediate = true
             )
         }
-        snackbarFlow.value = "Perfil renombrado a «$cleanName»"
+        snackbarFlow.value = localizedString(R.string.message_eq_profile_renamed, cleanName)
     }
 
     fun importAutoEqProfileFromUri(uri: Uri) {
@@ -1204,9 +1222,9 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
                     }.getOrNull() ?: uri.lastPathSegment
                     val rawText = appContext.contentResolver.openInputStream(uri)?.use { stream ->
                         stream.bufferedReader(Charsets.UTF_8).readText()
-                    } ?: error("No se pudo leer el archivo seleccionado")
+                    } ?: error(localizedString(R.string.message_selected_file_read_failed))
                     com.example.model.AutoEqGraphicEqParser.parseGraphicEqTxt(rawText, rawName)
-                        ?: error("El archivo no tiene formato AutoEq GraphicEQ válido")
+                        ?: error(localizedString(R.string.message_invalid_autoeq_format))
                 }
             }
             result.onSuccess { profile ->
@@ -1223,9 +1241,9 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
                     ),
                     immediate = true
                 )
-                snackbarFlow.value = "Perfil AutoEq «${profile.model}» importado y activado"
+                snackbarFlow.value = localizedString(R.string.message_autoeq_imported, profile.model)
             }.onFailure { err ->
-                snackbarFlow.value = err.message ?: "No se pudo importar el archivo AutoEq"
+                snackbarFlow.value = err.message ?: localizedString(R.string.message_autoeq_import_failed)
             }
         }
     }
@@ -1233,15 +1251,15 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
     fun startSleepTimer(minutes: Int?, afterCurrentTrack: Boolean) {
         playbackController.startSleepTimer(minutes, afterCurrentTrack)
         snackbarFlow.value = if (afterCurrentTrack) {
-            "La música se detendrá al terminar esta canción"
+            localizedString(R.string.message_sleep_after_track)
         } else if (minutes != null) {
-            "Temporizador configurado a $minutes min"
+            localizedString(R.string.message_sleep_timer_set, minutes)
         } else null
     }
 
     fun cancelSleepTimer() {
         playbackController.cancelSleepTimer()
-        snackbarFlow.value = "Temporizador cancelado"
+        snackbarFlow.value = localizedString(R.string.message_sleep_timer_cancelled)
     }
 
     // Favorites, Tags, Lyrics & Folder Exclusion
@@ -1251,9 +1269,9 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             val isNowFav = repository.setFavorite(track.id, targetFavorite)
             snackbarFlow.value = if (isNowFav) {
-                "«${track.title}» añadida a Favoritas"
+                localizedString(R.string.message_added_to_favorites, track.title)
             } else {
-                "«${track.title}» quitada de Favoritas"
+                localizedString(R.string.message_removed_from_favorites, track.title)
             }
         }
     }
@@ -1261,7 +1279,7 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
     fun clearPlayHistory() {
         viewModelScope.launch {
             repository.clearPlayHistory()
-            snackbarFlow.value = "Historial de reproducciones borrado"
+            snackbarFlow.value = localizedString(R.string.message_play_history_cleared)
         }
     }
 
@@ -1288,7 +1306,7 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
                 trackNumber = trackNumber,
                 customArtworkUri = customArtworkUri
             )
-            snackbarFlow.value = "Etiquetas actualizadas en tu biblioteca"
+            snackbarFlow.value = localizedString(R.string.message_library_tags_updated)
         }
     }
 
@@ -1300,13 +1318,13 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
                 playbackController.refreshTrackReferences(listOf(outcome.updatedTrack))
                 snackbarFlow.value = when {
                     outcome.renamedFile && outcome.physicalTagsWritten ->
-                        "Archivo renombrado y etiquetas guardadas"
+                        localizedString(R.string.message_file_renamed_tags_saved)
                     outcome.renamedFile ->
-                        "Archivo renombrado y actualizado en tu biblioteca"
+                        localizedString(R.string.message_file_renamed_library_updated)
                     outcome.physicalTagsWritten ->
-                        "Etiquetas guardadas en el archivo"
+                        localizedString(R.string.message_tags_saved_file)
                     else ->
-                        "Etiquetas actualizadas en tu biblioteca"
+                        localizedString(R.string.message_library_tags_updated)
                 }
             }
             is PhysicalTagEditOutcome.Failure -> {
@@ -1333,10 +1351,10 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             if (currentlyExcluded) {
                 repository.includeFolder(folderName)
-                snackbarFlow.value = "Carpeta «$folderName» incluida en la biblioteca"
+                snackbarFlow.value = localizedString(R.string.message_folder_included, folderName)
             } else {
                 repository.excludeFolder(folderName)
-                snackbarFlow.value = "Carpeta «$folderName» ocultada de la biblioteca"
+                snackbarFlow.value = localizedString(R.string.message_folder_hidden, folderName)
             }
         }
     }
@@ -1404,15 +1422,26 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
         preferencesStore.saveTranslationEngine(engine)
     }
 
+    fun saveDeepLApiKey(apiKey: String) {
+        val trimmed = apiKey.trim()
+        preferencesStore.saveDeepLApiKey(trimmed)
+        _deepLApiKey.value = trimmed
+        snackbarFlow.value = if (trimmed.isNotEmpty()) {
+            localizedString(R.string.message_deepl_key_saved)
+        } else {
+            localizedString(R.string.message_deepl_key_removed)
+        }
+    }
+
     fun saveDeepSeekApiKey(apiKey: String) {
         val trimmed = apiKey.trim()
         preferencesStore.saveDeepSeekApiKey(trimmed)
         _deepSeekApiKey.value = trimmed
         _deepSeekConnectionTestState.value = DeepSeekTestUiState.Idle
         snackbarFlow.value = if (trimmed.isNotEmpty()) {
-            "API Key de DeepSeek guardada en este dispositivo"
+            localizedString(R.string.message_deepseek_key_saved)
         } else {
-            "API Key de DeepSeek eliminada"
+            localizedString(R.string.message_deepseek_key_removed)
         }
     }
 
@@ -1430,7 +1459,7 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
                 _deepSeekConnectionTestState.value = DeepSeekTestUiState.Success(msg)
             }.onFailure { err ->
                 _deepSeekConnectionTestState.value = DeepSeekTestUiState.Error(
-                    err.message ?: "No se pudo verificar la conexión con DeepSeek."
+                    err.message ?: localizedString(R.string.message_deepseek_connection_failed)
                 )
             }
         }
@@ -1477,9 +1506,9 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
                     language = targetLanguage,
                     translatedLyrics = aligned
                 )
-                snackbarFlow.value = "Traducción guardada sin conexión para «${track.title}»"
+                snackbarFlow.value = localizedString(R.string.message_translation_saved_offline, track.title)
             } else {
-                snackbarFlow.value = "Pega al menos una línea de traducción válida"
+                snackbarFlow.value = localizedString(R.string.message_translation_invalid)
             }
         }
     }
@@ -1488,7 +1517,7 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             repository.clearSavedLyricsTranslation(track.id)
             lyricsTranslationCoordinator.invalidateTrack(track.id)
-            snackbarFlow.value = "Traducción guardada eliminada"
+            snackbarFlow.value = localizedString(R.string.message_translation_removed)
         }
     }
 
@@ -1499,9 +1528,9 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
             lyricsTranslationCoordinator.invalidateTrack(track.id)
         }
         snackbarFlow.value = if (result != null) {
-            "Letra .lrc guardada para «${track.title}»"
+            localizedString(R.string.message_lyrics_saved_from_lrc, track.title)
         } else {
-            "No se encontró letra válida en el archivo .lrc"
+            localizedString(R.string.message_no_valid_lyrics_in_lrc)
         }
         return result
     }
@@ -1510,7 +1539,7 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
         val fallback = repository.clearSavedLyrics(track)
         cacheSessionLyrics(track.id, fallback)
         lyricsTranslationCoordinator.invalidateTrack(track.id)
-        snackbarFlow.value = "Letra guardada eliminada"
+        snackbarFlow.value = localizedString(R.string.message_saved_lyrics_removed)
         return fallback
     }
 
@@ -1525,14 +1554,14 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
             lyricsTranslationCoordinator.invalidateTrack(track.id)
             snackbarFlow.value = when {
                 outcome.savedSidecarFile && !outcome.sidecarFileName.isNullOrBlank() ->
-                    "Letra guardada en la app y en «${outcome.sidecarFileName}»"
+                    localizedString(R.string.message_lyrics_saved_app_and_file, outcome.sidecarFileName)
                 outcome.scopedStorageBlocked ->
-                    "Letra guardada en la app (Android restringe escritura .lrc en esa carpeta; usa Exportar .lrc si la necesitas fuera)"
+                    localizedString(R.string.message_lyrics_saved_scoped_storage)
                 else ->
-                    "Letra guardada correctamente para «${track.title}»"
+                    localizedString(R.string.message_lyrics_saved, track.title)
             }
         } else {
-            snackbarFlow.value = "Agrega al menos una línea válida antes de guardar"
+            snackbarFlow.value = localizedString(R.string.message_lyrics_empty)
         }
         return outcome.lyrics
     }
@@ -1549,12 +1578,12 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
         val alreadyBuiltIn = ArtistSplitter.BUILT_IN_EXCEPTIONS.any { it.equals(cleaned, ignoreCase = true) }
         val alreadyCustom = current.customExceptions.any { it.equals(cleaned, ignoreCase = true) }
         if (alreadyBuiltIn || alreadyCustom) {
-            snackbarFlow.value = "«$cleaned» ya está en la lista blanca"
+            snackbarFlow.value = localizedString(R.string.message_artist_already_whitelisted, cleaned)
             return
         }
         val updated = current.copy(customExceptions = current.customExceptions + cleaned)
         updateArtistSplitSettings(updated)
-        snackbarFlow.value = "«$cleaned» añadido a excepciones de artistas"
+        snackbarFlow.value = localizedString(R.string.message_artist_added_exception, cleaned)
     }
 
     fun removeArtistSplitException(name: String) {
@@ -1594,9 +1623,9 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
         if (saved != null) {
             cacheSessionLyrics(track.id, saved)
             lyricsTranslationCoordinator.invalidateTrack(track.id)
-            snackbarFlow.value = "Letra guardada sin conexión para «${track.title}»"
+            snackbarFlow.value = localizedString(R.string.message_lyrics_saved_offline, track.title)
         } else {
-            snackbarFlow.value = "No se pudo procesar la letra seleccionada"
+            snackbarFlow.value = localizedString(R.string.message_lyrics_process_failed)
         }
         return saved
     }
@@ -1609,11 +1638,11 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
         }
         snackbarFlow.value = when {
             outcome.lyrics != null && outcome.providerLabel != null ->
-                "Letra descargada desde ${outcome.providerLabel} para «${track.title}»"
+                localizedString(R.string.message_lyrics_downloaded_from, outcome.providerLabel, track.title)
             outcome.networkError != null ->
-                "No se pudo conectar para recargar la letra"
+                localizedString(R.string.message_lyrics_reload_connection_failed)
             else ->
-                "No se encontró letra en línea para «${track.title}»"
+                localizedString(R.string.message_lyrics_online_not_found, track.title)
         }
         return outcome.lyrics
     }
@@ -1662,9 +1691,9 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             val ok = repository.exportLyricsLrcToUri(uri, lrcContent)
             snackbarFlow.value = if (ok) {
-                "Archivo .lrc exportado correctamente"
+                localizedString(R.string.message_lrc_exported)
             } else {
-                "No se pudo guardar el archivo .lrc"
+                localizedString(R.string.message_lrc_export_failed)
             }
         }
     }
@@ -1710,7 +1739,7 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
             } catch (err: Throwable) {
                 _shareExportState.value = ShareExportUiState.Error(
                     err.message?.takeIf { it.isNotBlank() }
-                        ?: "No se pudo generar el clip para compartir"
+                        ?: localizedString(R.string.message_share_clip_failed)
                 )
             }
         }
@@ -1723,11 +1752,12 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
             try {
                 LyricsVideoExporter.saveClipToPublicStorage(getApplication(), ready)
                     .onSuccess { savedLabel ->
-                        _savedShareClipNotice.value = "Guardado en $savedLabel"
-                        snackbarFlow.value = "Guardado en $savedLabel"
+                        val savedMessage = localizedString(R.string.message_saved_to_location, savedLabel)
+                        _savedShareClipNotice.value = savedMessage
+                        snackbarFlow.value = savedMessage
                     }
                     .onFailure { err ->
-                        snackbarFlow.value = err.message ?: "No se pudo guardar el clip en el dispositivo"
+                        snackbarFlow.value = err.message ?: localizedString(R.string.message_share_clip_save_failed)
                     }
             } finally {
                 _isSavingShareClip.value = false
@@ -1771,12 +1801,12 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
             if (initialTracks.isNotEmpty()) {
                 val added = repository.addTracksToPlaylist(id, initialTracks)
                 snackbarFlow.value = if (added == 1) {
-                    "Lista «$trimmed» creada con «${initialTracks.first().title}»"
+                    localizedString(R.string.message_playlist_created_with_track, trimmed, initialTracks.first().title)
                 } else {
-                    "Lista «$trimmed» creada con $added canciones"
+                    localizedString(R.string.message_playlist_created_with_tracks, trimmed, added)
                 }
             } else {
-                snackbarFlow.value = "Lista «$trimmed» creada"
+                snackbarFlow.value = localizedString(R.string.message_playlist_created, trimmed)
             }
         }
     }
@@ -1784,14 +1814,14 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
     fun updatePlaylist(playlistId: Long, name: String, description: String) {
         viewModelScope.launch {
             repository.updatePlaylist(playlistId, name, description)
-            snackbarFlow.value = "Lista actualizada"
+            snackbarFlow.value = localizedString(R.string.message_playlist_updated)
         }
     }
 
     fun deletePlaylist(playlistId: Long) {
         viewModelScope.launch {
             repository.deletePlaylist(playlistId)
-            snackbarFlow.value = "Lista eliminada"
+            snackbarFlow.value = localizedString(R.string.message_playlist_deleted)
         }
     }
 
@@ -1800,9 +1830,9 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             val added = repository.addTracksToPlaylist(playlistId, tracks)
             snackbarFlow.value = if (added == 1) {
-                "1 canción agregada a «$playlistName»"
+                localizedString(R.string.message_song_added_to_playlist, playlistName)
             } else {
-                "$added canciones agregadas a «$playlistName»"
+                localizedString(R.string.message_songs_added_to_playlist, added, playlistName)
             }
         }
     }
@@ -1810,7 +1840,7 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
     fun removeTrackFromPlaylist(playlistId: Long, entryId: Long) {
         viewModelScope.launch {
             repository.removeTrackFromPlaylist(playlistId, entryId)
-            snackbarFlow.value = "Canción quitada de la lista"
+            snackbarFlow.value = localizedString(R.string.message_song_removed_from_playlist)
         }
     }
 
@@ -1819,9 +1849,9 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             val removed = repository.removeTracksFromPlaylist(playlistId, entryIds)
             snackbarFlow.value = if (removed == 1) {
-                "1 canción quitada de la lista"
+                localizedString(R.string.message_song_removed_from_playlist)
             } else {
-                "$removed canciones quitadas de la lista"
+                localizedString(R.string.message_songs_removed_from_playlist, removed)
             }
         }
     }
@@ -1833,9 +1863,9 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
             val count = repository.removeImportedTracksByUris(uris)
             if (showFeedback && count > 0) {
                 snackbarFlow.value = if (count == 1) {
-                    "1 canción quitada de tu biblioteca"
+                    localizedString(R.string.message_song_removed_from_library)
                 } else {
-                    "$count canciones quitadas de tu biblioteca"
+                    localizedString(R.string.message_songs_removed_from_library, count)
                 }
             }
         }
@@ -1854,9 +1884,9 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             val ok = repository.exportPlaylistM3uToUri(playlist, uri)
             snackbarFlow.value = if (ok) {
-                "Lista «${playlist.name}» exportada en formato .m3u"
+                localizedString(R.string.message_playlist_exported, playlist.name)
             } else {
-                "No se pudo exportar la lista"
+                localizedString(R.string.message_playlist_export_failed)
             }
         }
     }
@@ -1865,9 +1895,9 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             val (name, count) = repository.importPlaylistFromM3u(uri)
             snackbarFlow.value = if (count > 0) {
-                "Lista «$name» importada con $count canciones"
+                localizedString(R.string.message_playlist_imported, name, count)
             } else {
-                "No se encontraron coincidencias en tu biblioteca para «$name»"
+                localizedString(R.string.message_playlist_import_no_matches, name)
             }
         }
     }
@@ -1907,7 +1937,10 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
         if (!BuildConfig.ENABLE_GITHUB_UPDATER) return
         val normalized = AppUpdateChecker.normalizeRepoUrl(rawUrl)
         if (normalized.isEmpty()) {
-            snackbarFlow.value = "Ingresa un enlace válido de GitHub (ej. ${AppUpdateChecker.DEFAULT_GITHUB_REPO_URL})"
+            snackbarFlow.value = localizedString(
+                R.string.message_invalid_github_url,
+                AppUpdateChecker.DEFAULT_GITHUB_REPO_URL
+            )
             return
         }
         preferencesStore.saveGithubRepoUrl(normalized)
@@ -2041,12 +2074,12 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
                         shouldNotify = manual || lastNotifiedVersion != info.latestVersion,
                         dialogUpdate = if (shouldShowDialog) info else null,
                         clearAvailableUpdate = false,
-                        statusMessage = "Nueva versión v${info.latestVersion} disponible",
+                        statusMessage = localizedString(R.string.message_update_available, info.latestVersion),
                         manualSnackbar = null
                     )
                 }
                 is UpdateCheckResult.UpToDate -> {
-                    val msg = "Tienes la última versión (v${result.currentVersion})"
+                    val msg = localizedString(R.string.message_app_up_to_date, result.currentVersion)
                     UpdateEvaluationDecision(
                         persistSuccessfulCheckTimestamp = true,
                         shouldNotify = false,
@@ -2183,7 +2216,7 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
             it.contentUri.isNotBlank() && !it.contentUri.startsWith("http", ignoreCase = true)
         }
         if (tracks.isEmpty()) {
-            snackbarFlow.value = "No hay canciones locales para analizar"
+            snackbarFlow.value = localizedString(R.string.message_no_local_tracks_to_analyze)
             return
         }
         val onlyMissing = _replayGainScanState.value.onlyMissing
@@ -2265,9 +2298,9 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
                     )
                 }
                 snackbarFlow.value = if (analyzed > 0) {
-                    "ReplayGain calculado para $analyzed canciones"
+                    localizedString(R.string.message_replaygain_calculated, analyzed)
                 } else {
-                    "Biblioteca verificada sin nuevos cálculos pendientes"
+                    localizedString(R.string.message_replaygain_no_work)
                 }
             } catch (_: kotlinx.coroutines.CancellationException) {
                 if (pendingBatch.isNotEmpty()) {

@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import com.example.R
+import androidx.compose.ui.res.stringResource
 import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
@@ -129,53 +131,53 @@ private val quickColorSwatches = listOf(
     0xFFFFFFFFL  // Blanco Puro
 )
 
-private enum class StudioSection(val label: String) {
-    THEME_COLORS("Tema y colores"),
-    TYPOGRAPHY("Tipografía"),
-    SHAPES_ICONS("Formas e iconos"),
-    LISTS_NAV("Listas y barras"),
-    NOW_PLAYING("Reproductor"),
-    BACKUP_JSON("Importar/Exportar")
+private enum class StudioSection(val labelRes: Int) {
+    THEME_COLORS(R.string.studio_section_theme_colors),
+    TYPOGRAPHY(R.string.studio_section_typography),
+    SHAPES_ICONS(R.string.studio_section_shapes_icons),
+    LISTS_NAV(R.string.studio_section_lists_navigation),
+    NOW_PLAYING(R.string.studio_section_player),
+    BACKUP_JSON(R.string.studio_section_backup_json)
 }
 
 private enum class StudioColorTarget(
-    val label: String,
-    val description: String,
+    val labelRes: Int,
+    val descriptionRes: Int,
     val legacySlot: CustomizableColorSlot?
 ) {
     PRIMARY(
-        label = CustomizableColorSlot.PRIMARY.label,
-        description = CustomizableColorSlot.PRIMARY.description,
+        labelRes = CustomizableColorSlot.PRIMARY.labelRes,
+        descriptionRes = CustomizableColorSlot.PRIMARY.descriptionRes,
         legacySlot = CustomizableColorSlot.PRIMARY
     ),
     SECONDARY(
-        label = CustomizableColorSlot.SECONDARY.label,
-        description = CustomizableColorSlot.SECONDARY.description,
+        labelRes = CustomizableColorSlot.SECONDARY.labelRes,
+        descriptionRes = CustomizableColorSlot.SECONDARY.descriptionRes,
         legacySlot = CustomizableColorSlot.SECONDARY
     ),
     BACKGROUND(
-        label = CustomizableColorSlot.BACKGROUND.label,
-        description = CustomizableColorSlot.BACKGROUND.description,
+        labelRes = CustomizableColorSlot.BACKGROUND.labelRes,
+        descriptionRes = CustomizableColorSlot.BACKGROUND.descriptionRes,
         legacySlot = CustomizableColorSlot.BACKGROUND
     ),
     SURFACE(
-        label = CustomizableColorSlot.SURFACE.label,
-        description = CustomizableColorSlot.SURFACE.description,
+        labelRes = CustomizableColorSlot.SURFACE.labelRes,
+        descriptionRes = CustomizableColorSlot.SURFACE.descriptionRes,
         legacySlot = CustomizableColorSlot.SURFACE
     ),
     TEXT(
-        label = CustomizableColorSlot.TEXT.label,
-        description = CustomizableColorSlot.TEXT.description,
+        labelRes = CustomizableColorSlot.TEXT.labelRes,
+        descriptionRes = CustomizableColorSlot.TEXT.descriptionRes,
         legacySlot = CustomizableColorSlot.TEXT
     ),
     MINI_PLAYER_BG(
-        label = "Mini reproductor",
-        description = "Fondo personalizado de la barra inferior flotante",
+        labelRes = R.string.color_slot_mini_player,
+        descriptionRes = R.string.color_slot_mini_player_description,
         legacySlot = null
     ),
     SLIDER_TRACK(
-        label = "Barra de progreso",
-        description = "Color de fondo de la pista de progreso del reproductor",
+        labelRes = R.string.color_slot_slider_track,
+        descriptionRes = R.string.color_slot_slider_track_description,
         legacySlot = null
     )
 }
@@ -347,18 +349,23 @@ fun AppearanceCustomizationSheet(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.KeyboardArrowDown,
-                            contentDescription = "Cerrar personalización",
+                            contentDescription = stringResource(R.string.label_close_customization),
                             modifier = Modifier.size(28.dp)
                         )
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Personalización total",
+                            text = stringResource(R.string.label_customization_title),
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "${effectiveConfig.themeMode.label} · ${effectiveConfig.preset.label} · ${effectiveConfig.fontFamily.label}",
+                            text = stringResource(
+                                R.string.label_appearance_summary,
+                                stringResource(effectiveConfig.themeMode.labelRes),
+                                stringResource(effectiveConfig.preset.labelRes),
+                                stringResource(effectiveConfig.fontFamily.labelRes)
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -373,7 +380,7 @@ fun AppearanceCustomizationSheet(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.RestartAlt,
-                            contentDescription = "Restablecer valores por defecto",
+                            contentDescription = stringResource(R.string.label_reset_theme),
                             tint = MaterialTheme.colorScheme.primary
                         )
                     }
@@ -398,7 +405,7 @@ fun AppearanceCustomizationSheet(
                                     scrollState.animateScrollTo(targetY)
                                 }
                             },
-                            label = { Text(section.label, maxLines = 1) },
+                            label = { Text(stringResource(section.labelRes), maxLines = 1) },
                             modifier = Modifier.testTag("studio_jump_${section.name.lowercase()}")
                         )
                     }
@@ -414,7 +421,7 @@ fun AppearanceCustomizationSheet(
                 ) {
                     // 0. Live Interactive Preview Card
                     Text(
-                        text = "VISTA PREVIA EN VIVO",
+                        text = stringResource(R.string.label_live_preview),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.SemiBold
@@ -473,7 +480,7 @@ fun AppearanceCustomizationSheet(
                                     }
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = "Pista Hi-Res de ejemplo",
+                                            text = stringResource(R.string.label_example_hires_track),
                                             style = MaterialTheme.typography.titleSmall,
                                             color = ThemePalette.ensureMinimumContrast(
                                                 MaterialTheme.colorScheme.onSurface,
@@ -492,7 +499,7 @@ fun AppearanceCustomizationSheet(
                                                 color = MaterialTheme.colorScheme.secondaryContainer
                                             ) {
                                                 Text(
-                                                    text = "FLAC",
+                                                    text = stringResource(R.string.filter_flac),
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                                                     fontWeight = FontWeight.SemiBold,
@@ -500,7 +507,10 @@ fun AppearanceCustomizationSheet(
                                                 )
                                             }
                                             Text(
-                                                text = "24-bit · ${(effectiveConfig.textScale * 100f).roundToInt()}%",
+                                                text = stringResource(
+                                                    R.string.label_bit_depth_text_scale,
+                                                    (effectiveConfig.textScale * 100f).roundToInt()
+                                                ),
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = ThemePalette.ensureMinimumContrast(
                                                     MaterialTheme.colorScheme.onSurfaceVariant,
@@ -560,7 +570,7 @@ fun AppearanceCustomizationSheet(
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     Text(
-                                        text = "Acento primario",
+                                        text = stringResource(R.string.label_primary_accent),
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                                         fontWeight = FontWeight.SemiBold,
@@ -573,7 +583,7 @@ fun AppearanceCustomizationSheet(
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     Text(
-                                        text = "Acento secundario",
+                                        text = stringResource(R.string.label_secondary_accent),
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.onSecondaryContainer,
                                         fontWeight = FontWeight.SemiBold,
@@ -595,7 +605,7 @@ fun AppearanceCustomizationSheet(
                             },
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        StudioSectionHeader("1. TEMA Y COLORES")
+                        StudioSectionHeader(stringResource(R.string.studio_section_theme_colors))
 
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -615,7 +625,7 @@ fun AppearanceCustomizationSheet(
                                     },
                                     label = {
                                         Text(
-                                            text = mode.label,
+                                            text = stringResource(mode.labelRes),
                                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
                                         )
                                     },
@@ -625,11 +635,11 @@ fun AppearanceCustomizationSheet(
                         }
 
                         StudioSwitchCard(
-                            title = "Material You (Colores del sistema)",
+                            title = stringResource(R.string.label_material_you),
                             subtitle = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                "Usa la paleta dinámica de Android 12+ en botones y superficies"
+                                stringResource(R.string.label_material_you_available_desc)
                             } else {
-                                "Disponible en Android 12 o superior (se conserva para tu perfil)"
+                                stringResource(R.string.label_material_you_android_min_desc)
                             },
                             checked = effectiveConfig.materialYouEnabled,
                             onCheckedChange = { enabled ->
@@ -639,8 +649,8 @@ fun AppearanceCustomizationSheet(
                         )
 
                         StudioSwitchCard(
-                            title = "Colores dinámicos de carátula",
-                            subtitle = "Adapta acentos del reproductor, letras y barra flotante al álbum actual",
+                            title = stringResource(R.string.label_dynamic_artwork_colors),
+                            subtitle = stringResource(R.string.label_dynamic_artwork_desc),
                             checked = effectiveConfig.dynamicArtworkColors,
                             onCheckedChange = { enabled ->
                                 commitConfig(effectiveConfig.copy(dynamicArtworkColors = enabled))
@@ -649,7 +659,7 @@ fun AppearanceCustomizationSheet(
                         )
 
                         Text(
-                            text = "TEMAS PREDEFINIDOS",
+                            text = stringResource(R.string.label_preset_themes),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.SemiBold
@@ -704,7 +714,7 @@ fun AppearanceCustomizationSheet(
                                     },
                                     label = {
                                         Text(
-                                            text = preset.label,
+                                            text = stringResource(preset.labelRes),
                                             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
                                         )
                                     },
@@ -718,7 +728,7 @@ fun AppearanceCustomizationSheet(
                         }
 
                         Text(
-                            text = "ELEMENTO A EDITAR",
+                            text = stringResource(R.string.label_editing_item),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.SemiBold
@@ -758,7 +768,7 @@ fun AppearanceCustomizationSheet(
                                                 .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
                                         )
                                     },
-                                    label = { Text(target.label) },
+                                    label = { Text(stringResource(target.labelRes)) },
                                     colors = FilterChipDefaults.filterChipColors(
                                         selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
                                         selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
@@ -786,12 +796,12 @@ fun AppearanceCustomizationSheet(
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = selectedTarget.label,
+                                            text = stringResource(selectedTarget.labelRes),
                                             style = MaterialTheme.typography.titleSmall,
                                             fontWeight = FontWeight.SemiBold
                                         )
                                         Text(
-                                            text = selectedTarget.description,
+                                            text = stringResource(selectedTarget.descriptionRes),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -812,9 +822,9 @@ fun AppearanceCustomizationSheet(
                                     val ratio = ThemePalette.wcagContrastRatio(currentSlotColor, bgColor)
                                     val ratioLabel = String.format(Locale.US, "%.1f:1", ratio)
                                     val gradeLabel = when {
-                                        ratio >= 7.0f -> "WCAG AAA"
-                                        ratio >= 4.5f -> "WCAG AA"
-                                        else -> "Bajo contraste"
+                                        ratio >= 7.0f -> stringResource(R.string.label_wcag_aaa)
+                                        ratio >= 4.5f -> stringResource(R.string.label_wcag_aa)
+                                        else -> stringResource(R.string.label_low_contrast)
                                     }
 
                                     Row(
@@ -850,7 +860,7 @@ fun AppearanceCustomizationSheet(
                                                     modifier = Modifier.size(16.dp)
                                                 )
                                             },
-                                            label = { Text("Automático (WCAG)") },
+                                            label = { Text(stringResource(R.string.label_auto_wcag)) },
                                             modifier = Modifier.testTag("text_color_auto_wcag_chip")
                                         )
 
@@ -891,7 +901,7 @@ fun AppearanceCustomizationSheet(
                                                 modifier = Modifier.size(16.dp)
                                             )
                                         },
-                                        label = { Text("Automático según tema") },
+                                        label = { Text(stringResource(R.string.label_auto_theme)) },
                                         modifier = Modifier.testTag("token_auto_chip_${selectedTarget.name.lowercase()}")
                                     )
                                 }
@@ -992,7 +1002,7 @@ fun AppearanceCustomizationSheet(
                                             isHexError = filtered.removePrefix("#").isNotEmpty()
                                         }
                                     },
-                                    label = { Text("Código Hex (#RRGGBB)") },
+                                    label = { Text(stringResource(R.string.label_hex_color)) },
                                     singleLine = true,
                                     isError = isHexError,
                                     textStyle = MaterialTheme.typography.bodyMedium.copy(
@@ -1025,7 +1035,7 @@ fun AppearanceCustomizationSheet(
                             },
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        StudioSectionHeader("2. TIPOGRAFÍA")
+                        StudioSectionHeader(stringResource(R.string.studio_section_typography))
 
                         Surface(
                             shape = RoundedCornerShape(18.dp),
@@ -1037,7 +1047,7 @@ fun AppearanceCustomizationSheet(
                                 verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 Text(
-                                    text = "Familia de fuente",
+                                    text = stringResource(R.string.label_font_family),
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.SemiBold
                                 )
@@ -1050,7 +1060,7 @@ fun AppearanceCustomizationSheet(
                                         FilterChip(
                                             selected = selected,
                                             onClick = { commitConfig(effectiveConfig.copy(fontFamily = family)) },
-                                            label = { Text(family.label) },
+                                            label = { Text(stringResource(family.labelRes)) },
                                             modifier = Modifier.testTag("font_family_${family.name.lowercase()}")
                                         )
                                     }
@@ -1068,12 +1078,15 @@ fun AppearanceCustomizationSheet(
                                 ) {
                                     Column {
                                         Text(
-                                            text = "Tamaño global del texto",
+                                            text = stringResource(R.string.label_global_text_size),
                                             style = MaterialTheme.typography.titleSmall,
                                             fontWeight = FontWeight.SemiBold
                                         )
                                         Text(
-                                            text = "${(draftScale * 100f).roundToInt()}% (0.85x – 1.30x)",
+                                            text = stringResource(
+                                                R.string.label_text_scale_range,
+                                                (draftScale * 100f).roundToInt()
+                                            ),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.primary
                                         )
@@ -1085,7 +1098,7 @@ fun AppearanceCustomizationSheet(
                                         },
                                         modifier = Modifier.testTag("text_scale_reset_button")
                                     ) {
-                                        Text("100%")
+                                        Text(stringResource(R.string.label_percentage_full))
                                     }
                                 }
                                 Slider(
@@ -1125,7 +1138,7 @@ fun AppearanceCustomizationSheet(
                             },
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        StudioSectionHeader("3. FORMAS E ICONOS")
+                        StudioSectionHeader(stringResource(R.string.studio_section_shapes_icons))
 
                         Surface(
                             shape = RoundedCornerShape(18.dp),
@@ -1137,7 +1150,7 @@ fun AppearanceCustomizationSheet(
                                 verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 Text(
-                                    text = "Curvatura de tarjetas y botones",
+                                    text = stringResource(R.string.label_card_button_roundness),
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.SemiBold
                                 )
@@ -1150,7 +1163,7 @@ fun AppearanceCustomizationSheet(
                                         FilterChip(
                                             selected = selected,
                                             onClick = { commitConfig(effectiveConfig.copy(cornerStyle = corner)) },
-                                            label = { Text(corner.label) },
+                                            label = { Text(stringResource(corner.labelRes)) },
                                             modifier = Modifier.testTag("corner_style_${corner.name.lowercase()}")
                                         )
                                     }
@@ -1159,7 +1172,7 @@ fun AppearanceCustomizationSheet(
                                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
 
                                 Text(
-                                    text = "Estilo de iconos",
+                                    text = stringResource(R.string.label_icon_style),
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.SemiBold
                                 )
@@ -1179,7 +1192,7 @@ fun AppearanceCustomizationSheet(
                                                     modifier = Modifier.size(16.dp)
                                                 )
                                             },
-                                            label = { Text(style.label) },
+                                            label = { Text(stringResource(style.labelRes)) },
                                             modifier = Modifier.testTag("icon_style_${style.name.lowercase()}")
                                         )
                                     }
@@ -1199,7 +1212,7 @@ fun AppearanceCustomizationSheet(
                             },
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        StudioSectionHeader("4. LISTAS Y NAVEGACIÓN")
+                        StudioSectionHeader(stringResource(R.string.studio_section_lists_navigation))
 
                         Surface(
                             shape = RoundedCornerShape(18.dp),
@@ -1211,7 +1224,7 @@ fun AppearanceCustomizationSheet(
                                 verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 Text(
-                                    text = "Modo de vista de Tu Música",
+                                    text = stringResource(R.string.label_library_view_mode),
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.SemiBold
                                 )
@@ -1224,7 +1237,7 @@ fun AppearanceCustomizationSheet(
                                         FilterChip(
                                             selected = selected,
                                             onClick = { commitConfig(effectiveConfig.copy(libraryViewMode = mode)) },
-                                            label = { Text(mode.label) },
+                                            label = { Text(stringResource(mode.labelRes)) },
                                             modifier = Modifier.testTag("library_view_${mode.name.lowercase()}")
                                         )
                                     }
@@ -1233,12 +1246,12 @@ fun AppearanceCustomizationSheet(
                                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
 
                                 Text(
-                                    text = "Metadatos visibles en filas de canciones",
+                                    text = stringResource(R.string.label_visible_metadata),
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.SemiBold
                                 )
                                 StudioInlineToggle(
-                                    label = "Mostrar duración (mm:ss)",
+                                    label = stringResource(R.string.label_show_duration_metadata),
                                     checked = effectiveConfig.libraryMetadata.showDuration,
                                     onCheckedChange = { v ->
                                         commitConfig(
@@ -1250,7 +1263,7 @@ fun AppearanceCustomizationSheet(
                                     testTag = "meta_duration_switch"
                                 )
                                 StudioInlineToggle(
-                                    label = "Mostrar formato y calidad (FLAC / MP3 / kbps)",
+                                    label = stringResource(R.string.label_show_format_quality_metadata),
                                     checked = effectiveConfig.libraryMetadata.showFormatBitrate,
                                     onCheckedChange = { v ->
                                         commitConfig(
@@ -1262,7 +1275,7 @@ fun AppearanceCustomizationSheet(
                                     testTag = "meta_format_switch"
                                 )
                                 StudioInlineToggle(
-                                    label = "Mostrar nombre de álbum",
+                                    label = stringResource(R.string.label_show_album_metadata),
                                     checked = effectiveConfig.libraryMetadata.showAlbum,
                                     onCheckedChange = { v ->
                                         commitConfig(
@@ -1278,12 +1291,12 @@ fun AppearanceCustomizationSheet(
 
                                 Column {
                                     Text(
-                                        text = "Pestañas de barra inferior",
+                                        text = stringResource(R.string.label_bottom_tabs),
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.SemiBold
                                     )
                                     Text(
-                                        text = "Reordena u oculta pestañas (mínimo 1 pestaña activa)",
+                                        text = stringResource(R.string.label_reorder_hide_tabs),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -1314,7 +1327,7 @@ fun AppearanceCustomizationSheet(
                                         )
                                         Spacer(modifier = Modifier.width(10.dp))
                                         Text(
-                                            text = tabCfg.id.label,
+                                            text = stringResource(tabCfg.id.labelRes),
                                             style = MaterialTheme.typography.bodyMedium,
                                             fontWeight = FontWeight.Medium,
                                             modifier = Modifier.weight(1f)
@@ -1333,7 +1346,10 @@ fun AppearanceCustomizationSheet(
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Rounded.ArrowUpward,
-                                                contentDescription = "Subir ${tabCfg.id.label}",
+                                                contentDescription = stringResource(
+                                                    R.string.label_move_nav_tab_up,
+                                                    stringResource(tabCfg.id.labelRes)
+                                                ),
                                                 modifier = Modifier.size(18.dp)
                                             )
                                         }
@@ -1351,7 +1367,10 @@ fun AppearanceCustomizationSheet(
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Rounded.ArrowDownward,
-                                                contentDescription = "Bajar ${tabCfg.id.label}",
+                                                contentDescription = stringResource(
+                                                    R.string.label_move_nav_tab_down,
+                                                    stringResource(tabCfg.id.labelRes)
+                                                ),
                                                 modifier = Modifier.size(18.dp)
                                             )
                                         }
@@ -1384,7 +1403,7 @@ fun AppearanceCustomizationSheet(
                             },
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        StudioSectionHeader("5. REPRODUCTOR NOW PLAYING")
+                        StudioSectionHeader(stringResource(R.string.studio_section_player))
 
                         Surface(
                             shape = RoundedCornerShape(18.dp),
@@ -1396,7 +1415,7 @@ fun AppearanceCustomizationSheet(
                                 verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 Text(
-                                    text = "Estilo de carátula",
+                                    text = stringResource(R.string.label_artwork_style),
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.SemiBold
                                 )
@@ -1409,7 +1428,7 @@ fun AppearanceCustomizationSheet(
                                         FilterChip(
                                             selected = selected,
                                             onClick = { commitConfig(effectiveConfig.copy(artworkStyle = style)) },
-                                            label = { Text(style.label) },
+                                            label = { Text(stringResource(style.labelRes)) },
                                             modifier = Modifier.testTag("artwork_style_${style.name.lowercase()}")
                                         )
                                     }
@@ -1418,7 +1437,7 @@ fun AppearanceCustomizationSheet(
                                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
 
                                 Text(
-                                    text = "Estilo de barra de progreso",
+                                    text = stringResource(R.string.label_progress_style),
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.SemiBold
                                 )
@@ -1431,7 +1450,7 @@ fun AppearanceCustomizationSheet(
                                         FilterChip(
                                             selected = selected,
                                             onClick = { commitConfig(effectiveConfig.copy(progressStyle = style)) },
-                                            label = { Text(style.label) },
+                                            label = { Text(stringResource(style.labelRes)) },
                                             modifier = Modifier.testTag("progress_style_${style.name.lowercase()}")
                                         )
                                     }
@@ -1440,12 +1459,12 @@ fun AppearanceCustomizationSheet(
                                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
 
                                 Text(
-                                    text = "Controles secundarios visibles",
+                                    text = stringResource(R.string.label_secondary_controls),
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.SemiBold
                                 )
                                 StudioInlineToggle(
-                                    label = "Mostrar Aleatorio",
+                                    label = stringResource(R.string.label_show_shuffle),
                                     checked = effectiveConfig.nowPlayingControls.showShuffle,
                                     onCheckedChange = { v ->
                                         commitConfig(
@@ -1457,7 +1476,7 @@ fun AppearanceCustomizationSheet(
                                     testTag = "np_shuffle_switch"
                                 )
                                 StudioInlineToggle(
-                                    label = "Mostrar Repetir",
+                                    label = stringResource(R.string.label_show_repeat),
                                     checked = effectiveConfig.nowPlayingControls.showRepeat,
                                     onCheckedChange = { v ->
                                         commitConfig(
@@ -1469,7 +1488,7 @@ fun AppearanceCustomizationSheet(
                                     testTag = "np_repeat_switch"
                                 )
                                 StudioInlineToggle(
-                                    label = "Mostrar Favoritos",
+                                    label = stringResource(R.string.label_show_favorites),
                                     checked = effectiveConfig.nowPlayingControls.showFavorite,
                                     onCheckedChange = { v ->
                                         commitConfig(
@@ -1481,7 +1500,7 @@ fun AppearanceCustomizationSheet(
                                     testTag = "np_favorite_switch"
                                 )
                                 StudioInlineToggle(
-                                    label = "Mostrar barra Cola / Letras / Info",
+                                    label = stringResource(R.string.label_show_bottom_tabs),
                                     checked = effectiveConfig.nowPlayingControls.showBottomTabs,
                                     onCheckedChange = { v ->
                                         commitConfig(
@@ -1507,7 +1526,7 @@ fun AppearanceCustomizationSheet(
                             },
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        StudioSectionHeader("PERFIL DE TEMA EN JSON")
+                        StudioSectionHeader(stringResource(R.string.studio_section_backup_json))
 
                         Surface(
                             shape = RoundedCornerShape(18.dp),
@@ -1519,7 +1538,7 @@ fun AppearanceCustomizationSheet(
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Text(
-                                    text = "Comparte o respalda tu personalización completa en un archivo JSON válido.",
+                                    text = stringResource(R.string.label_share_customization),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -1534,7 +1553,7 @@ fun AppearanceCustomizationSheet(
                                         ) {
                                             Icon(Icons.Rounded.FileUpload, contentDescription = null, modifier = Modifier.size(18.dp))
                                             Spacer(modifier = Modifier.width(6.dp))
-                                            Text("Exportar .json")
+                                            Text(stringResource(R.string.label_export_theme))
                                         }
                                     }
                                     if (onImportThemeJsonFile != null) {
@@ -1544,7 +1563,7 @@ fun AppearanceCustomizationSheet(
                                         ) {
                                             Icon(Icons.Rounded.FileDownload, contentDescription = null, modifier = Modifier.size(18.dp))
                                             Spacer(modifier = Modifier.width(6.dp))
-                                            Text("Importar archivo")
+                                            Text(stringResource(R.string.label_import_theme))
                                         }
                                     }
                                     OutlinedButton(
@@ -1557,7 +1576,12 @@ fun AppearanceCustomizationSheet(
                                     ) {
                                         Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
                                         Spacer(modifier = Modifier.width(6.dp))
-                                        Text(if (copiedJsonFeedback) "JSON copiado" else "Copiar JSON")
+                                        Text(
+                                            stringResource(
+                                                if (copiedJsonFeedback) R.string.label_json_copied
+                                                else R.string.action_copy_json
+                                            )
+                                        )
                                     }
                                     OutlinedButton(
                                         onClick = {
@@ -1569,7 +1593,7 @@ fun AppearanceCustomizationSheet(
                                     ) {
                                         Icon(Icons.Rounded.ContentPaste, contentDescription = null, modifier = Modifier.size(18.dp))
                                         Spacer(modifier = Modifier.width(6.dp))
-                                        Text("Pegar JSON")
+                                        Text(stringResource(R.string.label_paste_json))
                                     }
                                 }
                             }
@@ -1589,7 +1613,7 @@ fun AppearanceCustomizationSheet(
                         ) {
                             Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Restablecer valores por defecto", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(stringResource(R.string.label_reset_theme), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         Button(
                             onClick = onDismiss,
@@ -1599,7 +1623,7 @@ fun AppearanceCustomizationSheet(
                             ),
                             modifier = Modifier.testTag("appearance_done_button")
                         ) {
-                            Text("Listo")
+                            Text(stringResource(R.string.action_done))
                         }
                     }
                 }
@@ -1609,11 +1633,11 @@ fun AppearanceCustomizationSheet(
         if (showPasteJsonDialog) {
             AlertDialog(
                 onDismissRequest = { showPasteJsonDialog = false },
-                title = { Text("Importar tema desde JSON") },
+                title = { Text(stringResource(R.string.label_import_theme_json)) },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            text = "Pega el contenido JSON exportado por Davoo Player.",
+                            text = stringResource(R.string.label_json_paste_hint),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -1623,7 +1647,7 @@ fun AppearanceCustomizationSheet(
                                 pasteJsonInput = it
                                 pasteJsonError = null
                             },
-                            label = { Text("JSON del tema") },
+                            label = { Text(stringResource(R.string.label_theme_json)) },
                             minLines = 5,
                             maxLines = 9,
                             isError = pasteJsonError != null,
@@ -1660,12 +1684,12 @@ fun AppearanceCustomizationSheet(
                         },
                         modifier = Modifier.testTag("theme_paste_json_confirm")
                     ) {
-                        Text("Aplicar tema")
+                        Text(stringResource(R.string.action_apply_theme))
                     }
                 },
                 dismissButton = {
                     TextButton(onClick = { showPasteJsonDialog = false }) {
-                        Text("Cancelar")
+                        Text(stringResource(R.string.action_cancel))
                     }
                 }
             )

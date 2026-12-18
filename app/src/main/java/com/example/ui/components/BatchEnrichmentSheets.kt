@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import com.example.R
+import androidx.compose.ui.res.stringResource
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -92,9 +94,9 @@ fun BatchAutoTagSheet(
                         tint = MaterialTheme.colorScheme.primary
                     )
                     Column {
-                        Text("Auto-etiquetado Deezer (Lotes)", style = MaterialTheme.typography.titleLarge)
+                        Text(stringResource(R.string.label_deezer_autotag), style = MaterialTheme.typography.titleLarge)
                         Text(
-                            text = "${uiState.targetTracks.size} pistas locales seleccionadas · API pública (sin ARL)",
+                            text = stringResource(R.string.label_selected_local_batch, uiState.targetTracks.size),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -105,7 +107,7 @@ fun BatchAutoTagSheet(
                         onClick = onDismiss,
                         modifier = Modifier.minimumInteractiveComponentSize()
                     ) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Cerrar auto-etiquetado")
+                        Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.label_dismiss_autotag))
                     }
                 }
             }
@@ -127,9 +129,9 @@ fun BatchAutoTagSheet(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Solo pistas con datos incompletos", style = MaterialTheme.typography.titleSmall)
+                                Text(stringResource(R.string.label_incomplete_tracks), style = MaterialTheme.typography.titleSmall)
                                 Text(
-                                    text = "Omite canciones que ya tengan carátula, artista, álbum, año y número de pista",
+                                    text = stringResource(R.string.label_skip_complete_tracks),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -147,9 +149,9 @@ fun BatchAutoTagSheet(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Incrustar carátulas HD (1000×1000)", style = MaterialTheme.typography.titleSmall)
+                                Text(stringResource(R.string.label_embed_hd_artwork), style = MaterialTheme.typography.titleSmall)
                                 Text(
-                                    text = "Guarda la carátula dentro del archivo MP3/FLAC y en la biblioteca",
+                                    text = stringResource(R.string.label_embed_artwork),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -174,7 +176,7 @@ fun BatchAutoTagSheet(
                 ) {
                     Icon(Icons.Rounded.AutoFixHigh, contentDescription = null)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Autocompletar metadatos ahora", fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.label_autofill_metadata), fontWeight = FontWeight.SemiBold)
                 }
             } else {
                 val total = uiState.totalCount.coerceAtLeast(1)
@@ -196,15 +198,19 @@ fun BatchAutoTagSheet(
                         ) {
                             Text(
                                 text = when {
-                                    uiState.waitingForWritePermission -> "Esperando permiso de escritura del sistema…"
-                                    uiState.isRunning -> "Procesando ${uiState.processedCount} / ${uiState.totalCount}"
-                                    else -> "Auto-etiquetado finalizado"
+                                    uiState.waitingForWritePermission -> stringResource(R.string.label_waiting_write_permission)
+                                    uiState.isRunning -> stringResource(
+                                        R.string.label_processing_progress,
+                                        uiState.processedCount,
+                                        uiState.totalCount
+                                    )
+                                    else -> stringResource(R.string.label_autotag_finished)
                                 },
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(
-                                text = "${(progress * 100).toInt()}%",
+                                text = stringResource(R.string.label_progress_percent, (progress * 100).toInt()),
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.primary
                             )
@@ -228,9 +234,9 @@ fun BatchAutoTagSheet(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            BatchStatPill("Actualizadas", uiState.updatedCount, MaterialTheme.colorScheme.primary)
-                            BatchStatPill("Omitidas", uiState.skippedCount, MaterialTheme.colorScheme.secondary)
-                            BatchStatPill("Sin coincidencia", uiState.failedCount, MaterialTheme.colorScheme.onSurfaceVariant)
+                            BatchStatPill(stringResource(R.string.label_updated), uiState.updatedCount, MaterialTheme.colorScheme.primary)
+                            BatchStatPill(stringResource(R.string.label_skipped), uiState.skippedCount, MaterialTheme.colorScheme.secondary)
+                            BatchStatPill(stringResource(R.string.label_no_match), uiState.failedCount, MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
@@ -247,7 +253,7 @@ fun BatchAutoTagSheet(
                             .height(48.dp)
                             .testTag("batch_autotag_cancel_button")
                     ) {
-                        Text("Detener proceso")
+                        Text(stringResource(R.string.action_stop))
                     }
                 } else {
                     Button(
@@ -257,7 +263,7 @@ fun BatchAutoTagSheet(
                             .height(48.dp)
                             .testTag("batch_autotag_done_button")
                     ) {
-                        Text("Listo")
+                        Text(stringResource(R.string.action_done))
                     }
                 }
             }
@@ -309,9 +315,9 @@ fun BatchLyricsSheet(
                         tint = MaterialTheme.colorScheme.secondary
                     )
                     Column {
-                        Text("Descargar letras (.lrc) por lotes", style = MaterialTheme.typography.titleLarge)
+                        Text(stringResource(R.string.label_download_batch_lyrics), style = MaterialTheme.typography.titleLarge)
                         Text(
-                            text = "${uiState.targetTracks.size} pistas · Fuente abierta LRCLIB",
+                            text = stringResource(R.string.label_selected_lyrics_batch, uiState.targetTracks.size),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -322,7 +328,7 @@ fun BatchLyricsSheet(
                         onClick = onDismiss,
                         modifier = Modifier.minimumInteractiveComponentSize()
                     ) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Cerrar descarga de letras")
+                        Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.label_dismiss_lyrics_download))
                     }
                 }
             }
@@ -344,9 +350,9 @@ fun BatchLyricsSheet(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Solo letras sincronizadas (.lrc)", style = MaterialTheme.typography.titleSmall)
+                                Text(stringResource(R.string.label_synced_lyrics_only), style = MaterialTheme.typography.titleSmall)
                                 Text(
-                                    text = "Prioriza letras con marcas de tiempo [mm:ss] para karaoke y scroll automático",
+                                    text = stringResource(R.string.label_lyrics_timestamps),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -364,9 +370,9 @@ fun BatchLyricsSheet(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Sobrescribir letras existentes", style = MaterialTheme.typography.titleSmall)
+                                Text(stringResource(R.string.label_overwrite_lyrics), style = MaterialTheme.typography.titleSmall)
                                 Text(
-                                    text = "Vuelve a buscar incluso si la canción ya tiene letra guardada",
+                                    text = stringResource(R.string.label_lyrics_overwrite),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -391,7 +397,7 @@ fun BatchLyricsSheet(
                 ) {
                     Icon(Icons.Rounded.Lyrics, contentDescription = null)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Buscar y guardar letras (.lrc)", fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.label_search_save_lyrics), fontWeight = FontWeight.SemiBold)
                 }
             } else {
                 val total = uiState.totalCount.coerceAtLeast(1)
@@ -413,15 +419,19 @@ fun BatchLyricsSheet(
                         ) {
                             Text(
                                 text = if (uiState.isRunning) {
-                                    "Consultando LRCLIB (${uiState.processedCount} / ${uiState.totalCount})"
+                                    stringResource(
+                                        R.string.label_querying_lrclib,
+                                        uiState.processedCount,
+                                        uiState.totalCount
+                                    )
                                 } else {
-                                    "Descarga de letras finalizada"
+                                    stringResource(R.string.label_lyrics_download_finished)
                                 },
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(
-                                text = "${(progress * 100).toInt()}%",
+                                text = stringResource(R.string.label_progress_percent, (progress * 100).toInt()),
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.secondary
                             )
@@ -445,12 +455,12 @@ fun BatchLyricsSheet(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            BatchStatPill(".lrc sinc.", uiState.syncedDownloadedCount, MaterialTheme.colorScheme.primary)
+                            BatchStatPill(stringResource(R.string.label_synced_lrc_short), uiState.syncedDownloadedCount, MaterialTheme.colorScheme.primary)
                             if (!uiState.syncedOnly || uiState.plainDownloadedCount > 0) {
-                                BatchStatPill("Planas", uiState.plainDownloadedCount, MaterialTheme.colorScheme.secondary)
+                                BatchStatPill(stringResource(R.string.label_plain), uiState.plainDownloadedCount, MaterialTheme.colorScheme.secondary)
                             }
-                            BatchStatPill("Omitidas", uiState.skippedAlreadySyncedCount, MaterialTheme.colorScheme.onSurfaceVariant)
-                            BatchStatPill("Sin letra", uiState.notFoundCount, MaterialTheme.colorScheme.onSurfaceVariant)
+                            BatchStatPill(stringResource(R.string.label_skipped), uiState.skippedAlreadySyncedCount, MaterialTheme.colorScheme.onSurfaceVariant)
+                            BatchStatPill(stringResource(R.string.label_no_lyrics), uiState.notFoundCount, MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
@@ -471,11 +481,11 @@ fun BatchLyricsSheet(
                         if (uiState.isExportingFolder) {
                             CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Exportando archivos .lrc…")
+                            Text(stringResource(R.string.label_lrc_exporting))
                         } else {
                             Icon(Icons.Rounded.CreateNewFolder, contentDescription = null)
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Exportar archivos .lrc a carpeta")
+                            Text(stringResource(R.string.label_export_lrc_folder))
                         }
                     }
                 }
@@ -488,7 +498,7 @@ fun BatchLyricsSheet(
                             .height(48.dp)
                             .testTag("batch_lyrics_cancel_button")
                     ) {
-                        Text("Detener descarga")
+                        Text(stringResource(R.string.label_stop_download))
                     }
                 } else {
                     Button(
@@ -498,7 +508,7 @@ fun BatchLyricsSheet(
                             .height(48.dp)
                             .testTag("batch_lyrics_done_button")
                     ) {
-                        Text("Listo")
+                        Text(stringResource(R.string.action_done))
                     }
                 }
             }
@@ -547,9 +557,9 @@ fun ReplayGainScanSheet(
                         tint = MaterialTheme.colorScheme.primary
                     )
                     Column {
-                        Text("Escáner ReplayGain", style = MaterialTheme.typography.titleLarge)
+                        Text(stringResource(R.string.label_replaygain_scanner), style = MaterialTheme.typography.titleLarge)
                         Text(
-                            text = "${uiState.cachedTracksCount} canciones calibradas · Objetivo -18 dBFS",
+                            text = stringResource(R.string.label_replaygain_calibrated, uiState.cachedTracksCount),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -560,7 +570,7 @@ fun ReplayGainScanSheet(
                         onClick = onDismiss,
                         modifier = Modifier.minimumInteractiveComponentSize()
                     ) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Cerrar escáner ReplayGain")
+                        Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.label_close_replaygain_scanner))
                     }
                 }
             }
@@ -578,7 +588,7 @@ fun ReplayGainScanSheet(
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text(
-                            text = "Calcula la ganancia de sonoridad real de tus archivos MP3/FLAC locales por muestreo rápido sin modificar los archivos en disco.",
+                            text = stringResource(R.string.label_replaygain_explain),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -587,9 +597,9 @@ fun ReplayGainScanSheet(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Solo canciones sin ReplayGain", style = MaterialTheme.typography.titleSmall)
+                                Text(stringResource(R.string.label_tracks_without_replaygain), style = MaterialTheme.typography.titleSmall)
                                 Text(
-                                    text = "Omite pistas con etiqueta embebida o medición guardada",
+                                    text = stringResource(R.string.label_skip_replaygain),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -614,7 +624,10 @@ fun ReplayGainScanSheet(
                 ) {
                     Icon(Icons.Rounded.GraphicEq, contentDescription = null)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Analizar sonoridad (${uiState.totalCount})", fontWeight = FontWeight.SemiBold)
+                    Text(
+                        stringResource(R.string.label_analyze_loudness, uiState.totalCount),
+                        fontWeight = FontWeight.SemiBold
+                    )
                 }
             } else {
                 val total = uiState.totalCount.coerceAtLeast(1)
@@ -636,15 +649,19 @@ fun ReplayGainScanSheet(
                         ) {
                             Text(
                                 text = if (uiState.isRunning) {
-                                    "Analizando ${uiState.processedCount} / ${uiState.totalCount}"
+                                    stringResource(
+                                        R.string.label_analyzing_progress,
+                                        uiState.processedCount,
+                                        uiState.totalCount
+                                    )
                                 } else {
-                                    "Análisis de sonoridad completado"
+                                    stringResource(R.string.label_loudness_analysis_complete)
                                 },
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(
-                                text = "${(progress * 100).toInt()}%",
+                                text = stringResource(R.string.label_progress_percent, (progress * 100).toInt()),
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.primary
                             )
@@ -668,9 +685,9 @@ fun ReplayGainScanSheet(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            BatchStatPill("Analizadas", uiState.analyzedCount, MaterialTheme.colorScheme.primary)
-                            BatchStatPill("Omitidas", uiState.skippedCount, MaterialTheme.colorScheme.secondary)
-                            BatchStatPill("Errores", uiState.failedCount, MaterialTheme.colorScheme.onSurfaceVariant)
+                            BatchStatPill(stringResource(R.string.label_analyzed), uiState.analyzedCount, MaterialTheme.colorScheme.primary)
+                            BatchStatPill(stringResource(R.string.label_skipped), uiState.skippedCount, MaterialTheme.colorScheme.secondary)
+                            BatchStatPill(stringResource(R.string.label_errors), uiState.failedCount, MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
@@ -683,7 +700,7 @@ fun ReplayGainScanSheet(
                             .height(48.dp)
                             .testTag("replaygain_scan_cancel_button")
                     ) {
-                        Text("Detener análisis")
+                        Text(stringResource(R.string.label_stop_analysis))
                     }
                 } else {
                     Button(
@@ -693,7 +710,7 @@ fun ReplayGainScanSheet(
                             .height(48.dp)
                             .testTag("replaygain_scan_done_button")
                     ) {
-                        Text("Listo")
+                        Text(stringResource(R.string.action_done))
                     }
                 }
             }

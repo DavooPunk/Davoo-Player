@@ -1,7 +1,7 @@
 package com.example.ai
 
 import android.util.Log
-import com.example.BuildConfig
+import com.example.R
 import com.example.data.remote.SharedHttpClients
 import com.example.model.LyricLine
 import com.example.model.LyricsData
@@ -40,22 +40,22 @@ private const val TAG = "LyricsTranslator"
 enum class TranslationEngine(
     val displayName: String,
     val shortLabel: String,
-    val description: String
+    val descriptionRes: Int
 ) {
     DEEPL(
         displayName = "DeepL",
         shortLabel = "DeepL",
-        description = "Alta precisión musical usando tu API de DeepL"
+        descriptionRes = R.string.translation_engine_deepl_description
     ),
     GOOGLE(
         displayName = "Google Traductor",
         shortLabel = "Google",
-        description = "Rápido y sin clave API, con limpieza de modismos"
+        descriptionRes = R.string.translation_engine_google_description
     ),
     DEEPSEEK(
         displayName = "DeepSeek",
         shortLabel = "DeepSeek",
-        description = "Traducción poética y contextual con IA usando tu API de DeepSeek"
+        descriptionRes = R.string.translation_engine_deepseek_description
     );
 
     companion object {
@@ -71,16 +71,17 @@ enum class TranslationEngine(
 enum class LyricsTranslationLanguage(
     val code: String,
     val deepLCode: String,
-    val displayName: String
+    val displayName: String,
+    val displayNameRes: Int
 ) {
-    SPANISH("es", "ES", "Español"),
-    ENGLISH("en", "EN-US", "Inglés"),
-    PORTUGUESE("pt", "PT-BR", "Portugués"),
-    FRENCH("fr", "FR", "Francés"),
-    ITALIAN("it", "IT", "Italiano"),
-    GERMAN("de", "DE", "Alemán"),
-    JAPANESE("ja", "JA", "Japonés"),
-    KOREAN("ko", "KO", "Coreano");
+    SPANISH("es", "ES", "Español", R.string.translation_language_spanish),
+    ENGLISH("en", "EN-US", "Inglés", R.string.translation_language_english),
+    PORTUGUESE("pt", "PT-BR", "Portugués", R.string.translation_language_portuguese),
+    FRENCH("fr", "FR", "Francés", R.string.translation_language_french),
+    ITALIAN("it", "IT", "Italiano", R.string.translation_language_italian),
+    GERMAN("de", "DE", "Alemán", R.string.translation_language_german),
+    JAPANESE("ja", "JA", "Japonés", R.string.translation_language_japanese),
+    KOREAN("ko", "KO", "Coreano", R.string.translation_language_korean);
 
     companion object {
         fun fromCode(code: String?): LyricsTranslationLanguage {
@@ -96,10 +97,10 @@ enum class LyricsTranslationLanguage(
 /**
  * Display modes once a translation (native bilingual `.lrc`, saved offline, DeepL, or Google) is ready.
  */
-enum class LyricsDisplayMode(val label: String) {
-    BILINGUAL("Bilingüe"),
-    TRANSLATED("Traducida"),
-    ORIGINAL("Original")
+enum class LyricsDisplayMode(val labelRes: Int) {
+    BILINGUAL(R.string.lyrics_display_bilingual),
+    TRANSLATED(R.string.lyrics_display_translated),
+    ORIGINAL(R.string.lyrics_display_original)
 }
 
 sealed interface LyricsTranslationUiState {
@@ -251,7 +252,13 @@ private val sharedJson: Json by lazy {
  * Sends song title/artist context and preserves exact 1-to-1 `.lrc` line timestamps.
  */
 class DeepLLyricsTranslator(
-    private val apiKeyProvider: () -> String = { BuildConfig.DEEPL_API_KEY },
+    private val apiKeyProvider: () -> String = { "" },
+    private val missingApiKeyMessageProvider: () -> String = {
+        "Add your own free DeepL API key in Settings → Lyrics & metadata."
+    },
+    private val rejectedApiKeyMessageProvider: (Int) -> String = { code ->
+        "DeepL rejected the configured key (HTTP $code). Verify it in Settings."
+    },
     private val client: OkHttpClient = sharedHttpClient,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 ) : LyricsTranslator {
@@ -266,9 +273,7 @@ class DeepLLyricsTranslator(
 
         val apiKey = apiKeyProvider().trim()
         if (!isValidApiKey(apiKey)) {
-            throw DeepLConfigurationException(
-                "Configura tu clave DEEPL_API_KEY en el panel de Secrets de AI Studio o cambia al motor Google."
-            )
+            throw DeepLConfigurationException(missingApiKeyMessageProvider())
         }
 
         val nonEmptyIndices = mutableListOf<Int>()
@@ -348,7 +353,7 @@ class DeepLLyricsTranslator(
             if (!response.isSuccessful) {
                 when (response.code) {
                     401, 403 -> throw DeepLConfigurationException(
-                        "La clave DEEPL_API_KEY fue rechazada por DeepL (HTTP ${response.code}). Verifica tu clave o usa Google."
+                        rejectedApiKeyMessageProvider(response.code)
                     )
                     456 -> throw IOException(
                         "Se alcanzó la cuota mensual gratuita de DeepL (HTTP 456). Puedes cambiar a Google Traductor."
@@ -380,15 +385,14 @@ class DeepLLyricsTranslator(
     companion object {
         const val DEEPL_FREE_ENDPOINT = "https://api-free.deepl.com/v2/translate"
         const val DEEPL_PRO_ENDPOINT = "https://api.deepl.com/v2/translate"
-        private const val PLACEHOLDER_KEY = "DEEPL_API_KEY_DEFAULT_VALUE"
         private const val MAX_LINES_PER_BATCH = 45
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
 
         fun isValidApiKey(apiKey: String?): Boolean {
             val trimmed = apiKey?.trim().orEmpty()
             return trimmed.isNotEmpty() &&
-                !trimmed.equals(PLACEHOLDER_KEY, ignoreCase = true) &&
-                !trimmed.startsWith("YOUR_", ignoreCase = true)
+                !trimmed.startsWith("YOUR_", ignoreCase = true) &&
+                !trimmed.equals("DEEPL_API_KEY_DEFAULT_VALUE", ignoreCase = true)
         }
 
         fun resolveEndpointUrl(apiKey: String): String {
@@ -938,7 +942,7 @@ class LyricsTranslationCoordinator(
                 _state.value = LyricsTranslationUiState.Error(
                     language = targetLanguage,
                     engine = engine,
-                    message = e.message ?: "Configura tu clave DEEPL_API_KEY en Secrets o cambia a Google Traductor."
+                    message = e.message ?: "A DeepL API key is required."
                 )
             } catch (e: DeepSeekConfigurationException) {
                 Log.w(TAG, "DeepSeek key configuration issue: ${e.message}")

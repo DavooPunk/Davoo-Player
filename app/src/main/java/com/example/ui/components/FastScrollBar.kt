@@ -3,7 +3,6 @@ package com.example.ui.components
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -11,11 +10,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -39,16 +40,18 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
-import kotlin.math.abs
+import java.text.Normalizer
 import kotlin.math.roundToInt
 
-/**
- * Ultra-lightweight, zero-lag vertical fast-scroll bar optimized for low-end Android devices:
- * - Positions thumb and section bubble via `graphicsLayer { translationY }` (zero recomposition per scroll frame).
- * - Conflates rapid drag events through a single `MutableStateFlow` so `scrollToItem` never spawns overlapping coroutines.
- * - Uses flat GPU-friendly shapes with no per-frame elevation/shadow re-rasterization.
- * - Single unified pointerInput handler for tap and drag without restarting on list updates.
- */
+fun alphabeticalFastScrollLabel(value: String?): String? {
+    val first = value?.trim()?.firstOrNull() ?: return null
+    val baseCharacter = Normalizer.normalize(first.toString(), Normalizer.Form.NFD)
+        .firstOrNull { Character.getType(it) != Character.NON_SPACING_MARK.toInt() }
+        ?.uppercaseChar()
+        ?: return "#"
+    return baseCharacter.takeIf { it in 'A'..'Z' }?.toString() ?: "#"
+}
+
 @Composable
 fun LazyColumnFastScroller(
     listState: LazyListState,
@@ -57,79 +60,110 @@ fun LazyColumnFastScroller(
     headerItemCount: Int = 0,
     topPadding: Dp = 8.dp,
     bottomPadding: Dp = 12.dp,
-    bubbleLabelForTrackIndex: ((Int) -> String?)? = null
+    bubbleLabelForTrackIndex: ((Int) -> String?)? = null,
+    lazyIndexForTrackIndex: ((Int) -> Int)? = null
 ) {
     val isScrollable by remember(listState, itemCount) {
+        derivedStateOf { itemCount > 0 && (listState.canScrollForward || listState.canScrollBackward) }
+    }
+    val scrollFraction = remember(listState, headerItemCount) {
         derivedStateOf {
-            itemCount > 0 && (listState.canScrollForward || listState.canScrollBackward)
+            val info = listState.layoutInfo
+            val visibleCount = info.visibleItemsInfo.size
+            val maxIndex = (info.totalItemsCount - visibleCount - headerItemCount).coerceAtLeast(1)
+            ((listState.firstVisibleItemIndex - headerItemCount).coerceAtLeast(0).toFloat() / maxIndex)
+                .coerceIn(0f, 1f)
         }
     }
+    FastScroller(
+        itemCount = itemCount,
+        isScrollable = isScrollable,
+        scrollFraction = scrollFraction,
+        modifier = modifier,
+        topPadding = topPadding,
+        bottomPadding = bottomPadding,
+        bubbleLabelForTrackIndex = bubbleLabelForTrackIndex,
+        scrollToIndex = { trackIndex ->
+            val lazyIndex = lazyIndexForTrackIndex?.invoke(trackIndex) ?: headerItemCount + trackIndex
+            listState.scrollToItem(lazyIndex.coerceAtLeast(0))
+        }
+    )
+}
+
+@Composable
+fun LazyGridFastScroller(
+    gridState: LazyGridState,
+    itemCount: Int,
+    modifier: Modifier = Modifier,
+    bottomPadding: Dp = 12.dp,
+    bubbleLabelForTrackIndex: ((Int) -> String?)? = null
+) {
+    val isScrollable by remember(gridState, itemCount) {
+        derivedStateOf { itemCount > 0 && (gridState.canScrollForward || gridState.canScrollBackward) }
+    }
+    val scrollFraction = remember(gridState) {
+        derivedStateOf {
+            val info = gridState.layoutInfo
+            val maxIndex = (info.totalItemsCount - info.visibleItemsInfo.size).coerceAtLeast(1)
+            (gridState.firstVisibleItemIndex.toFloat() / maxIndex).coerceIn(0f, 1f)
+        }
+    }
+    FastScroller(
+        itemCount = itemCount,
+        isScrollable = isScrollable,
+        scrollFraction = scrollFraction,
+        modifier = modifier,
+        topPadding = 8.dp,
+        bottomPadding = bottomPadding,
+        bubbleLabelForTrackIndex = bubbleLabelForTrackIndex,
+        scrollToIndex = { index -> gridState.scrollToItem(index) }
+    )
+}
+
+@Composable
+private fun FastScroller(
+    itemCount: Int,
+    isScrollable: Boolean,
+    scrollFraction: State<Float>,
+    modifier: Modifier,
+    topPadding: Dp,
+    bottomPadding: Dp,
+    bubbleLabelForTrackIndex: ((Int) -> String?)?,
+    scrollToIndex: suspend (Int) -> Unit
+) {
     if (!isScrollable) return
 
     val density = LocalDensity.current
     val thumbHeightDp = 48.dp
     val thumbHeightPx = remember(density) { with(density) { thumbHeightDp.toPx() } }
-
     var trackHeightPx by remember { mutableFloatStateOf(1f) }
     var isDragging by remember { mutableStateOf(false) }
     var dragFraction by remember { mutableFloatStateOf(0f) }
-    var activeTrackIndex by remember { mutableIntStateOf(0) }
-
-    // Single conflated scroll target channel so dragging across hundreds of items never queues laggy coroutines
+    var activeItemIndex by remember { mutableIntStateOf(0) }
     val scrollTargetFlow = remember { MutableStateFlow(-1) }
-    LaunchedEffect(listState) {
-        scrollTargetFlow.collectLatest { targetLazyIdx ->
-            if (targetLazyIdx >= 0) {
-                listState.scrollToItem(targetLazyIdx)
-            }
+    val currentScrollToIndex by rememberUpdatedState(scrollToIndex)
+    LaunchedEffect(scrollTargetFlow) {
+        scrollTargetFlow.collectLatest { index ->
+            if (index >= 0) currentScrollToIndex(index)
         }
     }
-
     val currentItemCount by rememberUpdatedState(itemCount)
-    val currentHeaderCount by rememberUpdatedState(headerItemCount)
     val currentBubbleProvider by rememberUpdatedState(bubbleLabelForTrackIndex)
-
-    // Evaluated ONLY inside graphicsLayer (draw phase) -> zero recomposition during normal scroll!
-    val scrollFractionState = remember(listState) {
-        derivedStateOf {
-            val layoutInfo = listState.layoutInfo
-            val total = layoutInfo.totalItemsCount
-            val visibleCount = layoutInfo.visibleItemsInfo.size
-            val hdr = currentHeaderCount
-            val maxFirstIndex = (total - visibleCount).coerceAtLeast(1)
-            val currentFirst = (listState.firstVisibleItemIndex - hdr).coerceAtLeast(0)
-            val adjustedMax = (maxFirstIndex - hdr).coerceAtLeast(1)
-            (currentFirst.toFloat() / adjustedMax.toFloat()).coerceIn(0f, 1f)
-        }
-    }
-
     val primaryColor = MaterialTheme.colorScheme.primary
     val onPrimaryColor = MaterialTheme.colorScheme.onPrimary
-    val thumbIdleBg = MaterialTheme.colorScheme.surfaceContainerHighest
+    val idleThumbColor = MaterialTheme.colorScheme.surfaceContainerHighest
     val railColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.28f)
     val thumbShape = remember { RoundedCornerShape(100.dp) }
-    val barShape = remember { RoundedCornerShape(50) }
 
     Box(
         modifier = modifier
             .fillMaxHeight()
             .padding(top = topPadding, bottom = bottomPadding)
-            .onSizeChanged { size ->
-                val h = size.height.toFloat()
-                if (h > 0f && abs(h - trackHeightPx) > 1f) {
-                    trackHeightPx = h
-                }
-            }
+            .onSizeChanged { size -> if (size.height > 0) trackHeightPx = size.height.toFloat() }
             .testTag("fast_scroll_bar")
     ) {
-        // Floating section / position bubble (only mounted while actively dragging)
         if (isDragging) {
-            val customLabel = currentBubbleProvider?.invoke(activeTrackIndex)
-            val displayText = if (!customLabel.isNullOrBlank()) {
-                "$customLabel · ${activeTrackIndex + 1}/$itemCount"
-            } else {
-                "${activeTrackIndex + 1} / $itemCount"
-            }
+            val label = currentBubbleProvider?.invoke(activeItemIndex)
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
@@ -144,7 +178,7 @@ fun LazyColumnFastScroller(
                     .testTag("fast_scroll_bubble")
             ) {
                 Text(
-                    text = displayText,
+                    text = label?.takeIf { it.isNotBlank() } ?: "${activeItemIndex + 1} / $itemCount",
                     style = MaterialTheme.typography.labelLarge,
                     color = onPrimaryColor,
                     fontWeight = FontWeight.Bold,
@@ -153,27 +187,20 @@ fun LazyColumnFastScroller(
                 )
             }
         }
-
-        // Single unified touch target for both tap-to-jump and smooth vertical drag
         Box(
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .width(34.dp)
                 .fillMaxHeight()
                 .pointerInput(Unit) {
-                    fun updateFromY(yPx: Float) {
+                    fun updateFromY(y: Float) {
                         val travel = (trackHeightPx - thumbHeightPx).coerceAtLeast(1f)
-                        val frac = ((yPx - thumbHeightPx * 0.5f) / travel).coerceIn(0f, 1f)
-                        dragFraction = frac
-                        val maxTrackIdx = (currentItemCount - 1).coerceAtLeast(0)
-                        val targetTrackIdx = (frac * maxTrackIdx).roundToInt().coerceIn(0, maxTrackIdx)
-                        if (targetTrackIdx != activeTrackIndex) {
-                            activeTrackIndex = targetTrackIdx
-                        }
-                        val targetLazyIdx = (currentHeaderCount + targetTrackIdx).coerceAtLeast(0)
-                        if (scrollTargetFlow.value != targetLazyIdx) {
-                            scrollTargetFlow.value = targetLazyIdx
-                        }
+                        val fraction = ((y - thumbHeightPx / 2f) / travel).coerceIn(0f, 1f)
+                        dragFraction = fraction
+                        val maxIndex = (currentItemCount - 1).coerceAtLeast(0)
+                        val target = (fraction * maxIndex).roundToInt().coerceIn(0, maxIndex)
+                        activeItemIndex = target
+                        if (scrollTargetFlow.value != target) scrollTargetFlow.value = target
                     }
 
                     awaitEachGesture {
@@ -181,15 +208,12 @@ fun LazyColumnFastScroller(
                         down.consume()
                         isDragging = true
                         updateFromY(down.position.y)
-
                         var pointerId = down.id
                         while (true) {
                             val event = awaitPointerEvent()
                             val change = event.changes.firstOrNull { it.id == pointerId }
                                 ?: event.changes.firstOrNull()
-                            if (change == null || !change.pressed) {
-                                break
-                            }
+                            if (change == null || !change.pressed) break
                             if (change.positionChange().y != 0f) {
                                 change.consume()
                                 updateFromY(change.position.y)
@@ -202,45 +226,40 @@ fun LazyColumnFastScroller(
                 },
             contentAlignment = Alignment.TopEnd
         ) {
-            // Lightweight vertical guide rail
             Box(
                 modifier = Modifier
                     .padding(end = 6.dp)
                     .width(3.dp)
                     .fillMaxHeight()
-                    .clip(barShape)
+                    .clip(RoundedCornerShape(50))
                     .background(railColor)
             )
-
-            // Lightweight GPU-translated draggable pill thumb (zero recomposition per scroll frame)
             Box(
                 modifier = Modifier
+                    .align(Alignment.TopEnd)
                     .padding(end = 1.dp)
                     .graphicsLayer {
                         val travel = (trackHeightPx - thumbHeightPx).coerceAtLeast(1f)
-                        val frac = if (isDragging) dragFraction else scrollFractionState.value
-                        translationY = (frac * travel).coerceIn(0f, travel)
-                        alpha = if (isDragging || listState.isScrollInProgress) 1f else 0.78f
+                        translationY = ((if (isDragging) dragFraction else scrollFraction.value) * travel)
+                            .coerceIn(0f, travel)
+                        alpha = if (isDragging) 1f else 0.78f
                     }
                     .width(if (isDragging) 14.dp else 11.dp)
                     .height(thumbHeightDp)
                     .clip(thumbShape)
-                    .background(if (isDragging) primaryColor else thumbIdleBg)
+                    .background(if (isDragging) primaryColor else idleThumbColor)
                     .testTag("fast_scroll_thumb"),
                 contentAlignment = Alignment.Center
             ) {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    val dotColor = if (isDragging) onPrimaryColor else primaryColor
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     repeat(3) {
                         Box(
                             modifier = Modifier
+                                .padding(vertical = 1.dp)
                                 .width(5.dp)
                                 .height(2.dp)
-                                .clip(barShape)
-                                .background(dotColor)
+                                .clip(RoundedCornerShape(50))
+                                .background(if (isDragging) onPrimaryColor else primaryColor)
                         )
                     }
                 }

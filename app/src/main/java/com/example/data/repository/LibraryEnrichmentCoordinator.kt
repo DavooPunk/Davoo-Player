@@ -10,6 +10,7 @@ import com.example.model.BatchAutoTagUiState
 import com.example.model.BatchItemOutcome
 import com.example.model.BatchLyricsUiState
 import com.example.model.DeezerTagSuggestion
+import com.example.R
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -151,8 +152,8 @@ class LibraryEnrichmentCoordinator(
                     skippedCount = current.targetTracks.size,
                     recentResults = listOf(
                         BatchItemOutcome(
-                            trackTitle = "Biblioteca completa",
-                            detail = "Todas las pistas ya tienen metadatos y carátula",
+                            trackTitle = context.getString(R.string.label_complete_library),
+                            detail = context.getString(R.string.message_tracks_metadata_complete),
                             isSuccess = true
                         )
                     )
@@ -209,13 +210,13 @@ class LibraryEnrichmentCoordinator(
                     recentResults = (listOf(
                         BatchItemOutcome(
                             trackTitle = continuation.pendingRequest.track.title,
-                            detail = "Permiso de escritura denegado",
+                            detail = context.getString(R.string.message_write_permission_denied),
                             isSuccess = false
                         )
                     ) + it.recentResults).take(40)
                 )
             }
-            onSnackbar("Permiso de escritura cancelado")
+            onSnackbar(context.getString(R.string.message_write_permission_cancelled))
             return
         }
         _batchAutoTagState.update { it.copy(waitingForWritePermission = false, isRunning = true) }
@@ -253,7 +254,7 @@ class LibraryEnrichmentCoordinator(
                         processedCount = state.processedCount + 1,
                         failedCount = state.failedCount + 1,
                         recentResults = (listOf(
-                            BatchItemOutcome(track.title, "Sin coincidencia en Deezer", false)
+                            BatchItemOutcome(track.title, context.getString(R.string.message_no_deezer_match), false)
                         ) + state.recentResults).take(40)
                     )
                 }
@@ -285,7 +286,10 @@ class LibraryEnrichmentCoordinator(
                             recentResults = (listOf(
                                 BatchItemOutcome(
                                     trackTitle = outcome.updatedTrack.title,
-                                    detail = if (outcome.physicalTagsWritten) "Archivo y biblioteca" else "Biblioteca actualizada",
+                                    detail = context.getString(
+                                        if (outcome.physicalTagsWritten) R.string.message_file_and_library_updated
+                                        else R.string.message_library_updated
+                                    ),
                                     isSuccess = true
                                 )
                             ) + state.recentResults).take(40)
@@ -328,8 +332,8 @@ class LibraryEnrichmentCoordinator(
         }
         val finalUpdated = _batchAutoTagState.value.updatedCount
         onSnackbar(
-            if (finalUpdated > 0) "Auto-etiquetado completado: $finalUpdated pistas actualizadas"
-            else "Auto-etiquetado finalizado sin cambios"
+            if (finalUpdated > 0) context.getString(R.string.message_autotag_complete, finalUpdated)
+            else context.getString(R.string.message_autotag_no_changes)
         )
     }
 
@@ -473,7 +477,10 @@ class LibraryEnrichmentCoordinator(
                                                         recentResults = (listOf(
                                                             BatchItemOutcome(
                                                                 track.title,
-                                                                if (isSavedSynced) "Ya tiene .lrc" else "Ya tiene letra",
+                                                                context.getString(
+                                                                    if (isSavedSynced) R.string.message_already_has_lrc
+                                                                    else R.string.message_already_has_lyrics
+                                                                ),
                                                                 true
                                                             )
                                                         ) + s.recentResults).take(40)
@@ -490,7 +497,11 @@ class LibraryEnrichmentCoordinator(
                                                     skippedAlreadySyncedCount = s.skippedAlreadySyncedCount + 1,
                                                     currentTrackLabel = "${track.artist} — ${track.title}",
                                                     recentResults = (listOf(
-                                                        BatchItemOutcome(track.title, "Letra incrustada", true)
+                                                        BatchItemOutcome(
+                                                            track.title,
+                                                            context.getString(R.string.message_embedded_lyrics),
+                                                            true
+                                                        )
                                                     ) + s.recentResults).take(40)
                                                 )
                                             }
@@ -517,7 +528,10 @@ class LibraryEnrichmentCoordinator(
                                                 recentResults = (listOf(
                                                     BatchItemOutcome(
                                                         track.title,
-                                                        if (syncedOnly) "Sin .lrc sincronizada" else "No encontrada",
+                                                        context.getString(
+                                                            if (syncedOnly) R.string.message_no_synced_lrc
+                                                            else R.string.message_lyrics_not_found
+                                                        ),
                                                         false
                                                     )
                                                 ) + s.recentResults).take(40)
@@ -546,8 +560,11 @@ class LibraryEnrichmentCoordinator(
                                                 BatchItemOutcome(
                                                     track.title,
                                                     if (savedOk) {
-                                                        if (chosen.isSynced) ".lrc sincronizada" else "Letra plana"
-                                                    } else "Error al guardar",
+                                                        context.getString(
+                                                            if (chosen.isSynced) R.string.message_synced_lrc
+                                                            else R.string.message_plain_lyrics
+                                                        )
+                                                    } else context.getString(R.string.message_save_error),
                                                     savedOk
                                                 )
                                             ) + s.recentResults).take(40)
@@ -568,10 +585,15 @@ class LibraryEnrichmentCoordinator(
                 }
                 val totalSaved = syncedCount + plainCount
                 if (totalSaved > 0) {
-                    onSnackbar("Letras guardadas: $syncedCount .lrc sincronizadas" +
-                        if (plainCount > 0) " y $plainCount planas" else "")
+                    val message = when {
+                        syncedCount > 0 && plainCount > 0 ->
+                            context.getString(R.string.message_lyrics_saved_counts, syncedCount, plainCount)
+                        syncedCount > 0 -> context.getString(R.string.message_synced_lyrics_saved, syncedCount)
+                        else -> context.getString(R.string.message_plain_lyrics_saved, plainCount)
+                    }
+                    onSnackbar(message)
                 } else {
-                    onSnackbar("Búsqueda de letras finalizada")
+                    onSnackbar(context.getString(R.string.message_lyrics_search_finished))
                 }
             }
         }
@@ -580,7 +602,7 @@ class LibraryEnrichmentCoordinator(
     fun exportDownloadedLrcToTreeUri(treeUri: Uri) {
         val snapshot = synchronized(downloadedLrcForExport) { downloadedLrcForExport.toList() }
         if (snapshot.isEmpty()) {
-            onSnackbar("No hay letras recién descargadas para exportar")
+            onSnackbar(context.getString(R.string.message_no_new_lyrics_to_export))
             return
         }
         scope.launch {
@@ -613,8 +635,8 @@ class LibraryEnrichmentCoordinator(
             }
             _batchLyricsState.update { it.copy(isExportingFolder = false) }
             onSnackbar(
-                if (exportedCount > 0) "$exportedCount archivos .lrc exportados a la carpeta"
-                else "No se pudieron crear archivos .lrc en esa carpeta"
+                if (exportedCount > 0) context.getString(R.string.message_lrc_exported_to_folder, exportedCount)
+                else context.getString(R.string.message_lrc_export_to_folder_failed)
             )
         }
     }

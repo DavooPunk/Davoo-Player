@@ -1,20 +1,21 @@
 package com.example.data.local
 
 import androidx.compose.runtime.Immutable
+import com.example.R
 import com.example.model.AudioTrack
 import java.util.Calendar
 
-enum class StatisticsPeriod(val label: String) {
-    SEVEN_DAYS("7 días"),
-    ONE_MONTH("1 mes"),
-    TWELVE_MONTHS("12 meses"),
-    ALL_TIME("Siempre")
+enum class StatisticsPeriod(val labelRes: Int) {
+    SEVEN_DAYS(R.string.statistics_period_week),
+    ONE_MONTH(R.string.statistics_period_month),
+    TWELVE_MONTHS(R.string.statistics_period_year),
+    ALL_TIME(R.string.statistics_period_all_time)
 }
 
-enum class StatisticsSection(val label: String) {
-    TOP_TRACKS("Top canciones"),
-    FAVORITES("Favoritas"),
-    HISTORY("Historial")
+enum class StatisticsSection(val labelRes: Int) {
+    TOP_TRACKS(R.string.statistics_section_top_tracks),
+    FAVORITES(R.string.statistics_section_favorites),
+    HISTORY(R.string.statistics_section_history)
 }
 
 @Immutable

@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import com.example.R
+import androidx.compose.ui.res.stringResource
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -95,6 +97,7 @@ import com.example.model.AppearancePreferences
 import com.example.model.AudioSettings
 import com.example.model.CollectionLayoutPreferences
 import com.example.model.CollectionViewStyle
+import com.example.model.FastScrollStyle
 import com.example.model.ThemePreset
 import com.example.model.VisualizerColorMode
 import com.example.model.VisualizerDensity
@@ -102,38 +105,38 @@ import com.example.model.VisualizerPreferences
 import com.example.model.VisualizerStyle
 
 private enum class SettingsCategory(
-    val title: String,
-    val description: String,
+    val titleRes: Int,
+    val descriptionRes: Int,
     val icon: ImageVector,
     val testTag: String
 ) {
     LIBRARY(
-        title = "Biblioteca",
-        description = "Actualizar, importar, almacenamiento y vista de colección",
+        titleRes = R.string.category_library,
+        descriptionRes = R.string.category_library_description,
         icon = Icons.Rounded.FolderOpen,
         testTag = "settings_category_library"
     ),
     AUDIO(
-        title = "Audio y reproducción",
-        description = "Ecualizador, sonoridad, fundido y temporizador",
+        titleRes = R.string.category_audio_playback,
+        descriptionRes = R.string.category_audio_description,
         icon = Icons.Rounded.Equalizer,
         testTag = "settings_category_audio"
     ),
     APPEARANCE(
-        title = "Apariencia",
-        description = "Tema, colores y visualizador",
+        titleRes = R.string.category_appearance,
+        descriptionRes = R.string.category_appearance_description,
         icon = Icons.Rounded.Palette,
         testTag = "settings_category_appearance"
     ),
     LYRICS_METADATA(
-        title = "Letras y metadatos",
-        description = "Autoetiquetado, letras y traducción",
+        titleRes = R.string.category_lyrics_metadata,
+        descriptionRes = R.string.category_lyrics_description,
         icon = Icons.Rounded.Lyrics,
         testTag = "settings_category_lyrics"
     ),
     DATA_APP(
-        title = "Datos y aplicación",
-        description = "Respaldos, actualizaciones y acerca de",
+        titleRes = R.string.category_app_data,
+        descriptionRes = R.string.category_data_description,
         icon = Icons.Rounded.Info,
         testTag = "settings_category_data"
     )
@@ -182,6 +185,8 @@ fun SettingsScreen(
     replayGainCachedCount: Int = 0,
     onOpenReplayGainScanner: () -> Unit = {},
     deepSeekApiKey: String = "",
+    deepLApiKey: String = "",
+    onSaveDeepLApiKey: (String) -> Unit = {},
     deepSeekTestState: DeepSeekTestUiState = DeepSeekTestUiState.Idle,
     onSaveDeepSeekApiKey: (String) -> Unit = {},
     onTestDeepSeekConnection: (String) -> Unit = {},
@@ -242,18 +247,21 @@ fun SettingsScreen(
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                    contentDescription = if (selectedCategory == null) "Volver a Tu Música" else "Volver a Opciones"
+                    contentDescription = stringResource(
+                        if (selectedCategory == null) R.string.settings_back_to_music else R.string.settings_back_to_options
+                    )
                 )
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = selectedCategory?.title ?: "Opciones",
+                    text = selectedCategory?.let { stringResource(it.titleRes) }
+                        ?: stringResource(R.string.label_options),
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = selectedCategory?.description
-                        ?: "Davoo Player v${BuildConfig.VERSION_NAME} · Audio ligero y abierto",
+                    text = selectedCategory?.let { stringResource(it.descriptionRes) }
+                        ?: stringResource(R.string.settings_tagline, BuildConfig.VERSION_NAME),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -289,13 +297,13 @@ fun SettingsScreen(
                 }
                 item(key = "settings_categories") {
                     Column(modifier = Modifier.testTag("settings_categories")) {
-                        SettingsSectionCard(title = "Categorías") {
+                        SettingsSectionCard(title = stringResource(R.string.section_categories)) {
                             SettingsCategory.entries.forEachIndexed { index, category ->
                                 SettingsActionRow(
                                     icon = category.icon,
                                     iconTint = primaryColor,
-                                    title = category.title,
-                                    subtitle = category.description,
+                                    title = stringResource(category.titleRes),
+                                    subtitle = stringResource(category.descriptionRes),
                                     onClick = { selectedCategory = category },
                                     testTag = category.testTag
                                 )
@@ -310,15 +318,15 @@ fun SettingsScreen(
 
             // 1. Memoria y Biblioteca
             if (selectedCategory == SettingsCategory.LIBRARY) item(key = "section_storage") {
-                SettingsSectionCard(title = "Memoria y biblioteca") {
+                SettingsSectionCard(title = stringResource(R.string.section_memory_library)) {
                     SettingsActionRow(
                         icon = Icons.Rounded.Refresh,
                         iconTint = primaryColor,
-                        title = "Actualizar biblioteca",
+                        title = stringResource(R.string.settings_scan_library),
                         subtitle = if (isScanning) {
-                            "Escaneando canciones en memoria…"
+                            stringResource(R.string.settings_scanning_memory)
                         } else {
-                            "$totalTracksCount canciones detectadas en el dispositivo"
+                            stringResource(R.string.settings_track_count, totalTracksCount)
                         },
                         onClick = onRefreshLibrary,
                         testTag = "settings_refresh_library_row",
@@ -341,8 +349,8 @@ fun SettingsScreen(
                     SettingsActionRow(
                         icon = Icons.Rounded.FolderOpen,
                         iconTint = primaryColor,
-                        title = "Importar archivos de audio",
-                        subtitle = "Añade canciones desde cualquier carpeta del dispositivo",
+                        title = stringResource(R.string.action_import_audio),
+                        subtitle = stringResource(R.string.settings_import_audio_desc),
                         onClick = onImportFiles,
                         testTag = "settings_import_audio_row"
                     )
@@ -350,11 +358,15 @@ fun SettingsScreen(
                     SettingsActionRow(
                         icon = Icons.Rounded.SdCard,
                         iconTint = secondaryColor,
-                        title = "Vincular carpeta de tarjeta SD",
+                        title = stringResource(R.string.settings_link_sd_card),
                         subtitle = if (sdCardFoldersCount > 0) {
-                            "$sdCardFoldersCount ${if (sdCardFoldersCount == 1) "carpeta vinculada" else "carpetas vinculadas"}"
+                            stringResource(
+                                if (sdCardFoldersCount == 1) R.string.settings_sd_folder_count_one
+                                else R.string.settings_sd_folder_count,
+                                sdCardFoldersCount
+                            )
                         } else {
-                            "Autoriza lectura de música en almacenamiento externo"
+                            stringResource(R.string.settings_external_storage_hint)
                         },
                         onClick = onAddSdCardFolder,
                         testTag = "settings_sd_card_row"
@@ -363,11 +375,15 @@ fun SettingsScreen(
                     SettingsActionRow(
                         icon = Icons.Rounded.FolderOff,
                         iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        title = "Gestionar carpetas y exclusiones",
+                        title = stringResource(R.string.settings_manage_folders),
                         subtitle = if (excludedFoldersCount > 0) {
-                            "$excludedFoldersCount ${if (excludedFoldersCount == 1) "carpeta oculta" else "carpetas ocultas"}"
+                            stringResource(
+                                if (excludedFoldersCount == 1) R.string.settings_hidden_folder_count_one
+                                else R.string.settings_hidden_folder_count,
+                                excludedFoldersCount
+                            )
                         } else {
-                            "Oculta audios de WhatsApp, grabaciones o carpetas específicas"
+                            stringResource(R.string.settings_hide_folder_hint)
                         },
                         onClick = onOpenFoldersManager,
                         testTag = "settings_folders_manager_row"
@@ -377,12 +393,12 @@ fun SettingsScreen(
 
             // 1b. Etiquetas y letras en línea (lotes)
             if (selectedCategory == SettingsCategory.LYRICS_METADATA) item(key = "section_enrichment") {
-                SettingsSectionCard(title = "Etiquetas y letras (.lrc)") {
+                SettingsSectionCard(title = stringResource(R.string.section_tags_lyrics)) {
                     SettingsActionRow(
                         icon = Icons.Rounded.AutoFixHigh,
                         iconTint = primaryColor,
-                        title = "Auto-etiquetar biblioteca (Deezer)",
-                        subtitle = "Autocompleta carátulas HD, álbum, año y pista en MP3/FLAC locales",
+                        title = stringResource(R.string.settings_deezer_tagging),
+                        subtitle = stringResource(R.string.settings_deezer_tagging_desc),
                         onClick = onOpenBatchAutoTag,
                         testTag = "settings_batch_autotag_row"
                     )
@@ -390,8 +406,8 @@ fun SettingsScreen(
                     SettingsActionRow(
                         icon = Icons.Rounded.Lyrics,
                         iconTint = secondaryColor,
-                        title = "Descargar letras sincronizadas (.lrc)",
-                        subtitle = "Busca y guarda letras .lrc por lotes desde LRCLIB",
+                        title = stringResource(R.string.settings_download_lyrics),
+                        subtitle = stringResource(R.string.settings_download_lyrics_desc),
                         onClick = onOpenBatchLyrics,
                         testTag = "settings_batch_lyrics_row"
                     )
@@ -400,21 +416,30 @@ fun SettingsScreen(
 
             // 2. Audio y Ecualización (Crossfade, Gapless & ReplayGain live in Ecualizador y DSP; Scanner & Fade-on-Pause live only here in Opciones)
             if (selectedCategory == SettingsCategory.AUDIO) item(key = "section_audio") {
-                SettingsSectionCard(title = "Audio y ecualización") {
+                SettingsSectionCard(title = stringResource(R.string.section_audio_equalization)) {
+                    val basicEqSummary = stringResource(R.string.settings_audio_eq_summary)
                     val eqSummary = buildList {
                         if (audioSettings.eqEnabled) {
-                            add("EQ ${audioSettings.activeProfileName ?: audioSettings.eqPreset.label}")
+                            add(
+                                stringResource(
+                                    R.string.label_eq_preset_summary,
+                                    audioSettings.activeProfileName
+                                        ?: stringResource(audioSettings.eqPreset.labelRes)
+                                )
+                            )
                         } else {
-                            add("10 bandas + AutoEq")
+                            add(basicEqSummary)
                         }
-                        if (audioSettings.crossfadeSeconds > 0) add("Crossfade ${audioSettings.crossfadeSeconds}s")
-                        if (audioSettings.replayGainEnabled) add("Normalizar volumen")
-                        if (audioSettings.gaplessEnabled) add("Gapless")
+                        if (audioSettings.crossfadeSeconds > 0) {
+                            add(stringResource(R.string.label_crossfade_seconds_summary, audioSettings.crossfadeSeconds))
+                        }
+                        if (audioSettings.replayGainEnabled) add(stringResource(R.string.label_normalize_volume))
+                        if (audioSettings.gaplessEnabled) add(stringResource(R.string.label_gapless_short))
                     }.joinToString(" · ")
                     SettingsActionRow(
                         icon = Icons.Rounded.Equalizer,
                         iconTint = secondaryColor,
-                        title = "Ecualizador y DSP",
+                        title = stringResource(R.string.settings_equalizer),
                         subtitle = if (audioSettings.eqEnabled) {
                             eqSummary
                         } else {
@@ -427,11 +452,11 @@ fun SettingsScreen(
                     SettingsActionRow(
                         icon = Icons.Rounded.GraphicEq,
                         iconTint = primaryColor,
-                        title = "Escáner de sonoridad (ReplayGain)",
+                        title = stringResource(R.string.settings_replaygain),
                         subtitle = if (replayGainCachedCount > 0) {
-                            "$replayGainCachedCount canciones medidas localmente (-18 dBFS) para normalización"
+                            stringResource(R.string.settings_replaygain_scanned, replayGainCachedCount)
                         } else {
-                            "Calcula ganancia ReplayGain para MP3/FLAC locales sin etiqueta previa"
+                            stringResource(R.string.settings_replaygain_calculate)
                         },
                         onClick = onOpenReplayGainScanner,
                         testTag = "settings_replaygain_scanner_row"
@@ -440,8 +465,8 @@ fun SettingsScreen(
                     SettingsToggleRow(
                         icon = Icons.Rounded.GraphicEq,
                         iconTint = if (audioSettings.fadeOnPauseEnabled) primaryColor else MaterialTheme.colorScheme.onSurfaceVariant,
-                        title = "Fade suave al pausar y reanudar",
-                        subtitle = "Atenúa suavemente el volumen (~180 ms) en pausas y reanudaciones manuales",
+                        title = stringResource(R.string.settings_smooth_fade),
+                        subtitle = stringResource(R.string.settings_smooth_fade_desc),
                         checked = audioSettings.fadeOnPauseEnabled,
                         onCheckedChange = { enabled ->
                             onUpdateAudioSettings(audioSettings.copy(fadeOnPauseEnabled = enabled))
@@ -452,11 +477,11 @@ fun SettingsScreen(
                     SettingsActionRow(
                         icon = Icons.Rounded.Bedtime,
                         iconTint = if (isSleepTimerActive) primaryColor else MaterialTheme.colorScheme.onSurfaceVariant,
-                        title = "Temporizador de apagado",
+                        title = stringResource(R.string.label_sleep_timer),
                         subtitle = if (isSleepTimerActive) {
-                            "Temporizador activo"
+                            stringResource(R.string.settings_timer_active)
                         } else {
-                            "Detener música automáticamente tras unos minutos"
+                            stringResource(R.string.settings_timer_configure)
                         },
                         onClick = onOpenSleepTimer,
                         testTag = "settings_sleep_timer_row"
@@ -472,7 +497,7 @@ fun SettingsScreen(
                 var draftUntaggedPreamp by remember(audioSettings.replayGainUntaggedPreampDb) {
                     mutableFloatStateOf(audioSettings.replayGainUntaggedPreampDb.coerceIn(-12f, 0f))
                 }
-                SettingsSectionCard(title = "Preamp ReplayGain (3.5 mm / DAC)") {
+                SettingsSectionCard(title = stringResource(R.string.settings_preamp_title)) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -487,14 +512,14 @@ fun SettingsScreen(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Compensación de sonoridad",
+                                    text = stringResource(R.string.settings_loudness_compensation),
                                     style = MaterialTheme.typography.titleSmall
                                 )
                                 Text(
                                     text = if (audioSettings.replayGainEnabled) {
-                                        "Compensa volumen base sin sacrificar rango dinámico"
+                                        stringResource(R.string.settings_loudness_compensation_desc)
                                     } else {
-                                        "Activa Normalizar volumen en Ecualizador y DSP para aplicar"
+                                        stringResource(R.string.settings_loudness_enable)
                                     },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -513,7 +538,7 @@ fun SettingsScreen(
                                 },
                                 modifier = Modifier.testTag("settings_replaygain_preamp_reset_button")
                             ) {
-                                Text("Restablecer", style = MaterialTheme.typography.labelMedium)
+                                Text(stringResource(R.string.action_reset), style = MaterialTheme.typography.labelMedium)
                             }
                         }
 
@@ -523,7 +548,7 @@ fun SettingsScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Pistas con etiqueta / medidas",
+                                text = stringResource(R.string.settings_tagged_tracks),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -561,7 +586,7 @@ fun SettingsScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Pistas sin etiqueta ReplayGain",
+                                text = stringResource(R.string.settings_untagged_tracks),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -598,7 +623,7 @@ fun SettingsScreen(
 
             // 3. Apariencia (Tema Oscuro / Claro / Sistema + Personalización manual + Colores dinámicos)
             if (selectedCategory == SettingsCategory.APPEARANCE) item(key = "section_personalization") {
-                SettingsSectionCard(title = "Apariencia") {
+                SettingsSectionCard(title = stringResource(R.string.label_appearance)) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -621,11 +646,11 @@ fun SettingsScreen(
                             )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Modo de tema",
+                                    text = stringResource(R.string.settings_theme_mode),
                                     style = MaterialTheme.typography.titleSmall
                                 )
                                 Text(
-                                    text = appearancePreferences.themeMode.description,
+                                    text = stringResource(appearancePreferences.themeMode.descriptionRes),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -643,7 +668,7 @@ fun SettingsScreen(
                                     onClick = { onSelectThemeMode(mode) },
                                     label = {
                                         Text(
-                                            text = mode.label,
+                                            text = stringResource(mode.labelRes),
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
@@ -675,15 +700,18 @@ fun SettingsScreen(
 
                     SettingsDivider()
                     val presetDescription = if (appearancePreferences.preset == ThemePreset.CUSTOM) {
-                        "Personalizado · 5 colores editables"
+                        stringResource(R.string.label_custom_colors_count, 5)
                     } else {
-                        "Preset: ${appearancePreferences.preset.label}"
+                        stringResource(
+                            R.string.label_theme_preset_summary,
+                            stringResource(appearancePreferences.preset.labelRes)
+                        )
                     }
                     SettingsActionRow(
                         icon = Icons.Rounded.ColorLens,
                         iconTint = primaryColor,
-                        title = "Personalización total y apariencia",
-                        subtitle = "$presetDescription · AMOLED, fuentes, formas, biblioteca y JSON",
+                        title = stringResource(R.string.settings_customization_title),
+                        subtitle = stringResource(R.string.settings_customization_desc, presetDescription),
                         onClick = onOpenAppearanceCustomization,
                         testTag = "settings_customize_colors_row",
                         trailing = {
@@ -718,23 +746,67 @@ fun SettingsScreen(
                     SettingsToggleRow(
                         icon = Icons.Rounded.Palette,
                         iconTint = if (appearancePreferences.dynamicArtworkColors) secondaryColor else MaterialTheme.colorScheme.onSurfaceVariant,
-                        title = "Usar colores dinámicos de la carátula",
-                        subtitle = "Adapta reproductor, letras y mini barra al álbum actual; desactívalo para usar solo tus colores",
+                        title = stringResource(R.string.settings_dynamic_artwork),
+                        subtitle = stringResource(R.string.settings_dynamic_colors_desc),
                         checked = appearancePreferences.dynamicArtworkColors,
                         onCheckedChange = onToggleDynamicArtworkColors,
                         testTag = "settings_dynamic_colors_switch"
                     )
+
+                    SettingsDivider()
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.settings_fast_scroll_style),
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            FastScrollStyle.entries.forEach { style ->
+                                val selected = collectionLayoutPreferences.fastScrollStyle == style
+                                FilterChip(
+                                    selected = selected,
+                                    onClick = {
+                                        onUpdateCollectionLayoutPreferences(
+                                            collectionLayoutPreferences.copy(fastScrollStyle = style)
+                                        )
+                                    },
+                                    label = {
+                                        Text(
+                                            stringResource(style.labelRes),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("settings_fast_scroll_${style.name.lowercase()}")
+                                )
+                            }
+                        }
+                        Text(
+                            text = stringResource(R.string.settings_fast_scroll_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
 
             // 3b. Visualizador y Letras
             if (selectedCategory == SettingsCategory.APPEARANCE) item(key = "section_visualizer_lyrics") {
-                SettingsSectionCard(title = "Visualizador y letras") {
+                SettingsSectionCard(title = stringResource(R.string.section_visualizer_lyrics)) {
                     SettingsToggleRow(
                         icon = Icons.Rounded.GraphicEq,
                         iconTint = if (visualizerPreferences.enabled) primaryColor else MaterialTheme.colorScheme.onSurfaceVariant,
-                        title = "Visualizador de audio en reproductor",
-                        subtitle = "Espectro animado ligero sincronizado con la reproducción",
+                        title = stringResource(R.string.settings_visualizer),
+                        subtitle = stringResource(R.string.settings_visualizer_desc),
                         checked = visualizerPreferences.enabled,
                         onCheckedChange = { enabled ->
                             onUpdateVisualizerPreferences(visualizerPreferences.copy(enabled = enabled))
@@ -751,7 +823,7 @@ fun SettingsScreen(
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Text(
-                                text = "Estilo del visualizador",
+                                text = stringResource(R.string.settings_visualizer_style),
                                 style = MaterialTheme.typography.titleSmall
                             )
                             VisualizerStyle.entries.chunked(2).forEach { styleRow ->
@@ -768,7 +840,7 @@ fun SettingsScreen(
                                             },
                                             label = {
                                                 Text(
-                                                    text = style.label,
+                                                    text = stringResource(style.labelRes),
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis,
                                                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
@@ -790,7 +862,7 @@ fun SettingsScreen(
                             }
 
                             Text(
-                                text = "Densidad y tamaño",
+                                text = stringResource(R.string.settings_density_size),
                                 style = MaterialTheme.typography.titleSmall
                             )
                             Row(
@@ -806,7 +878,7 @@ fun SettingsScreen(
                                         },
                                         label = {
                                             Text(
-                                                text = density.label,
+                                                text = stringResource(density.labelRes),
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
                                                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
@@ -824,7 +896,7 @@ fun SettingsScreen(
                             }
 
                             Text(
-                                text = "Color del visualizador",
+                                text = stringResource(R.string.settings_visualizer_color),
                                 style = MaterialTheme.typography.titleSmall
                             )
                             Row(
@@ -833,10 +905,7 @@ fun SettingsScreen(
                             ) {
                                 VisualizerColorMode.entries.forEach { colorMode ->
                                     val selected = visualizerPreferences.colorMode == colorMode
-                                    val label = when (colorMode) {
-                                        VisualizerColorMode.DYNAMIC_ARTWORK -> "Carátula"
-                                        VisualizerColorMode.THEME_ACCENT -> "Tema"
-                                    }
+                                    val label = stringResource(colorMode.labelRes)
                                     FilterChip(
                                         selected = selected,
                                         onClick = {
@@ -868,7 +937,7 @@ fun SettingsScreen(
 
             // 3c. Colección (Álbumes y Artistas)
             if (selectedCategory == SettingsCategory.LIBRARY) item(key = "section_collection_layout") {
-                SettingsSectionCard(title = "Colección (Álbumes y Artistas)") {
+                SettingsSectionCard(title = stringResource(R.string.section_collection)) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -876,7 +945,7 @@ fun SettingsScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text(
-                            text = "Estilo de visualización",
+                            text = stringResource(R.string.settings_view_style),
                             style = MaterialTheme.typography.titleSmall
                         )
                         Row(
@@ -894,7 +963,7 @@ fun SettingsScreen(
                                     },
                                     label = {
                                         Text(
-                                            text = viewStyle.label,
+                                            text = stringResource(viewStyle.labelRes),
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
@@ -913,7 +982,7 @@ fun SettingsScreen(
 
                         if (collectionLayoutPreferences.viewStyle != CollectionViewStyle.LIST) {
                             Text(
-                                text = "Columnas por fila",
+                                text = stringResource(R.string.settings_columns_per_row),
                                 style = MaterialTheme.typography.titleSmall
                             )
                             Row(
@@ -931,7 +1000,7 @@ fun SettingsScreen(
                                         },
                                         label = {
                                             Text(
-                                                text = "$cols col.",
+                                                text = stringResource(R.string.settings_column_count, cols),
                                                 maxLines = 1,
                                                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
                                             )
@@ -953,7 +1022,7 @@ fun SettingsScreen(
 
             // 4. Traductor de Letras
             if (selectedCategory == SettingsCategory.LYRICS_METADATA) item(key = "section_translator") {
-                SettingsSectionCard(title = "Traductor de letras") {
+                SettingsSectionCard(title = stringResource(R.string.section_lyrics_translation)) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -972,11 +1041,11 @@ fun SettingsScreen(
                             )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Motor de traducción preferido",
+                                    text = stringResource(R.string.settings_translation_engine),
                                     style = MaterialTheme.typography.titleSmall
                                 )
                                 Text(
-                                    text = preferredTranslationEngine.description,
+                                    text = stringResource(preferredTranslationEngine.descriptionRes),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -1012,7 +1081,7 @@ fun SettingsScreen(
                         }
 
                         Text(
-                            text = "Todas las traducciones se guardan sin conexión en tu dispositivo. También puedes cambiar de motor directamente desde el visor de letras.",
+                            text = stringResource(R.string.settings_translation_storage),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -1045,26 +1114,27 @@ fun SettingsScreen(
                                 )
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = "Credenciales API de DeepSeek",
+                                        text = stringResource(R.string.settings_deepseek_credentials),
                                         style = MaterialTheme.typography.titleSmall
                                     )
                                     Text(
                                         text = if (hasSavedKey) {
-                                            "API Key guardada localmente · Excluida de respaldos .json"
+                                            stringResource(R.string.settings_api_key_saved)
                                         } else {
-                                            "Ingresa tu API Key de DeepSeek (sk-...) · Solo en este dispositivo"
+                                            stringResource(R.string.settings_api_key_hint)
                                         },
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
+
                             }
 
                             OutlinedTextField(
                                 value = deepSeekDraft,
                                 onValueChange = { deepSeekDraft = it },
-                                label = { Text("API Key de DeepSeek") },
-                                placeholder = { Text("sk-...") },
+                                label = { Text(stringResource(R.string.label_api_key)) },
+                                placeholder = { Text(stringResource(R.string.label_api_key_placeholder)) },
                                 singleLine = true,
                                 visualTransformation = if (revealKey) {
                                     VisualTransformation.None
@@ -1089,9 +1159,9 @@ fun SettingsScreen(
                                                 Icons.Rounded.Visibility
                                             },
                                             contentDescription = if (revealKey) {
-                                                "Ocultar API Key"
+                                                stringResource(R.string.settings_hide_api_key)
                                             } else {
-                                                "Mostrar API Key"
+                                                stringResource(R.string.settings_show_api_key)
                                             }
                                         )
                                     }
@@ -1118,9 +1188,9 @@ fun SettingsScreen(
                                             strokeWidth = 2.dp
                                         )
                                         Spacer(modifier = Modifier.width(6.dp))
-                                        Text("Probando…", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(stringResource(R.string.label_testing), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     } else {
-                                        Text("Probar conexión", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(stringResource(R.string.label_test_connection), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
                                 }
 
@@ -1132,7 +1202,11 @@ fun SettingsScreen(
                                         .testTag("settings_deepseek_save_button")
                                 ) {
                                     Text(
-                                        text = if (deepSeekDraft.isBlank() && hasSavedKey) "Borrar clave" else "Guardar",
+                                        text = if (deepSeekDraft.isBlank() && hasSavedKey) {
+                                            stringResource(R.string.settings_clear_key)
+                                        } else {
+                                            stringResource(R.string.action_save)
+                                        },
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -1191,13 +1265,89 @@ fun SettingsScreen(
             }
 
             if (selectedCategory == SettingsCategory.LYRICS_METADATA) {
+                item(key = "section_deepl_api_key") {
+                    SettingsSectionCard(title = stringResource(R.string.settings_deepl_credentials)) {
+                        var deepLDraft by remember(deepLApiKey) { mutableStateOf(deepLApiKey) }
+                        var revealDeepLKey by rememberSaveable { mutableStateOf(false) }
+                        val hasSavedDeepLKey = deepLApiKey.isNotBlank()
+                        val hasUnsavedDeepLChanges = deepLDraft.trim() != deepLApiKey.trim()
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp)
+                                .testTag("settings_deepl_credentials_panel"),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    if (hasSavedDeepLKey) R.string.settings_deepl_key_saved
+                                    else R.string.settings_deepl_key_hint
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            OutlinedTextField(
+                                value = deepLDraft,
+                                onValueChange = { deepLDraft = it },
+                                label = { Text(stringResource(R.string.label_api_key)) },
+                                placeholder = { Text(stringResource(R.string.label_deepl_api_key_placeholder)) },
+                                singleLine = true,
+                                visualTransformation = if (revealDeepLKey) {
+                                    VisualTransformation.None
+                                } else {
+                                    PasswordVisualTransformation()
+                                },
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Password,
+                                    autoCorrectEnabled = false
+                                ),
+                                trailingIcon = {
+                                    IconButton(
+                                        onClick = { revealDeepLKey = !revealDeepLKey },
+                                        modifier = Modifier.testTag("settings_deepl_visibility_toggle")
+                                    ) {
+                                        Icon(
+                                            imageVector = if (revealDeepLKey) Icons.Rounded.VisibilityOff
+                                            else Icons.Rounded.Visibility,
+                                            contentDescription = stringResource(
+                                                if (revealDeepLKey) R.string.settings_hide_api_key
+                                                else R.string.settings_show_api_key
+                                            )
+                                        )
+                                    }
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("settings_deepl_api_key_input")
+                            )
+                            Button(
+                                onClick = { onSaveDeepLApiKey(deepLDraft) },
+                                enabled = hasUnsavedDeepLChanges ||
+                                    (deepLDraft.isBlank() && hasSavedDeepLKey),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("settings_deepl_save_button")
+                            ) {
+                                Text(
+                                    stringResource(
+                                        if (deepLDraft.isBlank() && hasSavedDeepLKey) R.string.settings_clear_key
+                                        else R.string.action_save
+                                    )
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (selectedCategory == SettingsCategory.LYRICS_METADATA) {
                 item(key = "section_lyrics_display") {
-                    SettingsSectionCard(title = "Reproducción de letras") {
+                    SettingsSectionCard(title = stringResource(R.string.section_lyrics_playback)) {
                         SettingsToggleRow(
                             icon = Icons.Rounded.Lyrics,
                             iconTint = if (landscapeLyricsEnabled) secondaryColor else MaterialTheme.colorScheme.onSurfaceVariant,
-                            title = "Modo letras en horizontal (Split)",
-                            subtitle = "En orientación horizontal divide portada y controles a la izquierda y letras a la derecha",
+                            title = stringResource(R.string.settings_lyrics_landscape),
+                            subtitle = stringResource(R.string.settings_landscape_desc),
                             checked = landscapeLyricsEnabled,
                             onCheckedChange = onToggleLandscapeLyrics,
                             testTag = "settings_landscape_lyrics_switch"
@@ -1208,12 +1358,12 @@ fun SettingsScreen(
 
             // 6. Copia de Seguridad y Restauración (.json)
             if (selectedCategory == SettingsCategory.DATA_APP) item(key = "section_backup") {
-                SettingsSectionCard(title = "Copia de seguridad (.json)") {
+                SettingsSectionCard(title = stringResource(R.string.section_backup)) {
                     SettingsActionRow(
                         icon = Icons.Rounded.Upload,
                         iconTint = primaryColor,
-                        title = "Exportar copia de seguridad (.json)",
-                        subtitle = "Guarda tema, colores, ecualizador, listas de reproducción, favoritas y ajustes",
+                        title = stringResource(R.string.settings_backup_export),
+                        subtitle = stringResource(R.string.settings_backup_export_desc),
                         onClick = { if (!isBackupBusy) onExportBackup() },
                         testTag = "settings_export_backup_row",
                         trailing = {
@@ -1235,8 +1385,8 @@ fun SettingsScreen(
                     SettingsActionRow(
                         icon = Icons.Rounded.Download,
                         iconTint = secondaryColor,
-                        title = "Importar copia de seguridad (.json)",
-                        subtitle = "Restaura tu configuración visual, perfiles EQ, estadísticas y listas desde un archivo",
+                        title = stringResource(R.string.settings_backup_import),
+                        subtitle = stringResource(R.string.settings_backup_import_desc),
                         onClick = { if (!isBackupBusy) onImportBackup() },
                         testTag = "settings_import_backup_row"
                     )
@@ -1245,17 +1395,17 @@ fun SettingsScreen(
 
             // 7. Créditos, Actualizaciones y Soporte
             if (selectedCategory == SettingsCategory.DATA_APP) item(key = "section_about") {
-                SettingsSectionCard(title = "Créditos, código abierto y soporte") {
+                SettingsSectionCard(title = stringResource(R.string.section_credits)) {
                     if (enableGithubUpdater) {
                         SettingsActionRow(
                             icon = Icons.Rounded.SystemUpdate,
                             iconTint = secondaryColor,
-                            title = "Comprobar actualizaciones",
+                            title = stringResource(R.string.settings_check_updates),
                             subtitle = when {
-                                isCheckingUpdates -> "Consultando GitHub…"
+                                isCheckingUpdates -> stringResource(R.string.settings_checking_github)
                                 !updateStatusSubtitle.isNullOrBlank() -> updateStatusSubtitle
-                                githubRepoConfigured -> "Buscar nuevas versiones en GitHub (Davoo-Player)"
-                                else -> "Toca para comprobar o vincular tu repositorio de GitHub"
+                                githubRepoConfigured -> stringResource(R.string.settings_search_github_releases)
+                                else -> stringResource(R.string.settings_check_or_link_github)
                             },
                             onClick = onCheckUpdatesNow,
                             testTag = "settings_check_updates_row",
@@ -1278,11 +1428,11 @@ fun SettingsScreen(
                         SettingsToggleRow(
                             icon = Icons.Rounded.Refresh,
                             iconTint = if (autoCheckUpdatesEnabled) secondaryColor else MaterialTheme.colorScheme.onSurfaceVariant,
-                            title = "Aviso automático de actualizaciones",
+                            title = stringResource(R.string.settings_auto_updates),
                             subtitle = if (githubRepoConfigured) {
-                                "Comprobación ligera diaria al abrir (Davoo-Player)"
+                                stringResource(R.string.settings_daily_update_check)
                             } else {
-                                "Opcional: activa avisos al vincular tu repositorio GitHub"
+                                stringResource(R.string.settings_optional_updates_link_repo)
                             },
                             checked = autoCheckUpdatesEnabled,
                             onCheckedChange = { enabled ->
@@ -1298,8 +1448,8 @@ fun SettingsScreen(
                     SettingsActionRow(
                         icon = Icons.Rounded.Info,
                         iconTint = primaryColor,
-                        title = "Acerca de Davoo Player",
-                        subtitle = "v${BuildConfig.VERSION_NAME} · DavooPunk · Licencias MIT, legal y cambios",
+                        title = stringResource(R.string.settings_about),
+                        subtitle = stringResource(R.string.settings_about_version, BuildConfig.VERSION_NAME),
                         onClick = onOpenAboutAndLegal,
                         testTag = "settings_about_legal_row"
                     )
@@ -1321,14 +1471,14 @@ private fun SettingsQuickAccess(
     primaryColor: Color,
     secondaryColor: Color
 ) {
-    SettingsSectionCard(title = "Accesos rápidos") {
+    SettingsSectionCard(title = stringResource(R.string.action_settings_shortcuts)) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text("Tema", style = MaterialTheme.typography.titleSmall)
+            Text(stringResource(R.string.action_theme), style = MaterialTheme.typography.titleSmall)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1340,7 +1490,7 @@ private fun SettingsQuickAccess(
                         onClick = { onSelectThemeMode(mode) },
                         label = {
                             Text(
-                                text = mode.label,
+                                text = stringResource(mode.labelRes),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
@@ -1373,8 +1523,8 @@ private fun SettingsQuickAccess(
         SettingsToggleRow(
             icon = Icons.Rounded.Palette,
             iconTint = if (dynamicArtworkColors) secondaryColor else MaterialTheme.colorScheme.onSurfaceVariant,
-            title = "Usar colores dinámicos de la carátula",
-            subtitle = "Adapta los colores al álbum actual",
+            title = stringResource(R.string.settings_dynamic_artwork),
+            subtitle = stringResource(R.string.settings_dynamic_artwork_desc),
             checked = dynamicArtworkColors,
             onCheckedChange = onToggleDynamicArtworkColors,
             testTag = "settings_dynamic_colors_switch"
@@ -1383,8 +1533,8 @@ private fun SettingsQuickAccess(
         SettingsActionRow(
             icon = Icons.Rounded.Equalizer,
             iconTint = primaryColor,
-            title = "Ecualizador y DSP",
-            subtitle = "Abrir ecualizador, efectos y ReplayGain",
+            title = stringResource(R.string.settings_equalizer),
+            subtitle = stringResource(R.string.settings_eq_dsp_desc),
             onClick = onOpenEqualizer,
             testTag = "settings_quick_equalizer_row"
         )
@@ -1392,8 +1542,12 @@ private fun SettingsQuickAccess(
         SettingsActionRow(
             icon = Icons.Rounded.Bedtime,
             iconTint = secondaryColor,
-            title = "Temporizador de apagado",
-            subtitle = if (isSleepTimerActive) "Temporizador activo" else "Configurar temporizador",
+            title = stringResource(R.string.label_sleep_timer),
+            subtitle = if (isSleepTimerActive) {
+                stringResource(R.string.settings_sleep_timer_active)
+            } else {
+                stringResource(R.string.settings_sleep_timer_configure)
+            },
             onClick = onOpenSleepTimer,
             testTag = "settings_quick_sleep_timer_row"
         )

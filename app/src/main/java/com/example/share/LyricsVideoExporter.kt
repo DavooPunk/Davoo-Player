@@ -25,6 +25,7 @@ import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
 import android.view.Surface
 import androidx.core.content.FileProvider
+import com.example.R
 import com.example.data.repository.AudioTagParsers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -493,7 +494,12 @@ object LyricsVideoExporter {
                     val frac = 0.45f + 0.50f * ((frameIdx + 1).toFloat() / totalFrames.toFloat())
                     onProgress(
                         frac.coerceIn(0.45f, 0.96f),
-                        "Renderizando ${activeResolution.shortLabel} (${frameIdx + 1}/$totalFrames)…"
+                        context.getString(
+                            R.string.label_rendering_video_progress,
+                            context.getString(activeResolution.shortLabelRes),
+                            frameIdx + 1,
+                            totalFrames
+                        )
                     )
                 }
             }

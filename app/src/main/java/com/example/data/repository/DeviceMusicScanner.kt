@@ -46,6 +46,7 @@ class DeviceMusicScanner(private val context: Context) {
         val genre: String? = null,
         val year: Int = 0,
         val trackNumber: Int = 0,
+        val discNumber: Int = 1,
         val durationMs: Long = 0L,
         val hasEmbeddedArtwork: Boolean = false
     )
@@ -100,6 +101,9 @@ class DeviceMusicScanner(private val context: Context) {
             projectionList.add(MediaStore.Audio.Media.ALBUM_ARTIST)
             projectionList.add(MediaStore.Audio.Media.GENRE)
         }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            projectionList.add(MediaStore.Audio.Media.DISC_NUMBER)
+        }
 
         val sortOrder = "${MediaStore.Audio.Media.DATE_ADDED} DESC"
         val unknownArtist = context.getString(R.string.unknown_artist)
@@ -144,6 +148,9 @@ class DeviceMusicScanner(private val context: Context) {
                     } else -1
                     val genreCol = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                         cursor.getColumnIndex(MediaStore.Audio.Media.GENRE)
+                    } else -1
+                    val discCol = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        cursor.getColumnIndex(MediaStore.Audio.Media.DISC_NUMBER)
                     } else -1
                     @Suppress("DEPRECATION")
                     val dataPathCol = cursor.getColumnIndex(MediaStore.Audio.Media.DATA)
@@ -228,8 +235,15 @@ class DeviceMusicScanner(private val context: Context) {
 
                             val rawTrack = if (trackCol >= 0) cursor.getInt(trackCol) else 0
                             val cleanTrackNumber = when {
-                                rawTrack > 0 -> rawTrack % 1000
+                                rawTrack >= 1000 -> rawTrack % 1000
+                                rawTrack > 0 -> rawTrack
                                 else -> fallbackTags?.trackNumber?.takeIf { it > 0 } ?: 0
+                            }
+                            val mediaStoreDisc = if (discCol >= 0) cursor.getInt(discCol) else 0
+                            val cleanDiscNumber = when {
+                                mediaStoreDisc > 0 -> mediaStoreDisc
+                                rawTrack >= 1000 -> rawTrack / 1000
+                                else -> fallbackTags?.discNumber?.takeIf { it > 0 } ?: 1
                             }
 
                             val rawPath = if (pathCol >= 0) cursor.getString(pathCol).orEmpty() else ""
@@ -265,6 +279,7 @@ class DeviceMusicScanner(private val context: Context) {
                                     genre = cleanGenre,
                                     year = cleanYear,
                                     trackNumber = cleanTrackNumber,
+                                    discNumber = cleanDiscNumber,
                                     filePath = filePath
                                 )
                             )
@@ -408,6 +423,7 @@ class DeviceMusicScanner(private val context: Context) {
                                         genre = tags.genre.orEmpty(),
                                         year = tags.year,
                                         trackNumber = tags.trackNumber,
+                                        discNumber = tags.discNumber,
                                         filePath = childName,
                                         isDocumentTreeTrack = true,
                                         sourceTreeUri = rootFolder.treeUri
@@ -620,6 +636,11 @@ class DeviceMusicScanner(private val context: Context) {
             val year = parseYear(yearRaw)
             val trackRaw = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_CD_TRACK_NUMBER)
             val trackNumber = parseTrackNumber(trackRaw)
+            val packedTrack = trackRaw?.substringBefore('/')?.trim()?.toIntOrNull() ?: 0
+            val discNumber = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DISC_NUMBER)
+                    ?.toIntOrNull()?.takeIf { it > 0 }
+            } else null
             val durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
                 ?.toLongOrNull()
                 ?.coerceAtLeast(0L) ?: 0L
@@ -633,6 +654,7 @@ class DeviceMusicScanner(private val context: Context) {
                 genre = genre,
                 year = year,
                 trackNumber = trackNumber,
+                discNumber = discNumber ?: packedTrack.takeIf { it >= 1000 }?.div(1000) ?: 1,
                 durationMs = durationMs,
                 hasEmbeddedArtwork = hasEmbedded
             )
@@ -652,7 +674,8 @@ class DeviceMusicScanner(private val context: Context) {
     private fun parseTrackNumber(raw: String?): Int {
         if (raw.isNullOrBlank()) return 0
         val beforeSlash = raw.substringBefore('/').trim()
-        return beforeSlash.toIntOrNull()?.takeIf { it > 0 } ?: 0
+        val value = beforeSlash.toIntOrNull()?.takeIf { it > 0 } ?: return 0
+        return if (value >= 1000) value % 1000 else value
     }
 
     private fun defaultMimeFor(format: AudioFormat): String = when (format) {

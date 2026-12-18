@@ -6,8 +6,6 @@ import androidx.annotation.VisibleForTesting
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
-import com.example.BuildConfig
-import com.example.ai.DeepLLyricsTranslator
 import com.example.ai.TranslationEngine
 import com.example.model.AppThemeMode
 import com.example.model.AppearancePreferences
@@ -15,6 +13,8 @@ import com.example.model.ArtistSplitSettings
 import com.example.model.AudioSettings
 import com.example.model.AudioTrack
 import com.example.model.CollectionLayoutPreferences
+import com.example.model.FastScrollStyle
+import com.example.model.ArtistAlbumSortOrder
 import com.example.model.CollectionViewStyle
 import com.example.model.CustomThemeColors
 import com.example.model.EqPreset
@@ -41,7 +41,9 @@ private data class VisualizerPreferencesDto(
 @Serializable
 private data class CollectionLayoutPreferencesDto(
     val viewStyleName: String = CollectionViewStyle.GRID.name,
-    val columnsPerRow: Int = 2
+    val columnsPerRow: Int = 2,
+    val fastScrollStyleName: String = FastScrollStyle.SIMPLE.name,
+    val artistAlbumSortOrderName: String = ArtistAlbumSortOrder.CHRONOLOGICAL.name
 )
 
 @Serializable
@@ -771,11 +773,11 @@ class PlaybackPreferencesStore(context: Context) {
         return updated
     }
 
-    fun loadTranslationEngine(apiKey: String = BuildConfig.DEEPL_API_KEY): TranslationEngine {
+    fun loadTranslationEngine(): TranslationEngine {
         val raw = prefs.getString(KEY_TRANSLATION_ENGINE, null)
         return if (raw != null) {
             TranslationEngine.fromName(raw)
-        } else if (DeepLLyricsTranslator.isValidApiKey(apiKey)) {
+        } else if (com.example.ai.DeepLLyricsTranslator.isValidApiKey(loadDeepLApiKey())) {
             TranslationEngine.DEEPL
         } else {
             TranslationEngine.GOOGLE
@@ -798,6 +800,19 @@ class PlaybackPreferencesStore(context: Context) {
                 if (trimmed.isEmpty()) remove(KEY_DEEPSEEK_API_KEY)
                 else putString(KEY_DEEPSEEK_API_KEY, trimmed)
             }.apply()
+        }
+
+        fun loadDeepLApiKey(): String =
+            secretsPrefs.getString(KEY_DEEPL_API_KEY, null)?.trim().orEmpty()
+
+        fun saveDeepLApiKey(apiKey: String) {
+            val trimmed = apiKey.trim()
+            runCatching {
+                secretsPrefs.edit().apply {
+                    if (trimmed.isEmpty()) remove(KEY_DEEPL_API_KEY)
+                    else putString(KEY_DEEPL_API_KEY, trimmed)
+                }.apply()
+            }
         }
     }
 
@@ -960,7 +975,12 @@ class PlaybackPreferencesStore(context: Context) {
             CollectionLayoutPreferences(
                 viewStyle = CollectionViewStyle.entries.firstOrNull { it.name == dto.viewStyleName }
                     ?: CollectionViewStyle.GRID,
-                columnsPerRow = dto.columnsPerRow.coerceIn(2, 4)
+                columnsPerRow = dto.columnsPerRow.coerceIn(2, 4),
+                fastScrollStyle = FastScrollStyle.entries.firstOrNull { it.name == dto.fastScrollStyleName }
+                    ?: FastScrollStyle.SIMPLE,
+                artistAlbumSortOrder = ArtistAlbumSortOrder.entries.firstOrNull {
+                    it.name == dto.artistAlbumSortOrderName
+                } ?: ArtistAlbumSortOrder.CHRONOLOGICAL
             )
         }.getOrDefault(CollectionLayoutPreferences())
     }
@@ -968,7 +988,9 @@ class PlaybackPreferencesStore(context: Context) {
     fun saveCollectionLayoutPreferences(preferences: CollectionLayoutPreferences) {
         val dto = CollectionLayoutPreferencesDto(
             viewStyleName = preferences.viewStyle.name,
-            columnsPerRow = preferences.safeColumns
+            columnsPerRow = preferences.safeColumns,
+            fastScrollStyleName = preferences.fastScrollStyle.name,
+            artistAlbumSortOrderName = preferences.artistAlbumSortOrder.name
         )
         runCatching {
             prefs.edit().putString(KEY_COLLECTION_LAYOUT_PREFS, json.encodeToString(dto)).apply()
@@ -995,6 +1017,7 @@ class PlaybackPreferencesStore(context: Context) {
         private const val KEY_LIBRARY_SORT_ORDER = "library_sort_order"
         private const val KEY_COMPUTED_REPLAY_GAIN_MAP = "computed_replay_gain_map_json"
         private const val KEY_DEEPSEEK_API_KEY = "deepseek_api_key"
+        private const val KEY_DEEPL_API_KEY = "deepl_api_key"
         private const val KEY_ARTIST_SPLIT_SETTINGS = "artist_split_settings_json"
         private const val KEY_VISUALIZER_PREFS = "visualizer_preferences_json"
         private const val KEY_LANDSCAPE_LYRICS_ENABLED = "landscape_lyrics_enabled"

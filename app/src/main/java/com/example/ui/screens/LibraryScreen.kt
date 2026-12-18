@@ -75,9 +75,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.model.AudioTrack
+import com.example.model.FastScrollStyle
 import com.example.model.SortOrder
 import com.example.playback.PlaybackUiState
 import com.example.ui.components.LazyColumnFastScroller
+import com.example.ui.components.alphabeticalFastScrollLabel
 import com.example.ui.components.TrackGridCard
 import com.example.ui.components.TrackRow
 import com.example.ui.theme.LocalUiCustomization
@@ -109,7 +111,8 @@ fun LibraryScreen(
     onEnqueueTracks: (List<AudioTrack>) -> Unit = {},
     onDeleteTracks: (List<AudioTrack>) -> Unit = {},
     onBatchAutoTagTracks: (List<AudioTrack>) -> Unit = {},
-    onBatchDownloadLyrics: (List<AudioTrack>) -> Unit = {}
+    onBatchDownloadLyrics: (List<AudioTrack>) -> Unit = {},
+    fastScrollStyle: FastScrollStyle = FastScrollStyle.SIMPLE
 ) {
     var sortMenuExpanded by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
@@ -198,10 +201,10 @@ fun LibraryScreen(
                             .minimumInteractiveComponentSize()
                             .testTag("selection_close_button")
                     ) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Cancelar selección")
+                        Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.action_close_selection))
                     }
                     Text(
-                        text = "${selectedTracks.size} sel.",
+                        text = stringResource(R.string.label_selected_items_short, selectedTracks.size),
                         style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.Bold,
@@ -223,7 +226,9 @@ fun LibraryScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.DoneAll,
-                            contentDescription = if (allSelected) "Deseleccionar todo" else "Seleccionar todo",
+                            contentDescription = stringResource(
+                                if (allSelected) R.string.action_deselect_all else R.string.action_select_all
+                            ),
                             tint = if (allSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                         )
                     }
@@ -240,7 +245,7 @@ fun LibraryScreen(
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.PlaylistAdd,
-                            contentDescription = "Añadir seleccionadas a lista",
+                            contentDescription = stringResource(R.string.action_selected_add_playlist),
                             tint = if (selectedTracks.isNotEmpty()) MaterialTheme.colorScheme.primary
                             else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
                         )
@@ -260,7 +265,7 @@ fun LibraryScreen(
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
-                            contentDescription = "Agregar seleccionadas a la cola",
+                            contentDescription = stringResource(R.string.action_selected_add_queue),
                             tint = if (selectedTracks.isNotEmpty()) MaterialTheme.colorScheme.secondary
                             else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
                         )
@@ -278,7 +283,7 @@ fun LibraryScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.DeleteOutline,
-                            contentDescription = "Eliminar seleccionadas",
+                            contentDescription = stringResource(R.string.action_selected_delete),
                             tint = if (selectedTracks.isNotEmpty()) MaterialTheme.colorScheme.error
                             else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
                         )
@@ -294,7 +299,7 @@ fun LibraryScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.MoreVert,
-                                contentDescription = "Más acciones en lote",
+                                contentDescription = stringResource(R.string.action_batch_more),
                                 tint = if (selectedTracks.isNotEmpty()) MaterialTheme.colorScheme.onSurface
                                 else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
                             )
@@ -304,7 +309,7 @@ fun LibraryScreen(
                             onDismissRequest = { batchMoreExpanded = false }
                         ) {
                             DropdownMenuItem(
-                                text = { Text("Auto-etiquetar con Deezer") },
+                                text = { Text(stringResource(R.string.label_auto_tag_deezer)) },
                                 leadingIcon = {
                                     Icon(Icons.Rounded.AutoFixHigh, contentDescription = null)
                                 },
@@ -320,7 +325,7 @@ fun LibraryScreen(
                                 modifier = Modifier.testTag("selection_batch_autotag_item")
                             )
                             DropdownMenuItem(
-                                text = { Text("Descargar letras (.lrc)") },
+                                text = { Text(stringResource(R.string.label_download_lyrics_lrc)) },
                                 leadingIcon = {
                                     Icon(Icons.Rounded.Lyrics, contentDescription = null)
                                 },
@@ -351,13 +356,13 @@ fun LibraryScreen(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "DAVOO PLAYER",
+                    text = stringResource(R.string.label_app_name_caps),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
-                    text = "Tu Música",
+                    text = stringResource(R.string.label_artist_collection),
                     style = MaterialTheme.typography.headlineMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                     fontWeight = FontWeight.Bold
@@ -374,10 +379,14 @@ fun LibraryScreen(
                     }
                     Text(
                         text = if (uiState.isScanning) {
-                            "Actualizando biblioteca…"
+                            stringResource(R.string.label_updating_library)
                         } else {
                             val count = uiState.allTracks.size
-                            "$count ${if (count == 1) "canción" else "canciones"}"
+                            if (count == 1) {
+                                stringResource(R.string.label_one_song)
+                            } else {
+                                stringResource(R.string.label_many_songs, count)
+                            }
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -404,7 +413,7 @@ fun LibraryScreen(
                     ) {
                         Icon(
                             imageVector = UiIconProvider.search(iconStyle),
-                            contentDescription = "Buscar en toda la biblioteca",
+                            contentDescription = stringResource(R.string.action_global_search),
                             tint = MaterialTheme.colorScheme.onSurface
                         )
                     }
@@ -425,7 +434,7 @@ fun LibraryScreen(
                     ) {
                         Icon(
                             imageVector = UiIconProvider.settings(iconStyle),
-                            contentDescription = "Abrir opciones",
+                            contentDescription = stringResource(R.string.action_more_options),
                             tint = MaterialTheme.colorScheme.onSurface
                         )
                     }
@@ -500,7 +509,7 @@ fun LibraryScreen(
                                             .weight(1f)
                                             .testTag("import_files_fallback_button")
                                     ) {
-                                        Text("Abrir archivo")
+                                        Text(stringResource(R.string.action_open_file))
                                     }
                                 }
                             }
@@ -524,7 +533,7 @@ fun LibraryScreen(
                                 ) {
                                     Icon(Icons.Rounded.PlayArrow, contentDescription = null)
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Reproducir")
+                                    Text(stringResource(R.string.action_play))
                                 }
                                 OutlinedButton(
                                     onClick = { onShuffleAll(uiState.filteredTracks) },
@@ -551,12 +560,12 @@ fun LibraryScreen(
                                     ) {
                                         Icon(
                                             imageVector = Icons.AutoMirrored.Rounded.Sort,
-                                            contentDescription = "Ordenar",
+                                            contentDescription = stringResource(R.string.action_sort),
                                             modifier = Modifier.size(18.dp)
                                         )
                                         Spacer(modifier = Modifier.width(6.dp))
                                         Text(
-                                            text = uiState.sortOrder.label,
+                                            text = stringResource(uiState.sortOrder.labelRes),
                                             style = MaterialTheme.typography.bodySmall
                                         )
                                     }
@@ -567,7 +576,7 @@ fun LibraryScreen(
                                     ) {
                                         SortOrder.entries.forEach { order ->
                                             DropdownMenuItem(
-                                                text = { Text(order.label) },
+                                                text = { Text(stringResource(order.labelRes)) },
                                                 onClick = {
                                                     sortMenuExpanded = false
                                                     onSelectSortOrder(order)
@@ -599,7 +608,7 @@ fun LibraryScreen(
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Rounded.MyLocation,
-                                                contentDescription = "Ir a la canción actual",
+                                                contentDescription = stringResource(R.string.action_current_track),
                                                 tint = MaterialTheme.colorScheme.primary
                                             )
                                         }
@@ -621,7 +630,7 @@ fun LibraryScreen(
                                     ) {
                                         Icon(
                                             imageVector = Icons.Rounded.Checklist,
-                                            contentDescription = "Selección múltiple",
+                                            contentDescription = stringResource(R.string.action_multi_select),
                                             tint = if (isSelectionMode) MaterialTheme.colorScheme.primary
                                             else MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -660,7 +669,9 @@ fun LibraryScreen(
                                         .clip(RoundedCornerShape(16.dp))
                                 )
                                 Text(
-                                    text = if (uiState.searchQuery.isNotBlank()) "Sin resultados para «${uiState.searchQuery}»"
+                                    text = if (uiState.searchQuery.isNotBlank()) {
+                                        stringResource(R.string.label_global_search_empty, uiState.searchQuery)
+                                    }
                                     else stringResource(R.string.empty_library_title),
                                     style = MaterialTheme.typography.titleMedium,
                                     textAlign = TextAlign.Center
@@ -677,7 +688,7 @@ fun LibraryScreen(
                                 ) {
                                     Icon(Icons.Rounded.FolderOpen, contentDescription = null)
                                     Spacer(modifier = Modifier.width(8.dp))
-                                    Text("Importar archivos de audio")
+                                    Text(stringResource(R.string.action_import_audio))
                                 }
                             }
                         }
@@ -788,11 +799,14 @@ fun LibraryScreen(
                 itemCount = fastScrollerCount,
                 headerItemCount = headerItemCount,
                 bottomPadding = bottomContentPadding.calculateBottomPadding() + 12.dp,
-                bubbleLabelForTrackIndex = { rowIdx ->
-                    val targetIdx = if (isGridMode) rowIdx * gridColumns else rowIdx
-                    uiState.filteredTracks.getOrNull(targetIdx)?.title
-                        ?.firstOrNull()?.uppercaseChar()?.toString()
-                },
+                bubbleLabelForTrackIndex = if (
+                    fastScrollStyle == FastScrollStyle.ALPHABETICAL && uiState.sortOrder == SortOrder.TITLE
+                ) {
+                    { rowIdx ->
+                        val targetIdx = if (isGridMode) rowIdx * gridColumns else rowIdx
+                        alphabeticalFastScrollLabel(uiState.filteredTracks.getOrNull(targetIdx)?.title)
+                    }
+                } else null,
                 modifier = Modifier.align(Alignment.CenterEnd)
             )
         }
@@ -803,12 +817,16 @@ fun LibraryScreen(
         AlertDialog(
             onDismissRequest = { showBatchDeleteConfirm = false },
             title = {
-                Text("Eliminar $count ${if (count == 1) "canción" else "canciones"}")
+                Text(
+                    stringResource(
+                        if (count == 1) R.string.label_song_count_delete_one else R.string.label_song_count_delete,
+                        count
+                    )
+                )
             },
             text = {
                 Text(
-                    "Se eliminarán los archivos de audio seleccionados de tu biblioteca" +
-                        " (Android pedirá confirmación del sistema para archivos locales del dispositivo)."
+                    stringResource(R.string.message_confirm_delete_selected_tracks)
                 )
             },
             confirmButton = {
@@ -826,12 +844,12 @@ fun LibraryScreen(
                     ),
                     modifier = Modifier.testTag("confirm_batch_delete_button")
                 ) {
-                    Text("Eliminar")
+                    Text(stringResource(R.string.action_delete))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showBatchDeleteConfirm = false }) {
-                    Text("Cancelar")
+                    Text(stringResource(R.string.action_cancel))
                 }
             }
         )
@@ -840,11 +858,10 @@ fun LibraryScreen(
     singleDeleteTargetTrack?.let { target ->
         AlertDialog(
             onDismissRequest = { singleDeleteTargetTrack = null },
-            title = { Text("Eliminar del dispositivo") },
+            title = { Text(stringResource(R.string.action_remove_from_device)) },
             text = {
                 Text(
-                    "¿Seguro que deseas eliminar «${target.title}» de forma permanente?" +
-                        " Android podrá pedir confirmación del sistema para archivos locales del dispositivo."
+                    stringResource(R.string.label_confirm_delete_track, target.title)
                 )
             },
             confirmButton = {
@@ -859,12 +876,12 @@ fun LibraryScreen(
                     ),
                     modifier = Modifier.testTag("confirm_single_delete_button")
                 ) {
-                    Text("Eliminar")
+                    Text(stringResource(R.string.action_delete))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { singleDeleteTargetTrack = null }) {
-                    Text("Cancelar")
+                    Text(stringResource(R.string.action_cancel))
                 }
             }
         )

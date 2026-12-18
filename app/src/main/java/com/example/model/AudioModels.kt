@@ -1,6 +1,7 @@
 package com.example.model
 
 import androidx.compose.runtime.Immutable
+import com.example.R
 
 enum class AudioFormat(val label: String) {
     FLAC("FLAC"),
@@ -10,26 +11,26 @@ enum class AudioFormat(val label: String) {
     OGG("OGG")
 }
 
-enum class LibraryFilter(val label: String) {
-    ALL("Todas"),
-    FLAC("FLAC"),
-    MP3("MP3"),
-    OTHER("Otros")
+enum class LibraryFilter(val labelRes: Int) {
+    ALL(R.string.filter_all),
+    FLAC(R.string.filter_flac),
+    MP3(R.string.filter_mp3),
+    OTHER(R.string.label_filter_other)
 }
 
-enum class SortOrder(val label: String) {
-    RECENT("Recientes"),
-    TITLE("Título"),
-    ARTIST("Artista"),
-    DURATION("Duración"),
-    MOST_PLAYED("Más escuchadas")
+enum class SortOrder(val labelRes: Int) {
+    RECENT(R.string.label_sort_recent),
+    TITLE(R.string.label_sort_title),
+    ARTIST(R.string.label_sort_artist),
+    DURATION(R.string.label_sort_duration),
+    MOST_PLAYED(R.string.label_sort_most_played)
 }
 
-enum class CollectionTab(val label: String) {
-    ALBUMS("Álbumes"),
-    ARTISTS("Artistas"),
-    GENRES("Géneros"),
-    FOLDERS("Carpetas")
+enum class CollectionTab(val labelRes: Int) {
+    ALBUMS(R.string.label_albums),
+    ARTISTS(R.string.label_artists),
+    GENRES(R.string.label_genres),
+    FOLDERS(R.string.label_folders)
 }
 
 @Immutable
@@ -43,9 +44,9 @@ data class DeezerTrackEnrichment(
     val durationSec: Int
 )
 
-enum class SmartPlaylistType(val title: String, val subtitle: String) {
-    FAVORITES("Favoritas", "Canciones marcadas con corazón"),
-    RECENTLY_ADDED("Añadidas recientemente", "Últimas incorporaciones a tu biblioteca")
+enum class SmartPlaylistType(val titleRes: Int, val subtitleRes: Int) {
+    FAVORITES(R.string.label_smart_favorites, R.string.label_smart_favorites_description),
+    RECENTLY_ADDED(R.string.label_smart_recently_added, R.string.label_smart_recently_added_description)
 }
 
 @Immutable
@@ -68,6 +69,7 @@ data class AudioTrack(
     val genre: String = "",
     val year: Int = 0,
     val trackNumber: Int = 0,
+    val discNumber: Int = 1,
     val isFavorite: Boolean = false,
     val playCount: Int = 0,
     val lastPlayedAt: Long = 0L,
@@ -212,17 +214,17 @@ data class LyricsData(
 
 val TEN_BAND_CENTERS_HZ = listOf(31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000)
 
-enum class EqPreset(val label: String, val gainsMb: List<Int>, val recommendedPreampDb: Float = 0f) {
-    FLAT("Plano", List(10) { 0 }, 0f),
-    BASS("Graves+", listOf(650, 550, 380, 150, 0, 0, 0, 100, 150, 150), -4.5f),
-    VOCAL("Vocal", listOf(-300, -200, -100, 150, 350, 480, 450, 250, 50, -150), -3.0f),
-    ROCK("Rock", listOf(450, 350, 200, -100, -150, 50, 250, 400, 500, 450), -3.5f),
-    JAZZ("Jazz", listOf(350, 250, 150, 100, -150, -100, 150, 250, 350, 400), -2.5f),
-    CLASSICAL("Clásica", listOf(400, 300, 150, 50, -100, -50, 150, 300, 400, 450), -3.0f),
-    ELECTRONIC("Electrónica", listOf(550, 450, 250, 0, -150, 100, 200, 350, 450, 500), -4.0f),
-    HIP_HOP("Hip-Hop", listOf(580, 620, 340, -120, -180, 0, 180, 320, 360, 280), -4.8f),
-    V_SHAPE("V-Shape", listOf(550, 450, 200, -150, -300, -250, 100, 350, 550, 500), -4.0f),
-    CUSTOM("Personalizado", List(10) { 0 }, 0f);
+enum class EqPreset(val labelRes: Int, val gainsMb: List<Int>, val recommendedPreampDb: Float = 0f) {
+    FLAT(R.string.eq_preset_flat, List(10) { 0 }, 0f),
+    BASS(R.string.eq_preset_bass, listOf(650, 550, 380, 150, 0, 0, 0, 100, 150, 150), -4.5f),
+    VOCAL(R.string.eq_preset_vocal, listOf(-300, -200, -100, 150, 350, 480, 450, 250, 50, -150), -3.0f),
+    ROCK(R.string.eq_preset_rock, listOf(450, 350, 200, -100, -150, 50, 250, 400, 500, 450), -3.5f),
+    JAZZ(R.string.eq_preset_jazz, listOf(350, 250, 150, 100, -150, -100, 150, 250, 350, 400), -2.5f),
+    CLASSICAL(R.string.eq_preset_classical, listOf(400, 300, 150, 50, -100, -50, 150, 300, 400, 450), -3.0f),
+    ELECTRONIC(R.string.eq_preset_electronic, listOf(550, 450, 250, 0, -150, 100, 200, 350, 450, 500), -4.0f),
+    HIP_HOP(R.string.eq_preset_hip_hop, listOf(580, 620, 340, -120, -180, 0, 180, 320, 360, 280), -4.8f),
+    V_SHAPE(R.string.eq_preset_v_shape, listOf(550, 450, 200, -150, -300, -250, 100, 350, 550, 500), -4.0f),
+    CUSTOM(R.string.eq_preset_custom, List(10) { 0 }, 0f);
 
     companion object {
         fun normalizeToTenBands(gains: List<Int>): List<Int> {
@@ -757,33 +759,33 @@ data class EqBandInfo(
     val currentLevelMb: Int
 )
 
-enum class AppThemeMode(val label: String, val description: String) {
-    DARK("Oscuro", "Tema oscuro clásico (por defecto)"),
-    LIGHT("Claro", "Superficies claras de alto contraste"),
-    SYSTEM("Automático", "Sigue el tema claro u oscuro del sistema")
+enum class AppThemeMode(val labelRes: Int, val descriptionRes: Int) {
+    DARK(R.string.ui_theme_dark, R.string.ui_theme_dark_description),
+    LIGHT(R.string.ui_theme_light, R.string.ui_theme_light_description),
+    SYSTEM(R.string.ui_theme_system, R.string.ui_theme_system_description)
 }
 
 enum class ThemePreset(
-    val label: String,
+    val labelRes: Int,
     val primaryPreviewArgb: Long,
     val secondaryPreviewArgb: Long,
     val darkBgPreviewArgb: Long
 ) {
-    COPPER_AMBER("Ámbar Cobre", 0xFFF5A623L, 0xFF38BDF8L, 0xFF0C0E13L),
-    LOSSLESS_CYAN("Cian Lossless", 0xFF38BDF8L, 0xFFF5A623L, 0xFF091118L),
-    EMERALD("Esmeralda", 0xFF10B981L, 0xFF34D399L, 0xFF091310L),
-    NEON_VIOLET("Violeta Neón", 0xFFA855F7L, 0xFF22D3EEL, 0xFF100C18L),
-    CRIMSON("Carmesí", 0xFFF43F5EL, 0xFFFB923CL, 0xFF150B0FL),
-    MONOCHROME("Monocromo", 0xFFE5E7EBL, 0xFF9CA3AFL, 0xFF0A0A0CL),
-    CUSTOM("Personalizado", 0xFFF5A623L, 0xFF38BDF8L, 0xFF0C0E13L)
+    COPPER_AMBER(R.string.theme_preset_copper_amber, 0xFFF5A623L, 0xFF38BDF8L, 0xFF0C0E13L),
+    LOSSLESS_CYAN(R.string.theme_preset_lossless_cyan, 0xFF38BDF8L, 0xFFF5A623L, 0xFF091118L),
+    EMERALD(R.string.theme_preset_emerald, 0xFF10B981L, 0xFF34D399L, 0xFF091310L),
+    NEON_VIOLET(R.string.theme_preset_neon_violet, 0xFFA855F7L, 0xFF22D3EEL, 0xFF100C18L),
+    CRIMSON(R.string.theme_preset_crimson, 0xFFF43F5EL, 0xFFFB923CL, 0xFF150B0FL),
+    MONOCHROME(R.string.theme_preset_monochrome, 0xFFE5E7EBL, 0xFF9CA3AFL, 0xFF0A0A0CL),
+    CUSTOM(R.string.theme_preset_custom, 0xFFF5A623L, 0xFF38BDF8L, 0xFF0C0E13L)
 }
 
-enum class CustomizableColorSlot(val label: String, val description: String) {
-    PRIMARY("Primario / Acento", "Botones principales, sliders y resaltado activo"),
-    SECONDARY("Secundario", "Etiquetas lossless, indicadores y acentos DSP"),
-    BACKGROUND("Fondo Principal", "Lienzo base de las pantallas principales"),
-    SURFACE("Tarjetas / Superficies", "Contenedores, listas y menús de opciones"),
-    TEXT("Texto Principal", "Tipografía principal (con contraste WCAG)")
+enum class CustomizableColorSlot(val labelRes: Int, val descriptionRes: Int) {
+    PRIMARY(R.string.color_slot_primary, R.string.color_slot_primary_description),
+    SECONDARY(R.string.color_slot_secondary, R.string.color_slot_secondary_description),
+    BACKGROUND(R.string.color_slot_background, R.string.color_slot_background_description),
+    SURFACE(R.string.color_slot_surface, R.string.color_slot_surface_description),
+    TEXT(R.string.color_slot_text, R.string.color_slot_text_description)
 }
 
 @Immutable
@@ -814,29 +816,29 @@ data class ArtistSplitSettings(
     val customExceptions: List<String> = emptyList()
 )
 
-enum class VisualizerStyle(val label: String) {
-    BARS("Barras"),
-    WAVE("Onda"),
-    PILLS("Píldoras"),
-    SQUARES("Cuadradas"),
-    ANALOG_VU("Analógico / VU"),
-    MIRRORED("Simétrico / Espejo"),
-    DOTS("Puntos")
+enum class VisualizerStyle(val labelRes: Int) {
+    BARS(R.string.visualizer_bars),
+    WAVE(R.string.visualizer_wave),
+    PILLS(R.string.visualizer_pills),
+    SQUARES(R.string.visualizer_squares),
+    ANALOG_VU(R.string.visualizer_analog_vu),
+    MIRRORED(R.string.visualizer_mirrored),
+    DOTS(R.string.visualizer_dots)
 }
 
 enum class VisualizerDensity(
-    val label: String,
+    val labelRes: Int,
     val barCount: Int,
     val heightDp: Int
 ) {
-    LOW("Compacto", 18, 28),
-    MEDIUM("Medio", 28, 40),
-    HIGH("Intenso", 38, 52)
+    LOW(R.string.visualizer_density_compact, 18, 28),
+    MEDIUM(R.string.visualizer_density_medium, 28, 40),
+    HIGH(R.string.visualizer_density_intense, 38, 52)
 }
 
-enum class VisualizerColorMode(val label: String) {
-    DYNAMIC_ARTWORK("Adaptable a carátula"),
-    THEME_ACCENT("Color del tema")
+enum class VisualizerColorMode(val labelRes: Int) {
+    DYNAMIC_ARTWORK(R.string.visualizer_color_artwork),
+    THEME_ACCENT(R.string.visualizer_color_theme)
 }
 
 @Immutable
@@ -847,16 +849,29 @@ data class VisualizerPreferences(
     val colorMode: VisualizerColorMode = VisualizerColorMode.DYNAMIC_ARTWORK
 )
 
-enum class CollectionViewStyle(val label: String) {
-    GRID("Cuadros"),
-    CIRCLES("Círculos"),
-    LIST("Lista")
+enum class CollectionViewStyle(val labelRes: Int) {
+    GRID(R.string.collection_view_grid),
+    CIRCLES(R.string.collection_view_circles),
+    LIST(R.string.collection_view_list)
+}
+
+enum class FastScrollStyle(val labelRes: Int) {
+    SIMPLE(R.string.settings_simple_scrollbar),
+    ALPHABETICAL(R.string.settings_alphabetical_fast_scroller)
+}
+
+enum class ArtistAlbumSortOrder(val labelRes: Int) {
+    CHRONOLOGICAL(R.string.settings_album_sort_chronological),
+    ALPHABETICAL(R.string.settings_album_sort_alphabetical),
+    MOST_PLAYED(R.string.settings_album_sort_most_played)
 }
 
 @Immutable
 data class CollectionLayoutPreferences(
     val viewStyle: CollectionViewStyle = CollectionViewStyle.GRID,
-    val columnsPerRow: Int = 2
+    val columnsPerRow: Int = 2,
+    val fastScrollStyle: FastScrollStyle = FastScrollStyle.SIMPLE,
+    val artistAlbumSortOrder: ArtistAlbumSortOrder = ArtistAlbumSortOrder.CHRONOLOGICAL
 ) {
     val safeColumns: Int get() = columnsPerRow.coerceIn(2, 4)
 }
