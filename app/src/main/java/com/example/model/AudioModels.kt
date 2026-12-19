@@ -807,7 +807,7 @@ data class AppearancePreferences(
 
 @Immutable
 data class ArtistSplitSettings(
-    val enabled: Boolean = false,
+    val enabled: Boolean = true,
     val splitOnSlash: Boolean = true,
     val splitOnSemicolon: Boolean = true,
     val splitOnFeat: Boolean = true,

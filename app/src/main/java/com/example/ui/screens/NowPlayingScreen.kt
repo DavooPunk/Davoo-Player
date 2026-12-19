@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+
 package com.example.ui.screens
 
 import com.example.R
@@ -99,10 +101,11 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -136,6 +139,15 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
+
+private val PlaybackShuffleMode.labelRes: Int
+    get() = when (this) {
+        PlaybackShuffleMode.OFF -> R.string.shuffle_mode_off
+        PlaybackShuffleMode.ALL -> R.string.shuffle_mode_all
+        PlaybackShuffleMode.SONGS -> R.string.shuffle_mode_songs
+        PlaybackShuffleMode.CATEGORIES -> R.string.shuffle_mode_categories
+        PlaybackShuffleMode.SONGS_AND_CATEGORIES -> R.string.shuffle_mode_songs_and_categories
+    }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -664,8 +676,8 @@ fun NowPlayingScreen(
                                 fontWeight = FontWeight.SemiBold,
                                 color = badgeTextColor,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                                softWrap = false,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp).basicMarquee()
                             )
                         }
 
@@ -706,7 +718,8 @@ fun NowPlayingScreen(
                                     style = MaterialTheme.typography.labelSmall,
                                     color = if (isExternalOutput) badgeTextColor else MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    softWrap = false,
+                                    modifier = Modifier.basicMarquee()
                                 )
                             }
                         }
@@ -871,28 +884,35 @@ fun NowPlayingScreen(
                                     )
                                     .testTag("now_playing_shuffle_button")
                             ) {
-                                Box(
-                                    modifier = Modifier.align(Alignment.Center),
-                                    contentAlignment = Alignment.Center
+                                Icon(
+                                    imageVector = UiIconProvider.shuffle(iconStyle),
+                                    contentDescription = stringResource(
+                                        R.string.shuffle_mode_accessibility,
+                                        stringResource(playbackState.shuffleMode.labelRes)
+                                    ),
+                                    tint = if (playbackState.shuffleEnabled) accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.align(Alignment.Center)
+                                )
+                                if (playbackState.shuffleMode != PlaybackShuffleMode.OFF &&
+                                    playbackState.shuffleMode != PlaybackShuffleMode.ALL
                                 ) {
-                                    Icon(
-                                        imageVector = UiIconProvider.shuffle(iconStyle),
-                                        contentDescription = stringResource(R.string.action_shuffle_mode),
-                                        tint = if (playbackState.shuffleEnabled) accentColor else MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    if (playbackState.shuffleMode != PlaybackShuffleMode.OFF) {
-                                        Surface(
-                                            shape = CircleShape,
-                                            color = accentColor,
-                                            modifier = Modifier
-                                                .align(Alignment.BottomEnd)
-                                                .padding(start = 16.dp, top = 14.dp)
-                                        ) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = accentColor,
+                                        modifier = Modifier
+                                            .align(Alignment.BottomEnd)
+                                            .padding(end = 1.dp, bottom = 1.dp)
+                                            .size(10.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
                                             Text(
                                                 text = stringResource(playbackState.shuffleMode.badgeRes),
-                                                style = MaterialTheme.typography.labelSmall,
+                                                fontSize = (8f / LocalDensity.current.fontScale).sp,
+                                                lineHeight = (8f / LocalDensity.current.fontScale).sp,
+                                                maxLines = 1,
+                                                softWrap = false,
                                                 color = ThemePalette.bestContrastingTextColor(accentColor),
-                                                modifier = Modifier.padding(horizontal = 3.dp, vertical = 1.dp)
+                                                fontWeight = FontWeight.Bold
                                             )
                                         }
                                     }
@@ -902,16 +922,9 @@ fun NowPlayingScreen(
                                     onDismissRequest = { shuffleMenuExpanded = false }
                                 ) {
                                     PlaybackShuffleMode.entries.forEach { mode ->
-                                        val labelRes = when (mode) {
-                                            PlaybackShuffleMode.OFF -> R.string.shuffle_mode_off
-                                            PlaybackShuffleMode.ALL -> R.string.shuffle_mode_all
-                                            PlaybackShuffleMode.SONGS -> R.string.shuffle_mode_songs
-                                            PlaybackShuffleMode.CATEGORIES -> R.string.shuffle_mode_categories
-                                            PlaybackShuffleMode.SONGS_AND_CATEGORIES -> R.string.shuffle_mode_songs_and_categories
-                                        }
                                         DropdownMenuItem(
                                             text = {
-                                                Text(stringResource(labelRes))
+                                                Text(stringResource(mode.labelRes))
                                             },
                                             trailingIcon = {
                                                 if (playbackState.shuffleMode == mode) {

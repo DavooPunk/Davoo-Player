@@ -4,7 +4,18 @@ Historial completo de versiones, nuevas funciones, optimizaciones y correcciones
 
 ---
 
-## v2.3.0 (Actual — Compilación 19)
+## v2.3.1 (Actual — Compilación 20)
+
+- **Reproducción por categorías y salto inteligente**: contextos de álbum, artista, género, carpeta y lista, con avance automático y salto manual entre categorías.
+- **Cinco modos de aleatorio**: desactivado, todas las canciones, solo canciones, categorías, o canciones y categorías, con planificación de cola mejorada.
+- **Ficha de artista y descarga de fotos y biografías**: Top 5 local, fotos de Deezer, biografías de Wikipedia, caché offline y actualización de toda la biblioteca desde Ajustes.
+- **Separación de artistas múltiples**: divisores configurables para `,`, `/`, `;`, `feat.`, `ft.` y `&`, con excepciones personalizadas.
+- **Traducción de letras con clave propia**: claves DeepL y DeepSeek configurables y guardadas localmente.
+- **Interfaz y estabilidad**: ajuste multilínea y marquesina para textos largos, corrección de etiquetas de Ajustes y mejoras generales de rendimiento.
+
+---
+
+## v2.3.0 (Compilación 19)
 
 ### Motor de Personalización Total y UI Editable
 - **Motor `UiCustomizationConfig` con persistencia en DataStore y `CompositionLocal`**: centraliza el perfil completo de apariencia mediante `LocalUiCustomization`, con migración automática desde las preferencias previas, respaldo seguro ante JSON corrupto y compatibilidad con los respaldos existentes.

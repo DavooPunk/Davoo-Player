@@ -1,4 +1,8 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+
 package com.example.ui.components
+
+import androidx.compose.foundation.basicMarquee
 
 import com.example.R
 import androidx.compose.ui.res.stringResource
@@ -93,7 +97,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -369,7 +372,8 @@ fun AppearanceCustomizationSheet(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            softWrap = false,
+                            modifier = Modifier.basicMarquee()
                         )
                     }
                     IconButton(
@@ -488,7 +492,8 @@ fun AppearanceCustomizationSheet(
                                                 4.5f
                                             ),
                                             maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                            softWrap = false,
+                                            modifier = Modifier.basicMarquee()
                                         )
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
@@ -518,7 +523,8 @@ fun AppearanceCustomizationSheet(
                                                     3.5f
                                                 ),
                                                 maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
+                                                softWrap = false,
+                                                modifier = Modifier.basicMarquee()
                                             )
                                         }
                                     }
@@ -1613,7 +1619,7 @@ fun AppearanceCustomizationSheet(
                         ) {
                             Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(stringResource(R.string.label_reset_theme), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(stringResource(R.string.label_reset_theme), maxLines = 1, softWrap = false, modifier = Modifier.basicMarquee())
                         }
                         Button(
                             onClick = onDismiss,

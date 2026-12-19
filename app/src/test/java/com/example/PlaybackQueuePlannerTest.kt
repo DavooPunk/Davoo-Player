@@ -6,9 +6,12 @@ import com.example.playback.PlaybackCategory
 import com.example.playback.PlaybackCategoryContext
 import com.example.playback.PlaybackCategoryType
 import com.example.playback.PlaybackQueuePlanner
+import com.example.playback.PlaybackQueueEndAction
 import com.example.playback.PlaybackShuffleMode
 import kotlin.random.Random
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -38,12 +41,74 @@ class PlaybackQueuePlannerTest {
     }
 
     @Test
+    fun categoryShufflePreservesTrackOrderWhenStartingMidAlbum() {
+        val plan = plan(PlaybackShuffleMode.CATEGORIES, secondAlbum, 1)
+
+        assertEquals(listOf("b1", "b2", "a1", "a2"), plan.tracks.map { it.id })
+        assertEquals(1, plan.startIndex)
+    }
+
+    @Test
     fun songsShuffleStaysInsideTheSelectedAlbumAndStartsWithTheChosenTrack() {
         val plan = plan(PlaybackShuffleMode.SONGS, secondAlbum, 1)
 
         assertEquals("b2", plan.tracks[plan.startIndex].id)
         assertEquals(listOf("a", "a", "b", "b"), plan.categoryIdByTrackIndex)
         assertEquals(setOf("a1", "a2", "b1", "b2"), plan.tracks.map { it.id }.toSet())
+    }
+
+    @Test
+    fun songsShuffleAlsoShufflesFollowingCategories() {
+        val following = (1..12).map { track("c$it", "Album C") }
+        val context = PlaybackCategoryContext(
+            PlaybackCategoryType.ALBUM,
+            listOf(categories.first(), PlaybackCategory("c", "Album C", following)),
+            "a"
+        )
+        val plan = PlaybackQueuePlanner.create(
+            initialTracks = firstAlbum,
+            initialTrackIndex = 0,
+            context = context,
+            shuffleMode = PlaybackShuffleMode.SONGS,
+            random = Random(4)
+        )
+
+        val followingIds = plan.tracks.drop(firstAlbum.size).map { it.id }
+        assertEquals(following.map { it.id }.toSet(), followingIds.toSet())
+        assertNotEquals(following.map { it.id }, followingIds)
+    }
+
+    @Test
+    fun randomNextCategoryNeverRepeatsCurrentAndStopsWithOneCategory() {
+        repeat(30) { seed ->
+            assertTrue(
+                PlaybackQueuePlanner.randomNextCategory(listOf("a", "b", "c"), "a", Random(seed))
+                    in setOf("b", "c")
+            )
+        }
+        assertNull(PlaybackQueuePlanner.randomNextCategory(listOf("a"), "a", Random(4)))
+        assertNull(PlaybackQueuePlanner.randomNextCategory(emptyList(), "a", Random(4)))
+    }
+
+    @Test
+    fun queueEndAdvancesOnlyForCategoryShuffleUnlessMoreTracksAreUnloaded() {
+        fun action(
+            mode: PlaybackShuffleMode,
+            playing: Boolean = true,
+            repeat: Boolean = false,
+            stopAfterCurrent: Boolean = false,
+            unloaded: Boolean = false
+        ) = PlaybackQueuePlanner.onQueueEnded(mode, playing, repeat, stopAfterCurrent, unloaded)
+
+        assertEquals(PlaybackQueueEndAction.STOP, action(PlaybackShuffleMode.SONGS))
+        assertEquals(PlaybackQueueEndAction.STOP, action(PlaybackShuffleMode.OFF))
+        assertEquals(PlaybackQueueEndAction.STOP, action(PlaybackShuffleMode.ALL))
+        assertEquals(PlaybackQueueEndAction.RANDOM_CATEGORY, action(PlaybackShuffleMode.CATEGORIES))
+        assertEquals(PlaybackQueueEndAction.RANDOM_CATEGORY, action(PlaybackShuffleMode.SONGS_AND_CATEGORIES))
+        assertEquals(PlaybackQueueEndAction.APPEND_WINDOW, action(PlaybackShuffleMode.SONGS, unloaded = true))
+        assertEquals(PlaybackQueueEndAction.STOP, action(PlaybackShuffleMode.CATEGORIES, repeat = true))
+        assertEquals(PlaybackQueueEndAction.STOP, action(PlaybackShuffleMode.CATEGORIES, stopAfterCurrent = true))
+        assertEquals(PlaybackQueueEndAction.STOP, action(PlaybackShuffleMode.CATEGORIES, playing = false))
     }
 
     @Test

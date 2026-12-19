@@ -1,4 +1,8 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+
 package com.example.ui.components
+
+import androidx.compose.foundation.basicMarquee
 
 import com.example.R
 import androidx.compose.ui.res.stringResource
@@ -45,7 +49,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.model.BatchAutoTagUiState
 import com.example.model.BatchItemOutcome
@@ -227,7 +230,8 @@ fun BatchAutoTagSheet(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                softWrap = false,
+                                modifier = Modifier.basicMarquee()
                             )
                         }
                         Row(
@@ -448,7 +452,8 @@ fun BatchLyricsSheet(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                softWrap = false,
+                                modifier = Modifier.basicMarquee()
                             )
                         }
                         Row(
@@ -678,7 +683,8 @@ fun ReplayGainScanSheet(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                softWrap = false,
+                                modifier = Modifier.basicMarquee()
                             )
                         }
                         Row(
@@ -770,8 +776,8 @@ private fun BatchOutcomeList(items: List<BatchItemOutcome>) {
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
+                    softWrap = false,
+                    modifier = Modifier.weight(1f).basicMarquee()
                 )
                 Text(
                     text = outcome.detail,
