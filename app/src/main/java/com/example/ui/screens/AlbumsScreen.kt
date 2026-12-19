@@ -96,6 +96,7 @@ import com.example.playback.PlaybackCategory
 import com.example.playback.PlaybackCategoryContext
 import com.example.playback.PlaybackCategoryType
 import com.example.playback.PlaybackUiState
+import com.example.playback.createPlaybackCategoryContext
 import com.example.playback.orderTracksByDiscAndTrack
 import com.example.ui.viewmodel.ArtistInfoUiState
 import com.example.ui.components.AudioAlbumArtThumbnail
@@ -519,6 +520,7 @@ fun AlbumsScreen(
                                 }
                             }
                         }
+                        }
                         LazyColumnFastScroller(
                             listState = albumsListState,
                             itemCount = albums.size,
@@ -659,7 +661,6 @@ fun AlbumsScreen(
                     )
                     }
                 }
-            }
             }
 
             CollectionTab.ARTISTS -> {
@@ -1140,7 +1141,6 @@ fun AlbumsScreen(
                                                 Text(stringResource(R.string.action_shuffle))
                                             }
                                         }
-                                        }
                                     }
                                 }
 
@@ -1281,6 +1281,7 @@ fun AlbumsScreen(
                                 } else null,
                                 modifier = Modifier.align(Alignment.CenterEnd)
                             )
+                            }
                         }
                     }
                 }
@@ -2009,7 +2010,7 @@ fun ArtistDetailScreen(
                         isCurrentTrack = isCurrent,
                         isPlaying = isCurrent && playbackState.isPlaying,
                         onClick = {
-                            onPlayTrack(
+                            onPlayTrackWithContext(
                                 artist.tracks,
                                 index,
                                 createPlaybackCategoryContext(
