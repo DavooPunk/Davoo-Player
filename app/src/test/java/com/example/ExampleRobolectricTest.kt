@@ -2709,19 +2709,22 @@ class ExampleRobolectricTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val prefs = com.example.data.local.PlaybackPreferencesStore(context)
 
+        prefs.saveDeepLApiKey("")
         assertEquals(
             com.example.ai.TranslationEngine.GOOGLE,
-            prefs.loadTranslationEngine(apiKey = "DEEPL_API_KEY_DEFAULT_VALUE")
+            prefs.loadTranslationEngine()
         )
+        prefs.saveDeepLApiKey("sample-key:fx")
         assertEquals(
             com.example.ai.TranslationEngine.DEEPL,
-            prefs.loadTranslationEngine(apiKey = "sample-key:fx")
+            prefs.loadTranslationEngine()
         )
 
+        prefs.saveDeepLApiKey("")
         prefs.saveTranslationEngine(com.example.ai.TranslationEngine.DEEPL)
         assertEquals(
             com.example.ai.TranslationEngine.DEEPL,
-            prefs.loadTranslationEngine(apiKey = "DEEPL_API_KEY_DEFAULT_VALUE")
+            prefs.loadTranslationEngine()
         )
     }
 
@@ -2763,8 +2766,9 @@ class ExampleRobolectricTest {
 
     @Test
     fun `eqPreset Hip-Hop provides calibrated sub-bass boost curve with negative clipping-safe preamp and appears in sheet`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
         val hipHop = com.example.model.EqPreset.HIP_HOP
-        assertEquals("Hip-Hop", hipHop.label)
+        assertEquals("Hip-Hop", context.getString(hipHop.labelRes))
         assertEquals(10, hipHop.gainsMb.size)
         // Sub-bass and bass bands (31Hz, 62Hz, 125Hz) are boosted cleanly while preamp compensates
         assertTrue(hipHop.gainsMb[0] > 0)

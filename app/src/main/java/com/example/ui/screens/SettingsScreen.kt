@@ -5,6 +5,11 @@ package com.example.ui.screens
 import com.example.R
 import androidx.compose.ui.res.stringResource
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
@@ -13,12 +18,15 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -28,9 +36,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.BrightnessAuto
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.ColorLens
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Download
@@ -50,11 +61,16 @@ import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.InputChip
+import androidx.compose.material3.InputChipDefaults
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -87,9 +103,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import java.util.Locale
 import kotlin.math.roundToInt
 import androidx.compose.foundation.rememberScrollState
@@ -407,52 +429,166 @@ fun SettingsScreen(
             }
 
             if (selectedCategory == SettingsCategory.LIBRARY) item(key = "section_artist_splitting") {
+                @OptIn(ExperimentalLayoutApi::class)
                 SettingsSectionCard(title = stringResource(R.string.settings_split_artists)) {
                     SettingsToggleRow(
                         icon = Icons.Rounded.Person,
-                        iconTint = primaryColor,
+                        iconTint = if (artistSplitSettings.enabled) primaryColor else MaterialTheme.colorScheme.onSurfaceVariant,
                         title = stringResource(R.string.settings_split_artists),
                         subtitle = stringResource(R.string.settings_split_artists_description),
                         checked = artistSplitSettings.enabled,
                         onCheckedChange = { onUpdateArtistSplitSettings(artistSplitSettings.copy(enabled = it)) },
                         testTag = "settings_split_artists"
                     )
-                    listOf(
-                        Triple(",", artistSplitSettings.splitOnComma) { value: Boolean -> artistSplitSettings.copy(splitOnComma = value) },
-                        Triple("/", artistSplitSettings.splitOnSlash) { value: Boolean -> artistSplitSettings.copy(splitOnSlash = value) },
-                        Triple(";", artistSplitSettings.splitOnSemicolon) { value: Boolean -> artistSplitSettings.copy(splitOnSemicolon = value) },
-                        Triple("feat. / ft.", artistSplitSettings.splitOnFeat) { value: Boolean -> artistSplitSettings.copy(splitOnFeat = value) },
-                        Triple("&", artistSplitSettings.splitOnAmpersand) { value: Boolean -> artistSplitSettings.copy(splitOnAmpersand = value) }
-                    ).forEach { (label, checked, update) ->
-                        SettingsToggleRow(
-                            icon = Icons.Rounded.Person,
-                            iconTint = secondaryColor,
-                            title = label,
-                            subtitle = stringResource(R.string.settings_split_delimiter),
-                            checked = checked,
-                            onCheckedChange = { onUpdateArtistSplitSettings(update(it)) },
-                            testTag = "settings_split_delimiter_$label"
-                        )
-                    }
-                    var exceptionDraft by rememberSaveable { mutableStateOf("") }
-                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(
-                            value = exceptionDraft,
-                            onValueChange = { exceptionDraft = it },
-                            label = { Text(stringResource(R.string.settings_artist_exception)) },
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        Button(onClick = {
-                            onAddArtistSplitException(exceptionDraft)
-                            exceptionDraft = ""
-                        }, enabled = exceptionDraft.isNotBlank()) {
-                            Text(stringResource(R.string.settings_add_artist_exception))
-                        }
-                        artistSplitSettings.customExceptions.forEach { exception ->
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Text(exception, modifier = Modifier.weight(1f))
-                                TextButton(onClick = { onRemoveArtistSplitException(exception) }) {
-                                    Text(stringResource(R.string.settings_remove_artist_exception))
+                    AnimatedVisibility(
+                        visible = artistSplitSettings.enabled,
+                        enter = expandVertically() + fadeIn(),
+                        exit = shrinkVertically() + fadeOut()
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            SettingsDivider()
+                            val delimiters = listOf(
+                                Triple(",", ",", artistSplitSettings.splitOnComma) to { value: Boolean ->
+                                    artistSplitSettings.copy(splitOnComma = value)
+                                },
+                                Triple("/", "/", artistSplitSettings.splitOnSlash) to { value: Boolean ->
+                                    artistSplitSettings.copy(splitOnSlash = value)
+                                },
+                                Triple(";", ";", artistSplitSettings.splitOnSemicolon) to { value: Boolean ->
+                                    artistSplitSettings.copy(splitOnSemicolon = value)
+                                },
+                                Triple("ft", "feat. / ft.", artistSplitSettings.splitOnFeat) to { value: Boolean ->
+                                    artistSplitSettings.copy(splitOnFeat = value)
+                                },
+                                Triple("&", "&", artistSplitSettings.splitOnAmpersand) to { value: Boolean ->
+                                    artistSplitSettings.copy(splitOnAmpersand = value)
+                                }
+                            )
+                            delimiters.forEachIndexed { index, (meta, update) ->
+                                val (symbol, label, checked) = meta
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { onUpdateArtistSplitSettings(update(!checked)) }
+                                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                                        .testTag("settings_split_delimiter_$label"),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = if (checked) {
+                                            secondaryColor.copy(alpha = 0.16f)
+                                        } else {
+                                            MaterialTheme.colorScheme.surfaceContainerHighest
+                                        },
+                                        modifier = Modifier.size(34.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Text(
+                                                text = symbol,
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontFamily = FontFamily.Monospace,
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (checked) secondaryColor else MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = label,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.Medium
+                                        )
+                                        Text(
+                                            text = stringResource(R.string.settings_split_delimiter),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Switch(
+                                        checked = checked,
+                                        onCheckedChange = { onUpdateArtistSplitSettings(update(it)) }
+                                    )
+                                }
+                                if (index < delimiters.lastIndex) {
+                                    SettingsDivider()
+                                }
+                            }
+                            SettingsDivider()
+                            var exceptionDraft by rememberSaveable { mutableStateOf("") }
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    OutlinedTextField(
+                                        value = exceptionDraft,
+                                        onValueChange = { exceptionDraft = it },
+                                        label = { Text(stringResource(R.string.settings_artist_exception)) },
+                                        singleLine = true,
+                                        shape = RoundedCornerShape(12.dp),
+                                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                                        keyboardActions = KeyboardActions(
+                                            onDone = {
+                                                if (exceptionDraft.isNotBlank()) {
+                                                    onAddArtistSplitException(exceptionDraft)
+                                                    exceptionDraft = ""
+                                                }
+                                            }
+                                        ),
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    FilledTonalIconButton(
+                                        onClick = {
+                                            onAddArtistSplitException(exceptionDraft)
+                                            exceptionDraft = ""
+                                        },
+                                        enabled = exceptionDraft.isNotBlank(),
+                                        shape = RoundedCornerShape(14.dp),
+                                        colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                        ),
+                                        modifier = Modifier.size(48.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Add,
+                                            contentDescription = stringResource(R.string.settings_add_artist_exception)
+                                        )
+                                    }
+                                }
+                                if (artistSplitSettings.customExceptions.isNotEmpty()) {
+                                    FlowRow(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        artistSplitSettings.customExceptions.forEach { exception ->
+                                            InputChip(
+                                                selected = false,
+                                                onClick = { onRemoveArtistSplitException(exception) },
+                                                label = { Text(exception, maxLines = 1) },
+                                                trailingIcon = {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.Close,
+                                                        contentDescription = stringResource(R.string.settings_remove_artist_exception),
+                                                        modifier = Modifier.size(16.dp)
+                                                    )
+                                                },
+                                                shape = RoundedCornerShape(50),
+                                                colors = InputChipDefaults.inputChipColors(
+                                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.85f)
+                                                )
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -1128,32 +1264,59 @@ fun SettingsScreen(
                             }
                         }
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.72f),
+                            border = BorderStroke(
+                                1.dp,
+                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+                            ),
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            TranslationEngine.entries.forEach { engine ->
-                                val selected = preferredTranslationEngine == engine
-                                FilterChip(
-                                    selected = selected,
-                                    onClick = { onSelectTranslationEngine(engine) },
-                                    label = {
-                                        Text(
-                                            text = engine.shortLabel,
-                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                            maxLines = 1,
-                                            softWrap = false,
-                                            modifier = Modifier.basicMarquee(),
-                                        )
-                                    },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                        selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer
-                                    ),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("settings_engine_${engine.name.lowercase()}")
-                                )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                TranslationEngine.entries.forEach { engine ->
+                                    val selected = preferredTranslationEngine == engine
+                                    Surface(
+                                        onClick = { onSelectTranslationEngine(engine) },
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = if (selected) {
+                                            MaterialTheme.colorScheme.secondaryContainer
+                                        } else {
+                                            Color.Transparent
+                                        },
+                                        tonalElevation = if (selected) 2.dp else 0.dp,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 48.dp)
+                                            .testTag("settings_engine_${engine.name.lowercase()}")
+                                    ) {
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 10.dp)
+                                        ) {
+                                            Text(
+                                                text = engine.shortLabel,
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                                color = if (selected) {
+                                                    MaterialTheme.colorScheme.onSecondaryContainer
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                                },
+                                                textAlign = TextAlign.Center,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
 
@@ -1204,7 +1367,14 @@ fun SettingsScreen(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
-
+                                if (hasSavedKey) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.CheckCircle,
+                                        contentDescription = null,
+                                        tint = primaryColor,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
                             }
 
                             OutlinedTextField(
@@ -1213,6 +1383,7 @@ fun SettingsScreen(
                                 label = { Text(stringResource(R.string.label_api_key)) },
                                 placeholder = { Text(stringResource(R.string.label_api_key_placeholder)) },
                                 singleLine = true,
+                                shape = RoundedCornerShape(12.dp),
                                 visualTransformation = if (revealKey) {
                                     VisualTransformation.None
                                 } else {
@@ -1220,7 +1391,15 @@ fun SettingsScreen(
                                 },
                                 keyboardOptions = KeyboardOptions(
                                     keyboardType = KeyboardType.Password,
-                                    autoCorrectEnabled = false
+                                    autoCorrectEnabled = false,
+                                    imeAction = ImeAction.Done
+                                ),
+                                keyboardActions = KeyboardActions(
+                                    onDone = {
+                                        if (hasUnsavedChanges || (deepSeekDraft.isBlank() && hasSavedKey)) {
+                                            onSaveDeepSeekApiKey(deepSeekDraft)
+                                        }
+                                    }
                                 ),
                                 trailingIcon = {
                                     IconButton(
@@ -1250,13 +1429,17 @@ fun SettingsScreen(
 
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
                                 OutlinedButton(
                                     onClick = { onTestDeepSeekConnection(deepSeekDraft) },
                                     enabled = !isTesting && deepSeekDraft.isNotBlank(),
+                                    shape = RoundedCornerShape(14.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                                     modifier = Modifier
-                                        .weight(1f)
+                                        .weight(1.18f)
+                                        .height(48.dp)
                                         .testTag("settings_deepseek_test_button")
                                 ) {
                                     if (isTesting) {
@@ -1265,17 +1448,30 @@ fun SettingsScreen(
                                             strokeWidth = 2.dp
                                         )
                                         Spacer(modifier = Modifier.width(6.dp))
-                                        Text(stringResource(R.string.label_testing), softWrap = true)
+                                        Text(
+                                            text = stringResource(R.string.label_testing),
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
                                     } else {
-                                        Text(stringResource(R.string.label_test_connection), softWrap = true)
+                                        Text(
+                                            text = stringResource(R.string.label_test_connection),
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
                                     }
                                 }
 
                                 Button(
                                     onClick = { onSaveDeepSeekApiKey(deepSeekDraft) },
                                     enabled = hasUnsavedChanges || (deepSeekDraft.isBlank() && hasSavedKey),
+                                    shape = RoundedCornerShape(14.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                                     modifier = Modifier
-                                        .weight(1f)
+                                        .weight(0.82f)
+                                        .height(48.dp)
                                         .testTag("settings_deepseek_save_button")
                                 ) {
                                     Text(
@@ -1286,7 +1482,7 @@ fun SettingsScreen(
                                         },
                                         maxLines = 1,
                                         softWrap = false,
-                                        modifier = Modifier.basicMarquee(),
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }
@@ -1339,16 +1535,14 @@ fun SettingsScreen(
                             }
                         }
                     }
-                }
-            }
 
-            if (selectedCategory == SettingsCategory.LYRICS_METADATA) {
-                item(key = "section_deepl_api_key") {
-                    SettingsSectionCard(title = stringResource(R.string.settings_deepl_credentials)) {
+                    if (preferredTranslationEngine == TranslationEngine.DEEPL) {
                         var deepLDraft by remember(deepLApiKey) { mutableStateOf(deepLApiKey) }
                         var revealDeepLKey by rememberSaveable { mutableStateOf(false) }
                         val hasSavedDeepLKey = deepLApiKey.isNotBlank()
                         val hasUnsavedDeepLChanges = deepLDraft.trim() != deepLApiKey.trim()
+
+                        SettingsDivider()
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1356,20 +1550,46 @@ fun SettingsScreen(
                                 .testTag("settings_deepl_credentials_panel"),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Text(
-                                text = stringResource(
-                                    if (hasSavedDeepLKey) R.string.settings_deepl_key_saved
-                                    else R.string.settings_deepl_key_hint
-                                ),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Key,
+                                    contentDescription = null,
+                                    tint = if (hasSavedDeepLKey) primaryColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = stringResource(R.string.settings_deepl_credentials),
+                                        style = MaterialTheme.typography.titleSmall
+                                    )
+                                    Text(
+                                        text = stringResource(
+                                            if (hasSavedDeepLKey) R.string.settings_deepl_key_saved
+                                            else R.string.settings_deepl_key_hint
+                                        ),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                if (hasSavedDeepLKey) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.CheckCircle,
+                                        contentDescription = null,
+                                        tint = primaryColor,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
                             OutlinedTextField(
                                 value = deepLDraft,
                                 onValueChange = { deepLDraft = it },
-                                label = { Text(stringResource(R.string.label_api_key)) },
-                                placeholder = { Text(stringResource(R.string.label_deepl_api_key_placeholder)) },
+                                label = { Text(stringResource(R.string.label_deepl_api_key_placeholder)) },
+                                placeholder = { Text("xxxxxxxx-...:fx") },
                                 singleLine = true,
+                                shape = RoundedCornerShape(12.dp),
                                 visualTransformation = if (revealDeepLKey) {
                                     VisualTransformation.None
                                 } else {
@@ -1377,12 +1597,22 @@ fun SettingsScreen(
                                 },
                                 keyboardOptions = KeyboardOptions(
                                     keyboardType = KeyboardType.Password,
-                                    autoCorrectEnabled = false
+                                    autoCorrectEnabled = false,
+                                    imeAction = ImeAction.Done
+                                ),
+                                keyboardActions = KeyboardActions(
+                                    onDone = {
+                                        if (hasUnsavedDeepLChanges || (deepLDraft.isBlank() && hasSavedDeepLKey)) {
+                                            onSaveDeepLApiKey(deepLDraft)
+                                        }
+                                    }
                                 ),
                                 trailingIcon = {
                                     IconButton(
                                         onClick = { revealDeepLKey = !revealDeepLKey },
-                                        modifier = Modifier.testTag("settings_deepl_visibility_toggle")
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .testTag("settings_deepl_visibility_toggle")
                                     ) {
                                         Icon(
                                             imageVector = if (revealDeepLKey) Icons.Rounded.VisibilityOff
@@ -1402,15 +1632,20 @@ fun SettingsScreen(
                                 onClick = { onSaveDeepLApiKey(deepLDraft) },
                                 enabled = hasUnsavedDeepLChanges ||
                                     (deepLDraft.isBlank() && hasSavedDeepLKey),
+                                shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .height(48.dp)
                                     .testTag("settings_deepl_save_button")
                             ) {
                                 Text(
-                                    stringResource(
+                                    text = stringResource(
                                         if (deepLDraft.isBlank() && hasSavedDeepLKey) R.string.settings_clear_key
                                         else R.string.action_save
-                                    )
+                                    ),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
@@ -1431,19 +1666,130 @@ fun SettingsScreen(
                             onCheckedChange = onToggleFetchArtistInfo,
                             testTag = "settings_fetch_artist_info_toggle"
                         )
-                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SettingsDivider()
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
                             if (artistInfoScan.isRunning) {
-                                CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
-                                Text(stringResource(R.string.artist_info_scan_progress, artistInfoScan.currentArtist, artistInfoScan.processed, artistInfoScan.total))
-                                OutlinedButton(onClick = onCancelArtistInfoScan) {
-                                    Text(stringResource(R.string.action_cancel))
+                                val scanProgress = if (artistInfoScan.total > 0) {
+                                    (artistInfoScan.processed.toFloat() / artistInfoScan.total.toFloat()).coerceIn(0f, 1f)
+                                } else 0f
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            CircularProgressIndicator(
+                                                modifier = Modifier.size(18.dp),
+                                                strokeWidth = 2.dp
+                                            )
+                                            Text(
+                                                text = stringResource(
+                                                    R.string.artist_info_scan_progress,
+                                                    artistInfoScan.currentArtist,
+                                                    artistInfoScan.processed,
+                                                    artistInfoScan.total
+                                                ),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                        }
+                                        LinearProgressIndicator(
+                                            progress = { scanProgress },
+                                            strokeCap = StrokeCap.Round,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(5.dp)
+                                        )
+                                        OutlinedButton(
+                                            onClick = onCancelArtistInfoScan,
+                                            shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier.align(Alignment.End)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Close,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(stringResource(R.string.action_cancel))
+                                        }
+                                    }
                                 }
                             } else {
-                                Button(onClick = onStartArtistInfoScan, enabled = fetchArtistInfoEnabled) {
-                                    Text(stringResource(R.string.artist_info_scan_start))
+                                Button(
+                                    onClick = onStartArtistInfoScan,
+                                    enabled = fetchArtistInfoEnabled,
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.CloudDownload,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = stringResource(R.string.artist_info_scan_start),
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        modifier = Modifier.basicMarquee()
+                                    )
                                 }
                                 if (artistInfoScan.total > 0) {
-                                    Text(stringResource(R.string.artist_info_scan_result, artistInfoScan.processed, artistInfoScan.total, artistInfoScan.failed))
+                                    val allGood = artistInfoScan.failed == 0
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = if (allGood) {
+                                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
+                                        } else {
+                                            MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f)
+                                        },
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = if (allGood) Icons.Rounded.CheckCircle else Icons.Rounded.Info,
+                                                contentDescription = null,
+                                                tint = if (allGood) {
+                                                    MaterialTheme.colorScheme.primary
+                                                } else {
+                                                    MaterialTheme.colorScheme.error
+                                                },
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Text(
+                                                text = stringResource(
+                                                    R.string.artist_info_scan_result,
+                                                    artistInfoScan.processed,
+                                                    artistInfoScan.total,
+                                                    artistInfoScan.failed
+                                                ),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = if (allGood) {
+                                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                                } else {
+                                                    MaterialTheme.colorScheme.onErrorContainer
+                                                }
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }

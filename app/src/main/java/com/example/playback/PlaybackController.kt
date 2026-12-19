@@ -960,7 +960,7 @@ class PlaybackController(
         isRestoringSession = true
         try {
             controller.playWhenReady = false
-            controller.shuffleModeEnabled = plan.shuffleEnabled
+            controller.shuffleModeEnabled = false
             controller.repeatMode = plan.repeatMode
             controller.setMediaItems(
                 windowedTracks.map { it.toMediaItem() },
@@ -996,7 +996,7 @@ class PlaybackController(
         isRestoringSession = true
         try {
             controller.playWhenReady = false
-            controller.shuffleModeEnabled = saved.shuffleEnabled
+            controller.shuffleModeEnabled = false
             controller.repeatMode = saved.repeatMode
             controller.setMediaItems(items, idx, saved.positionMs)
             controller.prepare()
@@ -1066,7 +1066,7 @@ class PlaybackController(
         if (currentId.isBlank()) return
 
         val pos = (overridePositionMs ?: controller.currentPosition).coerceAtLeast(0L)
-        val shuffle = controller.shuffleModeEnabled
+        val shuffle = _uiState.value.shuffleEnabled
         val repeat = controller.repeatMode
         val windowIds = cachedWindowIds
         val (queueIds, resolvedIndex) = if (

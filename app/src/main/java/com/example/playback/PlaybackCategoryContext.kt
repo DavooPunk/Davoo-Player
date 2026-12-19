@@ -51,7 +51,7 @@ fun orderTracksByDiscAndTrack(tracks: List<AudioTrack>): List<AudioTrack> =
     tracks.sortedWith(
         compareBy<AudioTrack> { it.discNumber.coerceAtLeast(1) }
             .thenBy { it.trackNumber.takeIf { number -> number > 0 } ?: Int.MAX_VALUE }
-            .thenBy { it.title.lowercase() }
+            .thenBy(String.CASE_INSENSITIVE_ORDER) { it.title }
     )
 
 data class PlaybackQueuePlan(
@@ -108,14 +108,18 @@ object PlaybackQueuePlanner {
                 )
             )
         }
+        val trackIdToCategoryId = HashMap<String, String>()
+        categoryList.forEach { category ->
+            category.tracks.forEach { track ->
+                trackIdToCategoryId.putIfAbsent(track.id, category.id)
+            }
+        }
         val selectedCategoryId = context?.selectedCategoryId
             ?.takeIf { id ->
                 val category = categoryList.firstOrNull { it.id == id }
                 category != null && (selectedTrack == null || category.tracks.any { it.id == selectedTrack.id })
             }
-            ?: categoryList.firstOrNull { category ->
-                selectedTrack != null && category.tracks.any { it.id == selectedTrack.id }
-            }?.id
+            ?: selectedTrack?.let { trackIdToCategoryId[it.id] }
             ?: categoryList.first().id
 
         if (shuffleMode == PlaybackShuffleMode.ALL) {
@@ -129,8 +133,7 @@ object PlaybackQueuePlanner {
                 startIndex = 0,
                 categoryOrder = categoryList.map { it.id },
                 categoryIdByTrackIndex = ordered.map { track ->
-                    categoryList.firstOrNull { category -> category.tracks.any { it.id == track.id } }?.id
-                        ?: selectedCategoryId
+                    trackIdToCategoryId[track.id] ?: selectedCategoryId
                 }
             )
         }

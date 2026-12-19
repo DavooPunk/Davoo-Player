@@ -54,7 +54,7 @@ class ArtistInfoRepository(context: Context) {
             return@withContext ArtistInfo(
                 photoUri = photoFile.takeIf(File::isFile)?.let(::photoUri),
                 biography = cachedBio?.takeIf(String::isNotBlank),
-                hasError = !photoFile.isFile || cachedBio.isNullOrBlank()
+                hasError = !photoFile.isFile && cachedBio.isNullOrBlank()
             )
         }
 
@@ -96,6 +96,7 @@ class ArtistInfoRepository(context: Context) {
 
     private fun fetchWikipediaBiography(artistName: String, language: String): String? {
         val title = URLEncoder.encode(artistName.replace(' ', '_'), StandardCharsets.UTF_8.name())
+            .replace("+", "%20")
         val json = requestJson("https://$language.wikipedia.org/api/rest_v1/page/summary/$title")
             ?: return null
         return json.optString("extract").takeIf(String::isNotBlank)
@@ -151,7 +152,13 @@ class ArtistInfoRepository(context: Context) {
                 val temporary = File.createTempFile("artist-", ".tmp", parent)
                 try {
                     FileOutputStream(temporary).use { it.write(bytes) }
-                    temporary.renameTo(destination)
+                    if (temporary.renameTo(destination)) {
+                        true
+                    } else if (destination.exists() && destination.delete() && temporary.renameTo(destination)) {
+                        true
+                    } else {
+                        false
+                    }
                 } finally {
                     temporary.delete()
                 }

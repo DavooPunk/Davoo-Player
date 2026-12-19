@@ -5,8 +5,10 @@ package com.example.ui.screens
 import com.example.R
 import androidx.compose.ui.res.stringResource
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -36,12 +38,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.Category
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOff
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shuffle
@@ -72,15 +77,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.runtime.Immutable
 import com.example.model.AlbumGroup
@@ -614,7 +625,10 @@ fun AlbumsScreen(
                                             )
                                         }
                                         Box(modifier = Modifier.align(Alignment.TopStart)) {
-                                            AlbumOverflowMenu(onEdit = { onEditAlbumMetadata(album) })
+                                            AlbumOverflowMenu(
+                                                onEdit = { onEditAlbumMetadata(album) },
+                                                overArtwork = true
+                                            )
                                         }
                                     }
                                     Spacer(modifier = Modifier.height(if (cols >= 4) 6.dp else 10.dp))
@@ -712,12 +726,16 @@ fun AlbumsScreen(
                                     ) {
                                         val rep = artist.tracks.firstOrNull()
                                         val cachedPhoto = artistPhotos[artist.artistName]
-                                        if (cachedPhoto != null) {
+                                        var photoFailed by remember(cachedPhoto) { mutableStateOf(false) }
+                                        if (cachedPhoto != null && !photoFailed) {
                                             AsyncImage(
                                                 model = cachedPhoto,
                                                 contentDescription = artist.artistName,
                                                 contentScale = ContentScale.Crop,
-                                                modifier = Modifier.size(52.dp).clip(CircleShape)
+                                                onError = { photoFailed = true },
+                                                modifier = Modifier
+                                                    .size(52.dp)
+                                                    .clip(CircleShape)
                                             )
                                         } else AudioAlbumArtThumbnail(
                                             audioUri = rep?.contentUri.orEmpty(),
@@ -826,11 +844,13 @@ fun AlbumsScreen(
                                 ) {
                                     val rep = artist.tracks.firstOrNull()
                                     val cachedPhoto = artistPhotos[artist.artistName]
-                                    if (cachedPhoto != null) {
+                                    var photoFailed by remember(cachedPhoto) { mutableStateOf(false) }
+                                    if (cachedPhoto != null && !photoFailed) {
                                         AsyncImage(
                                             model = cachedPhoto,
                                             contentDescription = artist.artistName,
                                             contentScale = ContentScale.Crop,
+                                            onError = { photoFailed = true },
                                             modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(artShape)
                                         )
                                     } else AudioAlbumArtThumbnail(
@@ -1391,9 +1411,17 @@ fun AlbumDetailScreen(
                         }
                         DropdownMenu(
                             expanded = albumMenuExpanded,
-                            onDismissRequest = { albumMenuExpanded = false }
+                            onDismissRequest = { albumMenuExpanded = false },
+                            shape = RoundedCornerShape(14.dp)
                         ) {
                             DropdownMenuItem(
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Edit,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                },
                                 text = { Text(stringResource(R.string.menu_edit_album_metadata)) },
                                 onClick = {
                                     albumMenuExpanded = false
@@ -1683,45 +1711,83 @@ fun ArtistDetailScreen(
                     .testTag("artist_detail_list")
             ) {
                 item(key = "artist_hero") {
+                    val heroGlowColor = MaterialTheme.colorScheme.primary
+                    val heroRingColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
+                    val heroSurfaceColor = MaterialTheme.colorScheme.background
+                    var heroPhotoFailed by remember(matchingArtistInfo.info.photoUri) {
+                        mutableStateOf(false)
+                    }
                     Column(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .drawBehind {
+                                drawCircle(
+                                    brush = Brush.radialGradient(
+                                        colors = listOf(
+                                            heroGlowColor.copy(alpha = 0.18f),
+                                            heroGlowColor.copy(alpha = 0.05f),
+                                            heroSurfaceColor.copy(alpha = 0f)
+                                        ),
+                                        center = androidx.compose.ui.geometry.Offset(size.width / 2f, 92.dp.toPx()),
+                                        radius = (size.width * 0.56f).coerceAtLeast(180.dp.toPx())
+                                    ),
+                                    center = androidx.compose.ui.geometry.Offset(size.width / 2f, 92.dp.toPx()),
+                                    radius = (size.width * 0.56f).coerceAtLeast(180.dp.toPx())
+                                )
+                            }
+                            .padding(top = 6.dp, bottom = 6.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         val representativeTrack = artist.tracks.firstOrNull()
-                        if (!matchingArtistInfo.info.photoUri.isNullOrBlank()) {
-                            AsyncImage(
-                                model = matchingArtistInfo.info.photoUri,
-                                contentDescription = displayTitle,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .size(164.dp)
-                                    .clip(CircleShape)
-                            )
-                        } else if (artist.albumArtUri != null || representativeTrack != null) {
-                            AudioAlbumArtThumbnail(
-                                audioUri = representativeTrack?.contentUri.orEmpty(),
-                                albumArtUri = artist.albumArtUri,
-                                contentDescription = displayTitle,
-                                cornerRadius = 90.dp,
-                                thumbnailSizePx = 512,
-                                modifier = Modifier
-                                    .size(164.dp)
-                                    .clip(CircleShape)
-                            )
-                        } else {
-                            Surface(
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.primaryContainer,
-                                modifier = Modifier.size(164.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Person,
-                                        contentDescription = displayTitle,
-                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                        modifier = Modifier.size(64.dp)
-                                    )
+                        Box(
+                            modifier = Modifier
+                                .size(174.dp)
+                                .shadow(
+                                    elevation = 10.dp,
+                                    shape = CircleShape,
+                                    ambientColor = heroGlowColor.copy(alpha = 0.35f),
+                                    spotColor = heroGlowColor.copy(alpha = 0.35f)
+                                )
+                                .clip(CircleShape)
+                                .border(2.dp, heroRingColor, CircleShape)
+                                .padding(3.dp)
+                        ) {
+                            if (!matchingArtistInfo.info.photoUri.isNullOrBlank() && !heroPhotoFailed) {
+                                AsyncImage(
+                                    model = matchingArtistInfo.info.photoUri,
+                                    contentDescription = displayTitle,
+                                    contentScale = ContentScale.Crop,
+                                    onError = { heroPhotoFailed = true },
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .clip(CircleShape)
+                                )
+                            } else if (artist.albumArtUri != null || representativeTrack != null) {
+                                AudioAlbumArtThumbnail(
+                                    audioUri = representativeTrack?.contentUri.orEmpty(),
+                                    albumArtUri = artist.albumArtUri,
+                                    contentDescription = displayTitle,
+                                    cornerRadius = 90.dp,
+                                    thumbnailSizePx = 512,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .clip(CircleShape)
+                                )
+                            } else {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                    modifier = Modifier.fillMaxSize()
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Person,
+                                            contentDescription = displayTitle,
+                                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            modifier = Modifier.size(64.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -1729,19 +1795,28 @@ fun ArtistDetailScreen(
                             text = displayTitle,
                             style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.Bold,
-                            textAlign = TextAlign.Center
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
-                        Text(
-                            text = stringResource(
-                                R.string.label_album_summary,
-                                stringResource(R.string.label_artist_album_count, artist.albumCount),
-                                stringResource(R.string.label_track_count_plain, artist.tracks.size),
-                                formatDuration(artist.totalDurationMs)
-                            ),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center
-                        )
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    R.string.label_album_summary,
+                                    stringResource(R.string.label_artist_album_count, artist.albumCount),
+                                    stringResource(R.string.label_track_count_plain, artist.tracks.size),
+                                    formatDuration(artist.totalDurationMs)
+                                ),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                            )
+                        }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1760,11 +1835,16 @@ fun ArtistDetailScreen(
                                         )
                                     )
                                 },
+                                shape = RoundedCornerShape(16.dp),
                                 modifier = Modifier.weight(1f)
                             ) {
-                                Icon(Icons.Rounded.PlayArrow, contentDescription = null)
+                                Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text(stringResource(R.string.action_play))
+                                Text(
+                                    text = stringResource(R.string.action_play),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                             OutlinedButton(
                                 onClick = {
@@ -1777,11 +1857,16 @@ fun ArtistDetailScreen(
                                         )
                                     )
                                 },
+                                shape = RoundedCornerShape(16.dp),
                                 modifier = Modifier.weight(1f)
                             ) {
-                                Icon(Icons.Rounded.Shuffle, contentDescription = null)
+                                Icon(Icons.Rounded.Shuffle, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text(stringResource(R.string.action_shuffle))
+                                Text(
+                                    text = stringResource(R.string.action_shuffle),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
                     }
@@ -1789,68 +1874,142 @@ fun ArtistDetailScreen(
 
                 if (topTracks.isNotEmpty()) {
                     item(key = "artist_top_tracks") {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(
-                                text = stringResource(R.string.artist_top_tracks),
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            topTracks.forEachIndexed { rank, track ->
-                                Surface(
-                                    onClick = {
-                                        val index = artist.tracks.indexOfFirst { it.id == track.id }
-                                        if (index >= 0) {
-                                            onPlayTrackWithContext(
-                                                artist.tracks,
-                                                index,
-                                                createPlaybackCategoryContext(
-                                                    PlaybackCategoryType.ARTIST_ALBUM,
-                                                    artistPlaybackCategories,
-                                                    artist.tracks
-                                                )
-                                            )
-                                        }
-                                    },
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = MaterialTheme.colorScheme.surfaceContainer,
-                                    modifier = Modifier.fillMaxWidth()
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 12.dp, horizontal = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
                                 ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                                        verticalAlignment = Alignment.CenterVertically
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Rounded.TrendingUp,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.artist_top_tracks),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                                topTracks.forEachIndexed { rank, track ->
+                                    val isTop = rank == 0
+                                    Surface(
+                                        onClick = {
+                                            val index = artist.tracks.indexOfFirst { it.id == track.id }
+                                            if (index >= 0) {
+                                                onPlayTrackWithContext(
+                                                    artist.tracks,
+                                                    index,
+                                                    createPlaybackCategoryContext(
+                                                        PlaybackCategoryType.ARTIST_ALBUM,
+                                                        artistPlaybackCategories,
+                                                        artist.tracks
+                                                    )
+                                                )
+                                            }
+                                        },
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = if (isTop) {
+                                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+                                        } else {
+                                            Color.Transparent
+                                        },
+                                        modifier = Modifier.fillMaxWidth()
                                     ) {
-                                        Text(
-                                            text = (rank + 1).toString(),
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.primary
-                                        )
-                                        Spacer(modifier = Modifier.width(10.dp))
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = track.title,
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                maxLines = 1,
-                                                softWrap = false,
-                                                modifier = Modifier.basicMarquee()
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Surface(
+                                                shape = CircleShape,
+                                                color = if (isTop) {
+                                                    MaterialTheme.colorScheme.primary
+                                                } else {
+                                                    MaterialTheme.colorScheme.surfaceContainerHighest
+                                                },
+                                                modifier = Modifier.size(24.dp)
+                                            ) {
+                                                Box(contentAlignment = Alignment.Center) {
+                                                    Text(
+                                                        text = (rank + 1).toString(),
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = if (isTop) {
+                                                            MaterialTheme.colorScheme.onPrimary
+                                                        } else {
+                                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                                        }
+                                                    )
+                                                }
+                                            }
+                                            Spacer(modifier = Modifier.width(10.dp))
+                                            AudioAlbumArtThumbnail(
+                                                audioUri = track.contentUri,
+                                                albumArtUri = track.albumArtUri,
+                                                contentDescription = track.title,
+                                                cornerRadius = 8.dp,
+                                                thumbnailSizePx = 128,
+                                                modifier = Modifier.size(40.dp)
                                             )
-                                            Text(
-                                                text = track.album,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 1,
-                                                softWrap = false,
-                                                modifier = Modifier.basicMarquee()
-                                            )
+                                            Spacer(modifier = Modifier.width(10.dp))
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = track.title,
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    fontWeight = if (isTop) FontWeight.SemiBold else FontWeight.Medium,
+                                                    maxLines = 1,
+                                                    softWrap = false,
+                                                    modifier = Modifier.basicMarquee()
+                                                )
+                                                if (track.album.isNotBlank()) {
+                                                    Text(
+                                                        text = track.album,
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        maxLines = 1,
+                                                        softWrap = false,
+                                                        modifier = Modifier.basicMarquee()
+                                                    )
+                                                }
+                                            }
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Surface(
+                                                shape = RoundedCornerShape(50),
+                                                color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.9f)
+                                            ) {
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.PlayArrow,
+                                                        contentDescription = null,
+                                                        tint = MaterialTheme.colorScheme.primary,
+                                                        modifier = Modifier.size(12.dp)
+                                                    )
+                                                    Text(
+                                                        text = track.playCount.toString(),
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = MaterialTheme.colorScheme.onSurface
+                                                    )
+                                                }
+                                            }
                                         }
-                                        Text(
-                                            text = track.playCount.toString(),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
                                     }
                                 }
                             }
@@ -1860,55 +2019,98 @@ fun ArtistDetailScreen(
 
                 if (showArtistInfoItem) {
                     item(key = "artist_online_biography") {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        var hasBioOverflow by remember(artistBiography) { mutableStateOf(false) }
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .animateContentSize()
                         ) {
-                            Text(
-                                text = stringResource(R.string.artist_biography),
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            when {
-                                matchingArtistInfo.isLoading -> Row(
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                                    Text(
-                                        text = stringResource(R.string.artist_info_loading),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    Icon(
+                                        imageVector = Icons.Rounded.AutoStories,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp)
                                     )
-                                }
-                                !artistBiography.isNullOrBlank() -> {
                                     Text(
-                                        text = artistBiography,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        maxLines = if (biographyExpanded) Int.MAX_VALUE else 4,
-                                        overflow = TextOverflow.Ellipsis
+                                        text = stringResource(R.string.artist_biography),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.weight(1f)
                                     )
-                                    if (artistBiography.isNotBlank()) {
-                                        TextButton(onClick = { biographyExpanded = !biographyExpanded }) {
-                                            Text(
-                                                stringResource(
-                                                    if (biographyExpanded) R.string.artist_read_less
-                                                    else R.string.artist_read_more
-                                                )
+                                    if (matchingArtistInfo.hasError && fetchArtistInfoEnabled && !matchingArtistInfo.isLoading) {
+                                        TextButton(onClick = { onRetryArtistInfo(displayTitle) }) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Refresh,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp)
                                             )
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text(stringResource(R.string.artist_info_retry))
                                         }
                                     }
                                 }
-                                else -> Text(
-                                    text = stringResource(R.string.artist_biography_unavailable),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            if (matchingArtistInfo.hasError && fetchArtistInfoEnabled) {
-                                TextButton(onClick = { onRetryArtistInfo(displayTitle) }) {
-                                    Text(stringResource(R.string.artist_info_retry))
+                                when {
+                                    matchingArtistInfo.isLoading -> Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        modifier = Modifier.padding(vertical = 4.dp)
+                                    ) {
+                                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                                        Text(
+                                            text = stringResource(R.string.artist_info_loading),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    !artistBiography.isNullOrBlank() -> {
+                                        Text(
+                                            text = artistBiography,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            lineHeight = 21.sp,
+                                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.92f),
+                                            maxLines = if (biographyExpanded) Int.MAX_VALUE else 4,
+                                            overflow = TextOverflow.Ellipsis,
+                                            onTextLayout = { result ->
+                                                if (!biographyExpanded) {
+                                                    hasBioOverflow = result.hasVisualOverflow
+                                                }
+                                            }
+                                        )
+                                        if (hasBioOverflow || biographyExpanded) {
+                                            TextButton(
+                                                onClick = { biographyExpanded = !biographyExpanded },
+                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                                modifier = Modifier.align(Alignment.End)
+                                            ) {
+                                                Text(
+                                                    text = stringResource(
+                                                        if (biographyExpanded) R.string.artist_read_less
+                                                        else R.string.artist_read_more
+                                                    ),
+                                                    fontWeight = FontWeight.SemiBold
+                                                )
+                                            }
+                                        }
+                                    }
+                                    else -> Text(
+                                        text = stringResource(R.string.artist_biography_unavailable),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                 }
                             }
                         }
@@ -2076,20 +2278,48 @@ fun ArtistDetailScreen(
 }
 
 @Composable
-private fun AlbumOverflowMenu(onEdit: () -> Unit) {
+private fun AlbumOverflowMenu(
+    onEdit: () -> Unit,
+    overArtwork: Boolean = false
+) {
     var expanded by remember { mutableStateOf(false) }
     Box {
         IconButton(
             onClick = { expanded = true },
             modifier = Modifier.testTag("album_card_overflow")
         ) {
-            Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.label_more_options))
+            if (overArtwork) {
+                Surface(
+                    shape = CircleShape,
+                    color = Color.Black.copy(alpha = 0.46f),
+                    modifier = Modifier.size(28.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.MoreVert,
+                            contentDescription = stringResource(R.string.label_more_options),
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            } else {
+                Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.label_more_options))
+            }
         }
         DropdownMenu(
             expanded = expanded,
-            onDismissRequest = { expanded = false }
+            onDismissRequest = { expanded = false },
+            shape = RoundedCornerShape(14.dp)
         ) {
             DropdownMenuItem(
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Rounded.Edit,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                },
                 text = { Text(stringResource(R.string.menu_edit_album_metadata)) },
                 onClick = {
                     expanded = false

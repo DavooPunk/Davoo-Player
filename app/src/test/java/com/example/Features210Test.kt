@@ -224,14 +224,14 @@ class Features210Test {
             FolderGroup("Rock", listOf(tSub), 200_000L, isExcluded = false)
         )
 
-        val rootView = FolderBrowserTree.buildView(folders, emptyList())
+        val rootView = FolderBrowserTree.buildView(folders, emptyList(), "Music")
         assertEquals(1, rootView.subfolders.size)
         assertEquals("Music", rootView.subfolders.first().name)
         assertEquals(1, rootView.subfolders.first().childFolderCount)
         assertEquals(2, rootView.subfolders.first().totalTracks)
         assertNull(rootView.subfolders.first().directFolderGroupName)
 
-        val musicView = FolderBrowserTree.buildView(folders, listOf("Music"))
+        val musicView = FolderBrowserTree.buildView(folders, listOf("Music"), "Music")
         assertEquals(1, musicView.directTracks.size)
         assertEquals("Intro", musicView.directTracks.first().title)
         assertEquals(1, musicView.subfolders.size)
@@ -239,7 +239,7 @@ class Features210Test {
         assertEquals("Rock", musicView.subfolders.first().directFolderGroupName)
         assertEquals(2, musicView.subtreeTracks.size)
 
-        val rockView = FolderBrowserTree.buildView(folders, listOf("Music", "Rock"))
+        val rockView = FolderBrowserTree.buildView(folders, listOf("Music", "Rock"), "Music")
         assertEquals(0, rockView.subfolders.size)
         assertEquals(1, rockView.directTracks.size)
         assertEquals("Live", rockView.directTracks.first().title)

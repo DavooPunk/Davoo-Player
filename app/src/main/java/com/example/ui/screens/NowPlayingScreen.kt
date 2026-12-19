@@ -51,6 +51,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.AllInclusive
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.BluetoothAudio
 import androidx.compose.material.icons.rounded.Check
@@ -59,7 +61,9 @@ import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.Speaker
 import androidx.compose.material.icons.rounded.Usb
 import androidx.compose.material3.DropdownMenu
@@ -147,6 +151,15 @@ private val PlaybackShuffleMode.labelRes: Int
         PlaybackShuffleMode.SONGS -> R.string.shuffle_mode_songs
         PlaybackShuffleMode.CATEGORIES -> R.string.shuffle_mode_categories
         PlaybackShuffleMode.SONGS_AND_CATEGORIES -> R.string.shuffle_mode_songs_and_categories
+    }
+
+private val PlaybackShuffleMode.menuIcon
+    get() = when (this) {
+        PlaybackShuffleMode.OFF -> Icons.Rounded.Shuffle
+        PlaybackShuffleMode.ALL -> Icons.Rounded.AllInclusive
+        PlaybackShuffleMode.SONGS -> Icons.Rounded.MusicNote
+        PlaybackShuffleMode.CATEGORIES -> Icons.Rounded.Album
+        PlaybackShuffleMode.SONGS_AND_CATEGORIES -> Icons.Rounded.AutoAwesome
     }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -878,6 +891,7 @@ fun NowPlayingScreen(
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()
                                     .size(48.dp)
+                                    .clip(CircleShape)
                                     .combinedClickable(
                                         onClick = { shuffleMenuExpanded = true },
                                         onLongClick = { shuffleMenuExpanded = true }
@@ -899,43 +913,71 @@ fun NowPlayingScreen(
                                     Surface(
                                         shape = CircleShape,
                                         color = accentColor,
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.background.copy(alpha = 0.85f)),
                                         modifier = Modifier
                                             .align(Alignment.BottomEnd)
-                                            .padding(end = 1.dp, bottom = 1.dp)
-                                            .size(10.dp)
+                                            .padding(end = 3.dp, bottom = 5.dp)
                                     ) {
-                                        Box(contentAlignment = Alignment.Center) {
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier.padding(horizontal = 3.5.dp, vertical = 1.dp)
+                                        ) {
                                             Text(
                                                 text = stringResource(playbackState.shuffleMode.badgeRes),
-                                                fontSize = (8f / LocalDensity.current.fontScale).sp,
-                                                lineHeight = (8f / LocalDensity.current.fontScale).sp,
+                                                fontSize = 8.5.sp,
+                                                lineHeight = 9.sp,
                                                 maxLines = 1,
                                                 softWrap = false,
                                                 color = ThemePalette.bestContrastingTextColor(accentColor),
-                                                fontWeight = FontWeight.Bold
+                                                fontWeight = FontWeight.ExtraBold
                                             )
                                         }
                                     }
                                 }
                                 DropdownMenu(
                                     expanded = shuffleMenuExpanded,
-                                    onDismissRequest = { shuffleMenuExpanded = false }
+                                    onDismissRequest = { shuffleMenuExpanded = false },
+                                    shape = RoundedCornerShape(16.dp)
                                 ) {
                                     PlaybackShuffleMode.entries.forEach { mode ->
+                                        val isSelected = playbackState.shuffleMode == mode
                                         DropdownMenuItem(
+                                            leadingIcon = {
+                                                Icon(
+                                                    imageVector = mode.menuIcon,
+                                                    contentDescription = null,
+                                                    tint = if (isSelected) accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.size(20.dp)
+                                                )
+                                            },
                                             text = {
-                                                Text(stringResource(mode.labelRes))
+                                                Text(
+                                                    text = stringResource(mode.labelRes),
+                                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                                    color = if (isSelected) accentColor else MaterialTheme.colorScheme.onSurface
+                                                )
                                             },
                                             trailingIcon = {
-                                                if (playbackState.shuffleMode == mode) {
-                                                    Icon(Icons.Rounded.Check, contentDescription = null)
+                                                if (isSelected) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.Check,
+                                                        contentDescription = null,
+                                                        tint = accentColor,
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
                                                 }
                                             },
                                             onClick = {
                                                 shuffleMenuExpanded = false
                                                 onSetShuffleMode(mode)
                                             },
-                                            modifier = Modifier.testTag("shuffle_mode_${mode.name.lowercase()}")
+                                            modifier = Modifier
+                                                .let { mod ->
+                                                    if (isSelected) {
+                                                        mod.background(accentColor.copy(alpha = 0.12f))
+                                                    } else mod
+                                                }
+                                                .testTag("shuffle_mode_${mode.name.lowercase()}")
                                         )
                                     }
                                 }
@@ -945,6 +987,7 @@ fun NowPlayingScreen(
                         Box(
                             modifier = Modifier
                                 .size(48.dp)
+                                .clip(CircleShape)
                                 .combinedClickable(
                                     onClick = onSkipPrevious,
                                     onLongClick = { onSkipCategory(-1) }
@@ -987,6 +1030,7 @@ fun NowPlayingScreen(
                         Box(
                             modifier = Modifier
                                 .size(48.dp)
+                                .clip(CircleShape)
                                 .combinedClickable(
                                     onClick = onSkipNext,
                                     onLongClick = { onSkipCategory(1) }
