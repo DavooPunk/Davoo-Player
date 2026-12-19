@@ -725,6 +725,7 @@ fun LyricsContentPanel(
     onForceReloadLyrics: (suspend () -> Unit)? = null,
     listState: LazyListState = rememberLazyListState()
 ) {
+    val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
 
     val accentColor = palette.accentColor
@@ -2238,7 +2239,10 @@ private data class EditableSyncLine(
 private val editorTimestampLineRegex = Regex("^(\\[\\d{1,3}:\\d{2}(?:[.:]\\d{1,3})?\\])+(.*)$")
 private val editorMetadataTagRegex = Regex("^\\[(ti|ar|al|au|by|length|re|ve|offset):.*\\]$", RegexOption.IGNORE_CASE)
 
-private fun parseRawTextForSyncEditor(rawText: String): Pair<List<String>, List<EditableSyncLine>> {
+private fun parseRawTextForSyncEditor(
+    rawText: String,
+    sourceLabel: String
+): Pair<List<String>, List<EditableSyncLine>> {
     val headers = mutableListOf<String>()
     val lines = mutableListOf<EditableSyncLine>()
     var nextId = 0
@@ -2251,7 +2255,7 @@ private fun parseRawTextForSyncEditor(rawText: String): Pair<List<String>, List<
         }
         val tsMatch = editorTimestampLineRegex.find(trimmed)
         if (tsMatch != null) {
-            val parsed = AudioTagParsers.parseLrcText(trimmed, context.getString(R.string.label_editor))
+            val parsed = AudioTagParsers.parseLrcText(trimmed, sourceLabel)
             val firstLine = parsed?.lines?.firstOrNull()
             val cleanBody = firstLine?.text?.trim()?.ifEmpty { trimmed.replace(Regex("\\[\\d{1,3}:\\d{2}(?:[.:]\\d{1,3})?\\]"), "").trim() }
                 ?: trimmed.replace(Regex("\\[\\d{1,3}:\\d{2}(?:[.:]\\d{1,3})?\\]"), "").trim()
@@ -2307,6 +2311,7 @@ private fun LyricsEditorAndSyncSheet(
 ) {
     val coroutineScope = rememberCoroutineScope()
     val syncListState = rememberLazyListState()
+    val editorSourceLabel = stringResource(R.string.label_editor)
 
     var activeTabName by rememberSaveable(track.id) { mutableStateOf(LyricsEditorTab.TEXT.name) }
     val activeTab = LyricsEditorTab.entries.firstOrNull { it.name == activeTabName }
@@ -2341,7 +2346,7 @@ private fun LyricsEditorAndSyncSheet(
                 }
                 isLoadingInitial = false
             }
-            val (headers, parsedLines) = parseRawTextForSyncEditor(rawTextDraft)
+            val (headers, parsedLines) = parseRawTextForSyncEditor(rawTextDraft, editorSourceLabel)
             metadataHeaders = headers
             syncLines = parsedLines
             val firstUntimed = parsedLines.indexOfFirst { it.timestampMs == null }
@@ -2349,7 +2354,7 @@ private fun LyricsEditorAndSyncSheet(
             hasInitializedDraft = true
         } else {
             isLoadingInitial = false
-            val (headers, parsedLines) = parseRawTextForSyncEditor(rawTextDraft)
+            val (headers, parsedLines) = parseRawTextForSyncEditor(rawTextDraft, editorSourceLabel)
             metadataHeaders = headers
             syncLines = parsedLines
         }
@@ -2469,7 +2474,7 @@ private fun LyricsEditorAndSyncSheet(
                             onClick = {
                                 if (activeTab != tab) {
                                     if (tab == LyricsEditorTab.SYNC) {
-                                        val (headers, parsed) = parseRawTextForSyncEditor(rawTextDraft)
+                                        val (headers, parsed) = parseRawTextForSyncEditor(rawTextDraft, editorSourceLabel)
                                         metadataHeaders = headers
                                         syncLines = parsed
                                         val firstUntimed = parsed.indexOfFirst { it.timestampMs == null }

@@ -96,6 +96,7 @@ import com.example.playback.PlaybackCategory
 import com.example.playback.PlaybackCategoryContext
 import com.example.playback.PlaybackCategoryType
 import com.example.playback.PlaybackUiState
+import com.example.playback.createPlaybackCategoryContext
 import com.example.playback.orderTracksByDiscAndTrack
 import com.example.ui.viewmodel.ArtistInfoUiState
 import com.example.ui.components.AudioAlbumArtThumbnail
@@ -172,43 +173,41 @@ fun AlbumsScreen(
         }
     }
 
-    val activeDrilldown = remember(activeDrilldownKey, artists, genres, folders) {
-        activeDrilldownKey?.let { key ->
-            when (key.source) {
-                DrilldownSource.ARTIST -> artists.find { it.artistName == key.name }?.let { artist ->
-                    CollectionDrilldown(
-                        title = artist.artistName,
-                        subtitle = stringResource(
-                            R.string.label_album_tracks_summary,
-                            artist.albumCount,
-                            artist.tracks.size,
-                            formatDuration(artist.totalDurationMs)
-                        ),
-                        tracks = artist.tracks
-                    )
-                }
-                DrilldownSource.GENRE -> genres.find { it.genreName == key.name }?.let { genre ->
-                    CollectionDrilldown(
-                        title = genre.genreName,
-                        subtitle = stringResource(
-                            R.string.label_genre_tracks_summary,
-                            genre.tracks.size,
-                            formatDuration(genre.totalDurationMs)
-                        ),
-                        tracks = genre.tracks
-                    )
-                }
-                DrilldownSource.FOLDER -> folders.find { it.folderName == key.name && !it.isExcluded }?.let { folder ->
-                    CollectionDrilldown(
-                        title = folder.folderName,
-                        subtitle = stringResource(
-                            R.string.label_folder_tracks_summary,
-                            folder.tracks.size,
-                            formatDuration(folder.totalDurationMs)
-                        ),
-                        tracks = folder.tracks
-                    )
-                }
+    val activeDrilldown = activeDrilldownKey?.let { key ->
+        when (key.source) {
+            DrilldownSource.ARTIST -> artists.find { it.artistName == key.name }?.let { artist ->
+                CollectionDrilldown(
+                    title = artist.artistName,
+                    subtitle = stringResource(
+                        R.string.label_album_tracks_summary,
+                        artist.albumCount,
+                        artist.tracks.size,
+                        formatDuration(artist.totalDurationMs)
+                    ),
+                    tracks = artist.tracks
+                )
+            }
+            DrilldownSource.GENRE -> genres.find { it.genreName == key.name }?.let { genre ->
+                CollectionDrilldown(
+                    title = genre.genreName,
+                    subtitle = stringResource(
+                        R.string.label_genre_tracks_summary,
+                        genre.tracks.size,
+                        formatDuration(genre.totalDurationMs)
+                    ),
+                    tracks = genre.tracks
+                )
+            }
+            DrilldownSource.FOLDER -> folders.find { it.folderName == key.name && !it.isExcluded }?.let { folder ->
+                CollectionDrilldown(
+                    title = folder.folderName,
+                    subtitle = stringResource(
+                        R.string.label_folder_tracks_summary,
+                        folder.tracks.size,
+                        formatDuration(folder.totalDurationMs)
+                    ),
+                    tracks = folder.tracks
+                )
             }
         }
     }
@@ -521,6 +520,7 @@ fun AlbumsScreen(
                                 }
                             }
                         }
+                        }
                         LazyColumnFastScroller(
                             listState = albumsListState,
                             itemCount = albums.size,
@@ -661,7 +661,6 @@ fun AlbumsScreen(
                     )
                     }
                 }
-            }
             }
 
             CollectionTab.ARTISTS -> {
@@ -1142,7 +1141,6 @@ fun AlbumsScreen(
                                                 Text(stringResource(R.string.action_shuffle))
                                             }
                                         }
-                                        }
                                     }
                                 }
 
@@ -1283,6 +1281,7 @@ fun AlbumsScreen(
                                 } else null,
                                 modifier = Modifier.align(Alignment.CenterEnd)
                             )
+                            }
                         }
                     }
                 }
@@ -2011,7 +2010,7 @@ fun ArtistDetailScreen(
                         isCurrentTrack = isCurrent,
                         isPlaying = isCurrent && playbackState.isPlaying,
                         onClick = {
-                            onPlayTrack(
+                            onPlayTrackWithContext(
                                 artist.tracks,
                                 index,
                                 createPlaybackCategoryContext(

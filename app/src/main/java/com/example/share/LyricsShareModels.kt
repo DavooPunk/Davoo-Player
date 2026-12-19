@@ -1595,7 +1595,7 @@ object LyricsShareCardRenderer {
             typeface = uiBold
         }
         val titleLayout = buildBoundedStaticLayout(
-            text = spec.track.title.ifBlank { context.getString(R.string.label_untitled_track) },
+            text = spec.track.title.ifBlank { context?.getString(R.string.label_untitled_track) ?: "Untitled" },
             paint = titlePaint,
             width = leftPaneWidth.toInt().coerceAtLeast(80),
             maxLines = 2,
@@ -1607,7 +1607,7 @@ object LyricsShareCardRenderer {
             typeface = uiRegular
         }
         val artistLayout = buildBoundedStaticLayout(
-            text = spec.track.artist.ifBlank { context.getString(R.string.label_unknown_artist) },
+            text = spec.track.artist.ifBlank { context?.getString(R.string.label_unknown_artist) ?: "Unknown artist" },
             paint = artistPaint,
             width = leftPaneWidth.toInt().coerceAtLeast(80),
             maxLines = 1,
@@ -1775,7 +1775,7 @@ object LyricsShareCardRenderer {
             typeface = uiBold
         }
         val titleLayout = buildBoundedStaticLayout(
-            text = spec.track.title.ifBlank { context.getString(R.string.label_untitled_track) },
+            text = spec.track.title.ifBlank { context?.getString(R.string.label_untitled_track) ?: "Untitled" },
             paint = titlePaint,
             width = headerTextWidth,
             maxLines = 2
@@ -1786,7 +1786,7 @@ object LyricsShareCardRenderer {
             typeface = uiRegular
         }
         val artistLayout = buildBoundedStaticLayout(
-            text = spec.track.artist.ifBlank { context.getString(R.string.label_unknown_artist) },
+            text = spec.track.artist.ifBlank { context?.getString(R.string.label_unknown_artist) ?: "Unknown artist" },
             paint = artistPaint,
             width = headerTextWidth,
             maxLines = 1
