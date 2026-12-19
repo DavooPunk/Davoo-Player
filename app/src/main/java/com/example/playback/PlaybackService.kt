@@ -344,7 +344,7 @@ class PlaybackService : MediaLibraryService() {
                         val items = saved.items.map { prefsStore.savedItemToMediaItem(it) }
                         val idx = saved.currentIndex.coerceIn(0, items.lastIndex)
                         sessionPlayer.setMediaItems(items, idx, saved.positionMs)
-                        sessionPlayer.shuffleModeEnabled = saved.shuffleEnabled
+                        sessionPlayer.shuffleModeEnabled = false
                         sessionPlayer.repeatMode = saved.repeatMode
                         sessionPlayer.prepare()
                         sessionPlayer.play()
@@ -1133,7 +1133,7 @@ class PlaybackService : MediaLibraryService() {
 
         val rawIndex = player.currentMediaItemIndex.coerceIn(0, count - 1)
         val posMs = player.currentPosition.coerceAtLeast(0L)
-        val shuffle = player.shuffleModeEnabled
+        val shuffle = prefsStore.loadShuffleMode() != PlaybackShuffleMode.OFF
         val repeat = player.repeatMode
 
         val canUseCachedTimeline = !cachedTimelineDirty &&

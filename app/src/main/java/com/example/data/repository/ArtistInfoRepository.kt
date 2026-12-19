@@ -71,10 +71,12 @@ class ArtistInfoRepository(context: Context) {
         if (photoSaved || !biography.isNullOrBlank()) {
             cache.edit().putBoolean("$cacheKey:fetched", true).apply()
         }
+        val resolvedPhotoUri = photoFile.takeIf(File::isFile)?.let(::photoUri)
+        val resolvedBiography = biography?.takeIf(String::isNotBlank)
         ArtistInfo(
-            photoUri = photoFile.takeIf(File::isFile)?.let(::photoUri),
-            biography = biography?.takeIf(String::isNotBlank),
-            hasError = fetchedPhotoUrl.isNullOrBlank() || fetchedBio.isNullOrBlank() || !photoSaved
+            photoUri = resolvedPhotoUri,
+            biography = resolvedBiography,
+            hasError = resolvedPhotoUri == null && resolvedBiography == null
         )
     }
 

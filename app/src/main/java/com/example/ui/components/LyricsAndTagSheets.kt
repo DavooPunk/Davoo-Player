@@ -1071,7 +1071,10 @@ fun LyricsContentPanel(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.End
                             ) {
-                                if (translationError.engine == TranslationEngine.DEEPSEEK && onOpenTranslatorSettings != null) {
+                                if ((translationError.engine == TranslationEngine.DEEPSEEK ||
+                                        translationError.engine == TranslationEngine.DEEPL) &&
+                                    onOpenTranslatorSettings != null
+                                ) {
                                     TextButton(
                                         onClick = onOpenTranslatorSettings,
                                         modifier = Modifier.testTag("error_open_deepseek_settings_button")

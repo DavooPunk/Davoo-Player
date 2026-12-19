@@ -60,7 +60,7 @@ enum class TranslationEngine(
 
     companion object {
         fun fromName(name: String?): TranslationEngine {
-            return entries.firstOrNull { it.name.equals(name, ignoreCase = true) } ?: DEEPL
+            return entries.firstOrNull { it.name.equals(name, ignoreCase = true) } ?: GOOGLE
         }
     }
 }
