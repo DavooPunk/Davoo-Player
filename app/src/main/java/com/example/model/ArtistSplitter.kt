@@ -48,6 +48,34 @@ object ArtistSplitter {
         pattern = """(?i)(?:\s*[(\[]\s*(?:feat\.?|ft\.?|featuring)\s+|\s+(?:feat\.?|ft\.?|featuring)\s+)"""
     )
 
+    private val exceptionRegexCache = java.util.concurrent.ConcurrentHashMap<String, Regex>()
+    private val delimiterRegexCache = java.util.concurrent.ConcurrentHashMap<Int, Regex>()
+
+    private fun exceptionRegexFor(exception: String): Regex {
+        val key = exception.lowercase()
+        return exceptionRegexCache.getOrPut(key) {
+            Regex("(?i)(?<![\\p{L}\\p{N}])${Regex.escape(exception)}(?![\\p{L}\\p{N}])")
+        }
+    }
+
+    private fun delimiterRegexFor(settings: ArtistSplitSettings): Regex? {
+        var mask = 0
+        if (settings.splitOnSemicolon) mask = mask or 1
+        if (settings.splitOnSlash) mask = mask or 2
+        if (settings.splitOnComma) mask = mask or 4
+        if (settings.splitOnAmpersand) mask = mask or 8
+        if (mask == 0) return null
+        return delimiterRegexCache.getOrPut(mask) {
+            val patterns = buildList {
+                if (mask and 1 != 0) add("\\s*;\\s*")
+                if (mask and 2 != 0) add("\\s*/\\s*")
+                if (mask and 4 != 0) add("\\s*,\\s*")
+                if (mask and 8 != 0) add("\\s*&\\s*")
+            }
+            Regex(patterns.joinToString("|"))
+        }
+    }
+
     fun splitArtists(
         rawArtist: String,
         settings: ArtistSplitSettings = ArtistSplitSettings()
@@ -60,11 +88,10 @@ object ArtistSplitter {
         val placeholderToOriginal = LinkedHashMap<String, String>()
         var working = trimmed
 
-        protectedNames.forEachIndexed { idx, exception ->
-            if (exception.isBlank()) return@forEachIndexed
-            val regex = Regex(
-                "(?i)(?<![\\p{L}\\p{N}])${Regex.escape(exception)}(?![\\p{L}\\p{N}])"
-            )
+        for (idx in protectedNames.indices) {
+            val exception = protectedNames[idx]
+            if (exception.isBlank() || !working.contains(exception, ignoreCase = true)) continue
+            val regex = exceptionRegexFor(exception)
             if (regex.containsMatchIn(working)) {
                 val token = "\uE000ARTEXC${idx}\uE001"
                 placeholderToOriginal[token] = exception
@@ -94,15 +121,8 @@ object ArtistSplitter {
             chunks.addAll(next)
         }
 
-        val delimiterPatterns = buildList {
-            if (settings.splitOnSemicolon) add("\\s*;\\s*")
-            if (settings.splitOnSlash) add("\\s*/\\s*")
-            if (settings.splitOnComma) add("\\s*,\\s*")
-            if (settings.splitOnAmpersand) add("\\s*&\\s*")
-        }
-
-        if (delimiterPatterns.isNotEmpty()) {
-            val combinedRegex = Regex(delimiterPatterns.joinToString("|"))
+        val combinedRegex = delimiterRegexFor(settings)
+        if (combinedRegex != null) {
             val next = mutableListOf<String>()
             for (chunk in chunks) {
                 chunk.split(combinedRegex).forEach { part ->

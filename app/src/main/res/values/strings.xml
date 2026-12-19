@@ -1380,4 +1380,16 @@
     <string name="artist_read_more">Read more</string>
     <string name="artist_read_less">Read less</string>
     <string name="artist_biography_unavailable">No biography is available.</string>
+    <string name="settings_auto_scan_title">Automatic library scan</string>
+    <string name="settings_auto_scan_desc">Loads saved songs instantly on startup and only rescans when this interval passes</string>
+    <string name="settings_auto_scan_manual">Manual</string>
+    <string name="settings_auto_scan_1h">1 h</string>
+    <string name="settings_auto_scan_6h">6 h</string>
+    <string name="settings_auto_scan_12h">12 h</string>
+    <string name="settings_auto_scan_24h">24 h</string>
+    <string name="settings_last_scan_just_now">just now</string>
+    <string name="settings_last_scan_minutes">%1$d min ago</string>
+    <string name="settings_last_scan_hours">%1$d h ago</string>
+    <string name="settings_last_scan_days">%1$d d ago</string>
+    <string name="settings_track_count_with_scan">%1$d songs · Last scan: %2$s</string>
 </resources>

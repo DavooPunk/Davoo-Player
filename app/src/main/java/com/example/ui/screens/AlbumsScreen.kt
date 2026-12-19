@@ -73,6 +73,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -173,7 +174,7 @@ fun AlbumsScreen(
     artistPhotos: Map<String, String> = emptyMap(),
     onArtistClick: ((ArtistGroup) -> Unit)? = null
 ) {
-    var selectedTab by remember { mutableStateOf(CollectionTab.ALBUMS) }
+    var selectedTab by rememberSaveable { mutableStateOf(CollectionTab.ALBUMS) }
     var activeDrilldownKey by remember { mutableStateOf<CollectionDrilldownKey?>(null) }
     var currentFolderPath by remember { mutableStateOf<List<String>>(emptyList()) }
 

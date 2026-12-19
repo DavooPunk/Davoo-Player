@@ -56,6 +56,7 @@ import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.SdCard
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Translate
@@ -116,6 +117,7 @@ import java.util.Locale
 import kotlin.math.roundToInt
 import androidx.compose.foundation.rememberScrollState
 import com.example.BuildConfig
+import com.example.data.local.AutoScanInterval
 import com.example.ai.DeepSeekTestUiState
 import com.example.ai.TranslationEngine
 import com.example.model.AppThemeMode
@@ -234,7 +236,10 @@ fun SettingsScreen(
     artistSplitSettings: ArtistSplitSettings = ArtistSplitSettings(),
     onUpdateArtistSplitSettings: (ArtistSplitSettings) -> Unit = {},
     onAddArtistSplitException: (String) -> Unit = {},
-    onRemoveArtistSplitException: (String) -> Unit = {}
+    onRemoveArtistSplitException: (String) -> Unit = {},
+    autoScanInterval: AutoScanInterval = AutoScanInterval.EVERY_6_HOURS,
+    lastLibraryScanAtMs: Long = 0L,
+    onSelectAutoScanInterval: (AutoScanInterval) -> Unit = {}
 ) {
     val primaryColor = MaterialTheme.colorScheme.primary
     val secondaryColor = MaterialTheme.colorScheme.secondary
@@ -356,6 +361,21 @@ fun SettingsScreen(
             // 1. Memoria y Biblioteca
             if (selectedCategory == SettingsCategory.LIBRARY) item(key = "section_storage") {
                 SettingsSectionCard(title = stringResource(R.string.section_memory_library)) {
+                    val lastScanSubtitle = if (lastLibraryScanAtMs > 0L) {
+                        val elapsedMs = (System.currentTimeMillis() - lastLibraryScanAtMs).coerceAtLeast(0L)
+                        val elapsedMinutes = elapsedMs / 60_000L
+                        val elapsedHours = elapsedMinutes / 60L
+                        val elapsedDays = elapsedHours / 24L
+                        val relative = when {
+                            elapsedMinutes < 1L -> stringResource(R.string.settings_last_scan_just_now)
+                            elapsedHours < 1L -> stringResource(R.string.settings_last_scan_minutes, elapsedMinutes.toInt())
+                            elapsedDays < 1L -> stringResource(R.string.settings_last_scan_hours, elapsedHours.toInt())
+                            else -> stringResource(R.string.settings_last_scan_days, elapsedDays.toInt())
+                        }
+                        stringResource(R.string.settings_track_count_with_scan, totalTracksCount, relative)
+                    } else {
+                        stringResource(R.string.settings_track_count, totalTracksCount)
+                    }
                     SettingsActionRow(
                         icon = Icons.Rounded.Refresh,
                         iconTint = primaryColor,
@@ -363,7 +383,7 @@ fun SettingsScreen(
                         subtitle = if (isScanning) {
                             stringResource(R.string.settings_scanning_memory)
                         } else {
-                            stringResource(R.string.settings_track_count, totalTracksCount)
+                            lastScanSubtitle
                         },
                         onClick = onRefreshLibrary,
                         testTag = "settings_refresh_library_row",
@@ -382,6 +402,88 @@ fun SettingsScreen(
                             }
                         }
                     )
+                    SettingsDivider()
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Schedule,
+                                contentDescription = null,
+                                tint = primaryColor,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(R.string.settings_auto_scan_title),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = stringResource(R.string.settings_auto_scan_desc),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                AutoScanInterval.entries.forEach { option ->
+                                    val selected = option == autoScanInterval
+                                    Surface(
+                                        onClick = { onSelectAutoScanInterval(option) },
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = if (selected) {
+                                            primaryColor.copy(alpha = 0.18f)
+                                        } else {
+                                            Color.Transparent
+                                        },
+                                        border = if (selected) {
+                                            BorderStroke(1.dp, primaryColor.copy(alpha = 0.55f))
+                                        } else {
+                                            null
+                                        },
+                                        modifier = Modifier
+                                            .weight(if (option == AutoScanInterval.MANUAL) 1.35f else 1f)
+                                            .heightIn(min = 48.dp)
+                                            .testTag("settings_auto_scan_${option.hours}h_chip")
+                                    ) {
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier.padding(horizontal = 4.dp)
+                                        ) {
+                                            Text(
+                                                text = stringResource(option.labelRes),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = if (selected) {
+                                                    primaryColor
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                                },
+                                                maxLines = 1,
+                                                softWrap = false
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                     SettingsDivider()
                     SettingsActionRow(
                         icon = Icons.Rounded.FolderOpen,

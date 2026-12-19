@@ -1380,4 +1380,16 @@
     <string name="artist_read_more">Leer más</string>
     <string name="artist_read_less">Leer menos</string>
     <string name="artist_biography_unavailable">No hay una biografía disponible.</string>
+    <string name="settings_auto_scan_title">Escaneo automático</string>
+    <string name="settings_auto_scan_desc">Muestra tus canciones al instante y solo vuelve a escanear cuando pasa este tiempo</string>
+    <string name="settings_auto_scan_manual">Manual</string>
+    <string name="settings_auto_scan_1h">1 h</string>
+    <string name="settings_auto_scan_6h">6 h</string>
+    <string name="settings_auto_scan_12h">12 h</string>
+    <string name="settings_auto_scan_24h">24 h</string>
+    <string name="settings_last_scan_just_now">hace un momento</string>
+    <string name="settings_last_scan_minutes">hace %1$d min</string>
+    <string name="settings_last_scan_hours">hace %1$d h</string>
+    <string name="settings_last_scan_days">hace %1$d d</string>
+    <string name="settings_track_count_with_scan">%1$d canciones · Último: %2$s</string>
 </resources>

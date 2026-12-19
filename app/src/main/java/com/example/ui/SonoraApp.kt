@@ -299,6 +299,8 @@ fun SonoraApp(
     val artistPhotos by viewModel.artistPhotos.collectAsStateWithLifecycle()
     val artistInfoScan by viewModel.artistInfoScan.collectAsStateWithLifecycle()
     val artistSplitSettings by viewModel.artistSplitSettings.collectAsStateWithLifecycle()
+    val autoScanInterval by viewModel.autoScanInterval.collectAsStateWithLifecycle()
+    val lastLibraryScanAtMs by viewModel.lastLibraryScanAtMs.collectAsStateWithLifecycle()
     LaunchedEffect(uiState.artists) {
         viewModel.loadCachedArtistPhotos(uiState.artists.map { it.artistName })
     }
@@ -1347,7 +1349,7 @@ fun SonoraApp(
                                 isSleepTimerActive = isSleepTimerActive,
                                 preferredTranslationEngine = preferredTranslationEngine,
                                 onBack = safePopBackStack,
-                                onRefreshLibrary = viewModel::refreshLibrary,
+                                onRefreshLibrary = { viewModel.refreshLibrary(reuseCachedMetadata = false) },
                                 onImportFiles = launchSafImport,
                                 onOpenFoldersManager = { showFoldersSheet = true },
                                 onAddSdCardFolder = { openSdFolderLauncher.launch(null) },
@@ -1398,6 +1400,9 @@ fun SonoraApp(
                                 onUpdateArtistSplitSettings = viewModel::updateArtistSplitSettings,
                                 onAddArtistSplitException = viewModel::addArtistSplitException,
                                 onRemoveArtistSplitException = viewModel::removeArtistSplitException,
+                                autoScanInterval = autoScanInterval,
+                                lastLibraryScanAtMs = lastLibraryScanAtMs,
+                                onSelectAutoScanInterval = viewModel::setAutoScanInterval,
                                 onSaveDeepLApiKey = viewModel::saveDeepLApiKey,
                                 deepSeekTestState = deepSeekTestState,
                                 onSaveDeepSeekApiKey = viewModel::saveDeepSeekApiKey,

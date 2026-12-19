@@ -4,9 +4,11 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import com.example.ai.LyricsTranslationLanguage
+import com.example.data.local.CachedLibrarySnapshot
 import com.example.data.local.ExcludedFolderDao
 import com.example.data.local.ExcludedFolderEntity
 import com.example.data.local.ImportedTrackDao
+import com.example.data.local.LibraryCacheStore
 import com.example.data.local.PlaybackPreferencesStore
 import com.example.data.local.PlaylistDao
 import com.example.data.local.PlaylistEntity
@@ -54,6 +56,7 @@ class MusicRepository(
     private val trackLyricsTranslationDao: TrackLyricsTranslationDao? = null
 ) {
     private val prefsStore = PlaybackPreferencesStore(context)
+    private val libraryCacheStore = LibraryCacheStore(context)
     private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val scanMutex = Mutex()
     private val mediaStoreTracksFlow = MutableStateFlow<List<AudioTrack>>(emptyList())
@@ -64,6 +67,9 @@ class MusicRepository(
 
     private val _isScanning = MutableStateFlow(false)
     val isScanning: StateFlow<Boolean> = _isScanning.asStateFlow()
+
+    private val _lastScanAtMs = MutableStateFlow(prefsStore.loadLastLibraryScanAtMs())
+    val lastScanAtMs: StateFlow<Long> = _lastScanAtMs.asStateFlow()
 
     val excludedFoldersFlow: Flow<Set<String>> = excludedFolderDao.observeExcludedFolders()
         .map { list -> list.map { it.folderName }.toSet() }
@@ -177,19 +183,70 @@ class MusicRepository(
     }
     val playHistoryFlow = trackStatsDao.observePlayHistory()
 
-    suspend fun refreshMediaStoreLibrary(includeMediaStore: Boolean = true) {
+    /**
+     * Hydrates in-memory library flows from disk cache for near-instant app startup.
+     * Returns true if at least one cached MediaStore or SD track was restored.
+     */
+    suspend fun loadCachedLibrary(): Boolean {
+        val snapshot = libraryCacheStore.load() ?: return false
+        val hasTracks = snapshot.mediaStoreTracks.isNotEmpty() || snapshot.sdTracks.isNotEmpty()
+        if (mediaStoreTracksFlow.value.isEmpty() && snapshot.mediaStoreTracks.isNotEmpty()) {
+            mediaStoreTracksFlow.value = snapshot.mediaStoreTracks
+        }
+        if (sdTracksFlow.value.isEmpty() && snapshot.sdTracks.isNotEmpty()) {
+            sdTracksFlow.value = snapshot.sdTracks
+        }
+        if (snapshot.sdCardFolders.isNotEmpty()) {
+            val countsByUri = snapshot.sdCardFolders.associate { it.treeUri to it.trackCount }
+            _sdCardFolders.update { current ->
+                current.map { folder ->
+                    if (folder.trackCount == 0) folder.copy(trackCount = countsByUri[folder.treeUri] ?: 0)
+                    else folder
+                }
+            }
+        }
+        if (snapshot.lastScanAtMs > _lastScanAtMs.value) {
+            _lastScanAtMs.value = snapshot.lastScanAtMs
+            prefsStore.saveLastLibraryScanAtMs(snapshot.lastScanAtMs)
+        }
+        return hasTracks
+    }
+
+    suspend fun refreshMediaStoreLibrary(
+        includeMediaStore: Boolean = true,
+        reuseCachedMetadata: Boolean = false
+    ) {
         scanMutex.withLock {
             _isScanning.value = true
             try {
                 if (includeMediaStore) {
-                    mediaStoreTracksFlow.value = runCatching { scanner.scanMediaStoreAudio() }
-                        .getOrDefault(mediaStoreTracksFlow.value)
+                    val cachedMediaById = if (reuseCachedMetadata) {
+                        mediaStoreTracksFlow.value.associateBy { it.id }
+                    } else emptyMap()
+                    mediaStoreTracksFlow.value = runCatching {
+                        scanner.scanMediaStoreAudio(cachedById = cachedMediaById)
+                    }.getOrDefault(mediaStoreTracksFlow.value)
                 }
-                scanPersistedSdFoldersLocked()
+                scanPersistedSdFoldersLocked(reuseCachedMetadata = reuseCachedMetadata)
+                val scanTime = System.currentTimeMillis()
+                _lastScanAtMs.value = scanTime
+                prefsStore.saveLastLibraryScanAtMs(scanTime)
+                persistLibraryCacheLocked(scanTime)
             } finally {
                 _isScanning.value = false
             }
         }
+    }
+
+    private suspend fun persistLibraryCacheLocked(lastScanAtMs: Long) {
+        libraryCacheStore.save(
+            CachedLibrarySnapshot(
+                lastScanAtMs = lastScanAtMs,
+                mediaStoreTracks = mediaStoreTracksFlow.value,
+                sdTracks = sdTracksFlow.value,
+                sdCardFolders = _sdCardFolders.value
+            )
+        )
     }
 
     suspend fun addSdCardFolder(treeUri: Uri): SdCardFolder? {
@@ -211,7 +268,8 @@ class MusicRepository(
             _isScanning.value = true
             try {
                 prefsStore.addSdCardFolder(added)
-                scanPersistedSdFoldersLocked()
+                scanPersistedSdFoldersLocked(reuseCachedMetadata = true)
+                persistLibraryCacheLocked(_lastScanAtMs.value)
                 _sdCardFolders.value.firstOrNull { it.treeUri == uriString } ?: added
             } finally {
                 _isScanning.value = false
@@ -242,6 +300,7 @@ class MusicRepository(
                 }
                 sdTracksFlow.value = remaining
                 _sdCardFolders.value = _sdCardFolders.value.filterNot { it.treeUri == treeUri }
+                persistLibraryCacheLocked(_lastScanAtMs.value)
                 toRemove.map { it.contentUri }
             }
         }
@@ -256,15 +315,19 @@ class MusicRepository(
         }
     }
 
-    private suspend fun scanPersistedSdFoldersLocked() {
+    private suspend fun scanPersistedSdFoldersLocked(reuseCachedMetadata: Boolean = false) {
         val persisted = prefsStore.loadSdCardFolders()
         if (persisted.isEmpty()) {
             sdTracksFlow.value = emptyList()
             _sdCardFolders.value = emptyList()
             return
         }
-        val (tracks, counts) = runCatching { scanner.scanDocumentTreeFolders(persisted) }
-            .getOrDefault(emptyList<AudioTrack>() to emptyMap())
+        val cachedSdByUri = if (reuseCachedMetadata) {
+            sdTracksFlow.value.associateBy { it.contentUri }
+        } else emptyMap()
+        val (tracks, counts) = runCatching {
+            scanner.scanDocumentTreeFolders(persisted, cachedByUri = cachedSdByUri)
+        }.getOrDefault(emptyList<AudioTrack>() to emptyMap())
         sdTracksFlow.value = tracks
         _sdCardFolders.value = persisted.map { folder ->
             folder.copy(trackCount = counts[folder.treeUri] ?: 0)

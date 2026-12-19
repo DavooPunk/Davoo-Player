@@ -20,6 +20,7 @@ import com.example.ai.LyricsTranslationCoordinator
 import com.example.ai.LyricsTranslationLanguage
 import com.example.ai.LyricsTranslationUiState
 import com.example.ai.TranslationEngine
+import com.example.data.local.AutoScanInterval
 import com.example.data.local.PlaybackPreferencesStore
 import com.example.data.local.PlayHistoryEntity
 import com.example.data.local.SonoraBackupManager
@@ -269,6 +270,10 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
     private val _fetchArtistInfoEnabled = MutableStateFlow(preferencesStore.loadFetchArtistInfoEnabled())
     val fetchArtistInfoEnabled: StateFlow<Boolean> = _fetchArtistInfoEnabled.asStateFlow()
 
+    private val _autoScanInterval = MutableStateFlow(preferencesStore.loadAutoScanInterval())
+    val autoScanInterval: StateFlow<AutoScanInterval> = _autoScanInterval.asStateFlow()
+    val lastLibraryScanAtMs: StateFlow<Long> = repository.lastScanAtMs
+
     private val _artistInfoState = MutableStateFlow(ArtistInfoUiState())
     val artistInfoState: StateFlow<ArtistInfoUiState> = _artistInfoState.asStateFlow()
     private var artistInfoJob: Job? = null
@@ -489,6 +494,7 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
             .sortedBy { it.albumName.lowercase() }
 
         val artistBuckets = LinkedHashMap<String, MutableList<AudioTrack>>()
+        val artistSeenIds = HashMap<String, HashSet<String>>()
         val artistDisplayNames = LinkedHashMap<String, String>()
         tracks.forEach { track ->
             val resolvedArtists = ArtistSplitter.splitArtists(
@@ -500,9 +506,9 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
                 if (!artistDisplayNames.containsKey(normalizedKey)) {
                     artistDisplayNames[normalizedKey] = artistName
                 }
-                val list = artistBuckets.getOrPut(normalizedKey) { mutableListOf() }
-                if (list.none { it.id == track.id }) {
-                    list.add(track)
+                val seen = artistSeenIds.getOrPut(normalizedKey) { HashSet() }
+                if (seen.add(track.id)) {
+                    artistBuckets.getOrPut(normalizedKey) { mutableListOf() }.add(track)
                 }
             }
         }
@@ -692,7 +698,7 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
         playbackController.connect()
         observeLibraryReadyForSessionRestore()
         observeTrackChangesToCancelTranslation()
-        refreshLibrary()
+        initializeLibraryOnStartup()
         if (BuildConfig.ENABLE_GITHUB_UPDATER) {
             viewModelScope.launch {
                 delay(2_000L)
@@ -821,16 +827,46 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun onPermissionResult(granted: Boolean) {
-        permissionFlow.value = granted || checkAudioPermission()
-        if (permissionFlow.value) {
-            refreshLibrary()
+        val previouslyGranted = permissionFlow.value
+        val nowGranted = granted || checkAudioPermission()
+        permissionFlow.value = nowGranted
+        if (nowGranted) {
+            val shouldScan = !previouslyGranted ||
+                uiState.value.allTracks.isEmpty() ||
+                _autoScanInterval.value.shouldAutoScan(repository.lastScanAtMs.value)
+            if (shouldScan) {
+                refreshLibrary(reuseCachedMetadata = uiState.value.allTracks.isNotEmpty())
+            }
         }
     }
 
-    fun refreshLibrary() {
+    fun setAutoScanInterval(interval: AutoScanInterval) {
+        preferencesStore.saveAutoScanInterval(interval)
+        _autoScanInterval.value = interval
+    }
+
+    private fun initializeLibraryOnStartup() {
         viewModelScope.launch {
             permissionFlow.value = checkAudioPermission()
-            repository.refreshMediaStoreLibrary(includeMediaStore = permissionFlow.value)
+            val hasCachedTracks = repository.loadCachedLibrary()
+            val lastScan = repository.lastScanAtMs.value
+            val needsAutoScan = !hasCachedTracks || _autoScanInterval.value.shouldAutoScan(lastScan)
+            if (needsAutoScan) {
+                repository.refreshMediaStoreLibrary(
+                    includeMediaStore = permissionFlow.value,
+                    reuseCachedMetadata = hasCachedTracks
+                )
+            }
+        }
+    }
+
+    fun refreshLibrary(reuseCachedMetadata: Boolean = false) {
+        viewModelScope.launch {
+            permissionFlow.value = checkAudioPermission()
+            repository.refreshMediaStoreLibrary(
+                includeMediaStore = permissionFlow.value,
+                reuseCachedMetadata = reuseCachedMetadata
+            )
         }
     }
 

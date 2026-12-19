@@ -51,7 +51,9 @@ class DeviceMusicScanner(private val context: Context) {
         val hasEmbeddedArtwork: Boolean = false
     )
 
-    suspend fun scanMediaStoreAudio(): List<AudioTrack> = withContext(Dispatchers.IO) {
+    suspend fun scanMediaStoreAudio(
+        cachedById: Map<String, AudioTrack> = emptyMap()
+    ): List<AudioTrack> = withContext(Dispatchers.IO) {
         val tracks = mutableListOf<AudioTrack>()
         val seenIds = HashSet<String>()
         val seenUris = HashSet<String>()
@@ -181,8 +183,26 @@ class DeviceMusicScanner(private val context: Context) {
                                 rawAlbum.isEmpty() || rawAlbum == "<unknown>" ||
                                 durationMs <= 0L
 
-                            val fallbackTags = if (missingCoreTags) {
+                            val sizeBytes = if (sizeCol >= 0) cursor.getLong(sizeCol).coerceAtLeast(0L) else 0L
+                            val dateAddedSec = if (dateCol >= 0) cursor.getLong(dateCol).coerceAtLeast(0L) else 0L
+                            val cachedTrack = cachedById[trackId]?.takeIf {
+                                it.sizeBytes == sizeBytes && it.dateAddedSec == dateAddedSec && it.durationMs > 0L
+                            }
+
+                            val fallbackTags = if (missingCoreTags && cachedTrack == null) {
                                 readRetrieverTags(contentUri)
+                            } else if (missingCoreTags && cachedTrack != null) {
+                                RetrieverTags(
+                                    title = cachedTrack.title,
+                                    artist = cachedTrack.artist,
+                                    album = cachedTrack.album,
+                                    albumArtist = cachedTrack.albumArtist.takeIf { it.isNotBlank() },
+                                    genre = cachedTrack.genre.takeIf { it.isNotBlank() },
+                                    year = cachedTrack.year,
+                                    trackNumber = cachedTrack.trackNumber,
+                                    discNumber = cachedTrack.discNumber,
+                                    durationMs = cachedTrack.durationMs
+                                )
                             } else null
 
                             val resolvedDurationMs = when {
@@ -254,9 +274,6 @@ class DeviceMusicScanner(private val context: Context) {
                             } else {
                                 extractedFolder
                             }
-                            val sizeBytes = if (sizeCol >= 0) cursor.getLong(sizeCol).coerceAtLeast(0L) else 0L
-                            val dateAddedSec = if (dateCol >= 0) cursor.getLong(dateCol).coerceAtLeast(0L) else 0L
-
                             seenIds.add(trackId)
                             seenUris.add(contentUriStr)
                             tracks.add(
@@ -317,7 +334,8 @@ class DeviceMusicScanner(private val context: Context) {
     }
 
     suspend fun scanDocumentTreeFolders(
-        folders: List<SdCardFolder>
+        folders: List<SdCardFolder>,
+        cachedByUri: Map<String, AudioTrack> = emptyMap()
     ): Pair<List<AudioTrack>, Map<String, Int>> = withContext(Dispatchers.IO) {
         if (folders.isEmpty()) return@withContext (emptyList<AudioTrack>() to emptyMap())
         val unknownArtist = context.getString(R.string.unknown_artist)
@@ -385,16 +403,11 @@ class DeviceMusicScanner(private val context: Context) {
                                 val trackId = "sd_${stableHash12(docUriStr)}"
                                 if (!seenIds.add(trackId)) return@runCatching
 
-                                val tags = readRetrieverTags(docUri)
                                 val sizeBytes = if (sizeIdx >= 0) cursor.getLong(sizeIdx).coerceAtLeast(0L) else 0L
                                 val modifiedSec = if (modIdx >= 0) {
                                     (cursor.getLong(modIdx) / 1000L).coerceAtLeast(0L)
                                 } else 0L
 
-                                val cleanTitle = tags.title?.takeIf { it.isNotBlank() }
-                                    ?: childName.substringBeforeLast('.').ifEmpty { "Pista SD" }
-                                val cleanArtist = tags.artist?.takeIf { it.isNotBlank() } ?: unknownArtist
-                                val cleanAlbum = tags.album?.takeIf { it.isNotBlank() } ?: unknownAlbum
                                 val folderBadge = if (dirLabel.startsWith("SD", ignoreCase = true) ||
                                     dirLabel.contains("Tarjeta SD", ignoreCase = true)
                                 ) {
@@ -402,6 +415,28 @@ class DeviceMusicScanner(private val context: Context) {
                                 } else {
                                     "SD · $dirLabel"
                                 }
+
+                                val cachedSdTrack = cachedByUri[docUriStr]?.takeIf {
+                                    it.sizeBytes == sizeBytes && it.dateAddedSec == modifiedSec && it.durationMs > 0L
+                                }
+                                if (cachedSdTrack != null) {
+                                    discovered.add(
+                                        cachedSdTrack.copy(
+                                            id = trackId,
+                                            folderName = folderBadge,
+                                            sourceTreeUri = rootFolder.treeUri,
+                                            filePath = childName
+                                        )
+                                    )
+                                    rootCount++
+                                    return@runCatching
+                                }
+
+                                val tags = readRetrieverTags(docUri)
+                                val cleanTitle = tags.title?.takeIf { it.isNotBlank() }
+                                    ?: childName.substringBeforeLast('.').ifEmpty { "Pista SD" }
+                                val cleanArtist = tags.artist?.takeIf { it.isNotBlank() } ?: unknownArtist
+                                val cleanAlbum = tags.album?.takeIf { it.isNotBlank() } ?: unknownAlbum
 
                                 discovered.add(
                                     AudioTrack(

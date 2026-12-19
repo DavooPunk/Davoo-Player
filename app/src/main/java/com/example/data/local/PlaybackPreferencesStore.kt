@@ -1014,6 +1014,26 @@ class PlaybackPreferencesStore(context: Context) {
         }
     }
 
+    fun loadAutoScanInterval(): AutoScanInterval =
+        AutoScanInterval.fromHours(
+            prefs.getInt(KEY_AUTO_SCAN_INTERVAL_HOURS, AutoScanInterval.EVERY_6_HOURS.hours)
+        )
+
+    fun saveAutoScanInterval(interval: AutoScanInterval) {
+        runCatching {
+            prefs.edit().putInt(KEY_AUTO_SCAN_INTERVAL_HOURS, interval.hours).apply()
+        }
+    }
+
+    fun loadLastLibraryScanAtMs(): Long =
+        prefs.getLong(KEY_LAST_LIBRARY_SCAN_AT_MS, 0L)
+
+    fun saveLastLibraryScanAtMs(timestampMs: Long) {
+        runCatching {
+            prefs.edit().putLong(KEY_LAST_LIBRARY_SCAN_AT_MS, timestampMs).apply()
+        }
+    }
+
     companion object {
         private val secretsMigrationLock = Any()
         private const val PREFS_NAME = "sonora_audio_prefs"
@@ -1041,5 +1061,7 @@ class PlaybackPreferencesStore(context: Context) {
         private const val KEY_COLLECTION_LAYOUT_PREFS = "collection_layout_preferences_json"
         private const val KEY_SHUFFLE_MODE = "playback_shuffle_mode"
         private const val KEY_FETCH_ARTIST_INFO = "fetch_artist_info_enabled"
+        private const val KEY_AUTO_SCAN_INTERVAL_HOURS = "library_auto_scan_interval_hours"
+        private const val KEY_LAST_LIBRARY_SCAN_AT_MS = "library_last_scan_at_ms"
     }
 }
