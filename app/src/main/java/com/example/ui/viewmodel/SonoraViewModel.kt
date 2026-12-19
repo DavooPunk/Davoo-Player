@@ -157,7 +157,17 @@ data class ArtistInfoUiState(
     val artistName: String = "",
     val info: ArtistInfo = ArtistInfo(),
     val isLoading: Boolean = false,
-    val isLoaded: Boolean = false
+    val isLoaded: Boolean = false,
+    val hasError: Boolean = false
+)
+
+@Immutable
+data class ArtistInfoScanState(
+    val isRunning: Boolean = false,
+    val currentArtist: String = "",
+    val processed: Int = 0,
+    val total: Int = 0,
+    val failed: Int = 0
 )
 
 class SonoraViewModel(application: Application) : AndroidViewModel(application) {
@@ -262,6 +272,11 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
     private val _artistInfoState = MutableStateFlow(ArtistInfoUiState())
     val artistInfoState: StateFlow<ArtistInfoUiState> = _artistInfoState.asStateFlow()
     private var artistInfoJob: Job? = null
+    private val _artistPhotos = MutableStateFlow<Map<String, String>>(emptyMap())
+    val artistPhotos: StateFlow<Map<String, String>> = _artistPhotos.asStateFlow()
+    private val _artistInfoScan = MutableStateFlow(ArtistInfoScanState())
+    val artistInfoScan: StateFlow<ArtistInfoScanState> = _artistInfoScan.asStateFlow()
+    private var artistInfoScanJob: Job? = null
 
     private val _deepSeekApiKey = MutableStateFlow(preferencesStore.loadDeepSeekApiKey())
     val deepSeekApiKey: StateFlow<String> = _deepSeekApiKey.asStateFlow()
@@ -1475,35 +1490,94 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
     fun setFetchArtistInfoEnabled(enabled: Boolean) {
         preferencesStore.saveFetchArtistInfoEnabled(enabled)
         _fetchArtistInfoEnabled.value = enabled
+        artistInfoJob?.cancel()
+        artistInfoJob = null
+        _artistInfoState.value = ArtistInfoUiState()
         if (!enabled) {
-            artistInfoJob?.cancel()
-            artistInfoJob = null
-            _artistInfoState.value = ArtistInfoUiState()
+            cancelArtistInfoScan()
         }
     }
 
-    fun loadArtistInfo(artistName: String) {
+    fun loadCachedArtistPhotos(names: List<String>) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val language = Locale.getDefault().language
+            val photos = names.mapNotNull { name ->
+                artistInfoRepository.getCachedArtistInfo(name, language).photoUri?.let { name to it }
+            }.toMap()
+            _artistPhotos.update { photos + it }
+        }
+    }
+
+    fun startArtistInfoScan() {
+        if (!_fetchArtistInfoEnabled.value || _artistInfoScan.value.isRunning) return
+        val names = uiState.value.artists.map { it.artistName }.distinct()
+        _artistInfoScan.value = ArtistInfoScanState(isRunning = true, total = names.size)
+        artistInfoScanJob = viewModelScope.launch {
+            try {
+                for (name in names) {
+                    kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                    _artistInfoScan.update { it.copy(currentArtist = name) }
+                    try {
+                        val info = artistInfoRepository.getArtistInfo(name, Locale.getDefault().language, forceRefresh = true)
+                        info.photoUri?.let { uri -> _artistPhotos.update { it + (name to uri) } }
+                        _artistInfoState.update {
+                            if (it.artistName.equals(name, ignoreCase = true) && !it.isLoading) {
+                                it.copy(info = info, isLoaded = true, hasError = info.hasError)
+                            } else it
+                        }
+                        _artistInfoScan.update {
+                            it.copy(processed = it.processed + 1, failed = it.failed +
+                                if (info.hasError) 1 else 0)
+                        }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        android.util.Log.w("SonoraViewModel", "Artist update failed for $name", error)
+                        _artistInfoScan.update { it.copy(processed = it.processed + 1, failed = it.failed + 1) }
+                    }
+                }
+            } finally {
+                _artistInfoScan.update { it.copy(isRunning = false, currentArtist = "") }
+            }
+        }
+    }
+
+    fun cancelArtistInfoScan() {
+        artistInfoScanJob?.cancel()
+    }
+
+    fun loadArtistInfo(artistName: String, forceRefresh: Boolean = false) {
         val name = artistName.trim()
-        if (!_fetchArtistInfoEnabled.value || name.isBlank()) return
-        if (_artistInfoState.value.artistName.equals(name, ignoreCase = true) &&
+        if (name.isBlank()) return
+        if (!forceRefresh && _artistInfoState.value.artistName.equals(name, ignoreCase = true) &&
             (_artistInfoState.value.isLoading || _artistInfoState.value.isLoaded)
         ) return
         artistInfoJob?.cancel()
         _artistInfoState.value = ArtistInfoUiState(artistName = name, isLoading = true)
         artistInfoJob = viewModelScope.launch {
             try {
-                val info = artistInfoRepository.getArtistInfo(name, Locale.getDefault().language)
+                val info = if (_fetchArtistInfoEnabled.value) {
+                    artistInfoRepository.getArtistInfo(name, Locale.getDefault().language, forceRefresh)
+                } else {
+                    withContext(Dispatchers.IO) {
+                        artistInfoRepository.getCachedArtistInfo(name, Locale.getDefault().language)
+                    }
+                }
+                info.photoUri?.let { uri -> _artistPhotos.update { it + (name to uri) } }
                 _artistInfoState.value = ArtistInfoUiState(
                     artistName = name,
                     info = info,
-                    isLoaded = true
+                    isLoaded = true,
+                    hasError = _fetchArtistInfoEnabled.value && info.hasError
                 )
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
-            } catch (_: Exception) {
+            } catch (error: Exception) {
+                android.util.Log.w("SonoraViewModel", "Artist info failed for $name", error)
                 _artistInfoState.value = ArtistInfoUiState(
                     artistName = name,
-                    isLoaded = true
+                    isLoaded = true,
+                    hasError = true
                 )
             }
         }

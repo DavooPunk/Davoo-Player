@@ -1,4 +1,8 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+
 package com.example.ui.components
+
+import androidx.compose.foundation.basicMarquee
 
 import com.example.R
 import androidx.compose.ui.res.stringResource
@@ -82,7 +86,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.model.AudioSettings
 import com.example.model.AutoEqProfilesCatalog
@@ -257,7 +260,8 @@ fun EqualizerAndDspSheet(
                             style = MaterialTheme.typography.bodySmall,
                             color = if (draftSettings.eqEnabled) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            softWrap = false,
+                            modifier = Modifier.basicMarquee()
                         )
                     }
                     Switch(
@@ -387,7 +391,8 @@ fun EqualizerAndDspSheet(
                                 style = MaterialTheme.typography.titleSmall,
                                 color = MaterialTheme.colorScheme.primary,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                softWrap = false,
+                                modifier = Modifier.basicMarquee()
                             )
                         }
                     }
@@ -405,7 +410,7 @@ fun EqualizerAndDspSheet(
                         ) {
                             Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text(stringResource(R.string.action_import_txt), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(stringResource(R.string.action_import_txt), style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false, modifier = Modifier.basicMarquee())
                         }
                         OutlinedButton(
                             onClick = {
@@ -419,7 +424,7 @@ fun EqualizerAndDspSheet(
                         ) {
                             Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text(stringResource(R.string.action_save_profile), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(stringResource(R.string.action_save_profile), style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false, modifier = Modifier.basicMarquee())
                         }
                     }
 
@@ -526,7 +531,8 @@ fun EqualizerAndDspSheet(
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = if (profile.isCustom) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary,
                                                     maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
+                                                    softWrap = false,
+                                                    modifier = Modifier.basicMarquee()
                                                 )
                                             }
                                             if (profile.isCustom) {
@@ -576,7 +582,8 @@ fun EqualizerAndDspSheet(
                                             text = profile.model,
                                             style = MaterialTheme.typography.titleSmall,
                                             maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                            softWrap = false,
+                                            modifier = Modifier.basicMarquee()
                                         )
                                         Text(
                                             text = stringResource(
@@ -587,7 +594,8 @@ fun EqualizerAndDspSheet(
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                            softWrap = false,
+                                            modifier = Modifier.basicMarquee()
                                         )
                                     }
                                 }

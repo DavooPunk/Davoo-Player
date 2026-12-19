@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+
 package com.example.ui.screens
 
 import com.example.R
@@ -5,6 +7,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -56,6 +59,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -65,7 +69,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -95,6 +98,7 @@ import com.example.ai.DeepSeekTestUiState
 import com.example.ai.TranslationEngine
 import com.example.model.AppThemeMode
 import com.example.model.AppearancePreferences
+import com.example.model.ArtistSplitSettings
 import com.example.model.AudioSettings
 import com.example.model.CollectionLayoutPreferences
 import com.example.model.CollectionViewStyle
@@ -104,6 +108,7 @@ import com.example.model.VisualizerColorMode
 import com.example.model.VisualizerDensity
 import com.example.model.VisualizerPreferences
 import com.example.model.VisualizerStyle
+import com.example.ui.viewmodel.ArtistInfoScanState
 
 private enum class SettingsCategory(
     val titleRes: Int,
@@ -200,7 +205,14 @@ fun SettingsScreen(
     landscapeLyricsEnabled: Boolean = true,
     onToggleLandscapeLyrics: (Boolean) -> Unit = {},
     collectionLayoutPreferences: CollectionLayoutPreferences = CollectionLayoutPreferences(),
-    onUpdateCollectionLayoutPreferences: (CollectionLayoutPreferences) -> Unit = {}
+    onUpdateCollectionLayoutPreferences: (CollectionLayoutPreferences) -> Unit = {},
+    artistInfoScan: ArtistInfoScanState = ArtistInfoScanState(),
+    onStartArtistInfoScan: () -> Unit = {},
+    onCancelArtistInfoScan: () -> Unit = {},
+    artistSplitSettings: ArtistSplitSettings = ArtistSplitSettings(),
+    onUpdateArtistSplitSettings: (ArtistSplitSettings) -> Unit = {},
+    onAddArtistSplitException: (String) -> Unit = {},
+    onRemoveArtistSplitException: (String) -> Unit = {}
 ) {
     val primaryColor = MaterialTheme.colorScheme.primary
     val secondaryColor = MaterialTheme.colorScheme.secondary
@@ -391,6 +403,60 @@ fun SettingsScreen(
                         onClick = onOpenFoldersManager,
                         testTag = "settings_folders_manager_row"
                     )
+                }
+            }
+
+            if (selectedCategory == SettingsCategory.LIBRARY) item(key = "section_artist_splitting") {
+                SettingsSectionCard(title = stringResource(R.string.settings_split_artists)) {
+                    SettingsToggleRow(
+                        icon = Icons.Rounded.Person,
+                        iconTint = primaryColor,
+                        title = stringResource(R.string.settings_split_artists),
+                        subtitle = stringResource(R.string.settings_split_artists_description),
+                        checked = artistSplitSettings.enabled,
+                        onCheckedChange = { onUpdateArtistSplitSettings(artistSplitSettings.copy(enabled = it)) },
+                        testTag = "settings_split_artists"
+                    )
+                    listOf(
+                        Triple(",", artistSplitSettings.splitOnComma) { value: Boolean -> artistSplitSettings.copy(splitOnComma = value) },
+                        Triple("/", artistSplitSettings.splitOnSlash) { value: Boolean -> artistSplitSettings.copy(splitOnSlash = value) },
+                        Triple(";", artistSplitSettings.splitOnSemicolon) { value: Boolean -> artistSplitSettings.copy(splitOnSemicolon = value) },
+                        Triple("feat. / ft.", artistSplitSettings.splitOnFeat) { value: Boolean -> artistSplitSettings.copy(splitOnFeat = value) },
+                        Triple("&", artistSplitSettings.splitOnAmpersand) { value: Boolean -> artistSplitSettings.copy(splitOnAmpersand = value) }
+                    ).forEach { (label, checked, update) ->
+                        SettingsToggleRow(
+                            icon = Icons.Rounded.Person,
+                            iconTint = secondaryColor,
+                            title = label,
+                            subtitle = stringResource(R.string.settings_split_delimiter),
+                            checked = checked,
+                            onCheckedChange = { onUpdateArtistSplitSettings(update(it)) },
+                            testTag = "settings_split_delimiter_$label"
+                        )
+                    }
+                    var exceptionDraft by rememberSaveable { mutableStateOf("") }
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = exceptionDraft,
+                            onValueChange = { exceptionDraft = it },
+                            label = { Text(stringResource(R.string.settings_artist_exception)) },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Button(onClick = {
+                            onAddArtistSplitException(exceptionDraft)
+                            exceptionDraft = ""
+                        }, enabled = exceptionDraft.isNotBlank()) {
+                            Text(stringResource(R.string.settings_add_artist_exception))
+                        }
+                        artistSplitSettings.customExceptions.forEach { exception ->
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text(exception, modifier = Modifier.weight(1f))
+                                TextButton(onClick = { onRemoveArtistSplitException(exception) }) {
+                                    Text(stringResource(R.string.settings_remove_artist_exception))
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
@@ -673,7 +739,8 @@ fun SettingsScreen(
                                         Text(
                                             text = stringResource(mode.labelRes),
                                             maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
+                                            softWrap = false,
+                                            modifier = Modifier.basicMarquee(),
                                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
                                         )
                                     },
@@ -784,7 +851,8 @@ fun SettingsScreen(
                                         Text(
                                             stringResource(style.labelRes),
                                             maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                            softWrap = false,
+                                            modifier = Modifier.basicMarquee(),
                                         )
                                     },
                                     modifier = Modifier
@@ -845,7 +913,8 @@ fun SettingsScreen(
                                                 Text(
                                                     text = stringResource(style.labelRes),
                                                     maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
+                                                    softWrap = false,
+                                                    modifier = Modifier.basicMarquee(),
                                                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
                                                 )
                                             },
@@ -883,7 +952,8 @@ fun SettingsScreen(
                                             Text(
                                                 text = stringResource(density.labelRes),
                                                 maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
+                                                softWrap = false,
+                                                modifier = Modifier.basicMarquee(),
                                                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
                                             )
                                         },
@@ -918,7 +988,8 @@ fun SettingsScreen(
                                             Text(
                                                 text = label,
                                                 maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
+                                                softWrap = false,
+                                                modifier = Modifier.basicMarquee(),
                                                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
                                             )
                                         },
@@ -968,7 +1039,8 @@ fun SettingsScreen(
                                         Text(
                                             text = stringResource(viewStyle.labelRes),
                                             maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
+                                            softWrap = false,
+                                            modifier = Modifier.basicMarquee(),
                                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
                                         )
                                     },
@@ -1005,7 +1077,8 @@ fun SettingsScreen(
                                             Text(
                                                 text = stringResource(R.string.settings_column_count, cols),
                                                 maxLines = 1,
-                                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                                modifier = Modifier.basicMarquee()
                                             )
                                         },
                                         colors = FilterChipDefaults.filterChipColors(
@@ -1069,7 +1142,8 @@ fun SettingsScreen(
                                             text = engine.shortLabel,
                                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                                             maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                            softWrap = false,
+                                            modifier = Modifier.basicMarquee(),
                                         )
                                     },
                                     colors = FilterChipDefaults.filterChipColors(
@@ -1191,9 +1265,9 @@ fun SettingsScreen(
                                             strokeWidth = 2.dp
                                         )
                                         Spacer(modifier = Modifier.width(6.dp))
-                                        Text(stringResource(R.string.label_testing), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(stringResource(R.string.label_testing), softWrap = true)
                                     } else {
-                                        Text(stringResource(R.string.label_test_connection), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(stringResource(R.string.label_test_connection), softWrap = true)
                                     }
                                 }
 
@@ -1211,7 +1285,8 @@ fun SettingsScreen(
                                             stringResource(R.string.action_save)
                                         },
                                         maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                        softWrap = false,
+                                        modifier = Modifier.basicMarquee(),
                                     )
                                 }
                             }
@@ -1356,6 +1431,22 @@ fun SettingsScreen(
                             onCheckedChange = onToggleFetchArtistInfo,
                             testTag = "settings_fetch_artist_info_toggle"
                         )
+                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (artistInfoScan.isRunning) {
+                                CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
+                                Text(stringResource(R.string.artist_info_scan_progress, artistInfoScan.currentArtist, artistInfoScan.processed, artistInfoScan.total))
+                                OutlinedButton(onClick = onCancelArtistInfoScan) {
+                                    Text(stringResource(R.string.action_cancel))
+                                }
+                            } else {
+                                Button(onClick = onStartArtistInfoScan, enabled = fetchArtistInfoEnabled) {
+                                    Text(stringResource(R.string.artist_info_scan_start))
+                                }
+                                if (artistInfoScan.total > 0) {
+                                    Text(stringResource(R.string.artist_info_scan_result, artistInfoScan.processed, artistInfoScan.total, artistInfoScan.failed))
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -1512,7 +1603,8 @@ private fun SettingsQuickAccess(
                             Text(
                                 text = stringResource(mode.labelRes),
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                                softWrap = false,
+                                modifier = Modifier.basicMarquee(),
                                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
                             )
                         },
@@ -1637,16 +1729,14 @@ private fun SettingsActionRow(
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleSmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                softWrap = true
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
+                softWrap = true
             )
         }
         Spacer(modifier = Modifier.width(8.dp))
@@ -1690,16 +1780,14 @@ private fun SettingsToggleRow(
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleSmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                softWrap = true
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
+                softWrap = true
             )
         }
         Spacer(modifier = Modifier.width(10.dp))

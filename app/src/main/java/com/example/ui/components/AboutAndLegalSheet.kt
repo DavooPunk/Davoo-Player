@@ -89,7 +89,9 @@ private data class OpenSourceNotice(
 private data class ChangelogRelease(
     val version: String,
     val tag: String,
-    val items: List<String>
+    val items: List<String>,
+    val versionRes: Int? = null,
+    val itemResources: List<Int> = emptyList()
 )
 
 private const val SUPPORT_EMAIL = "davidmarin2704@gmail.com"
@@ -141,8 +143,22 @@ private val openSourceNotices = listOf(
 
 private val changelogReleases = listOf(
     ChangelogRelease(
-        version = "v2.3.0",
+        version = "v2.3.1",
         tag = "Actual",
+        items = emptyList(),
+        versionRes = R.string.changelog_231_version,
+        itemResources = listOf(
+            R.string.changelog_231_categories,
+            R.string.changelog_231_shuffle,
+            R.string.changelog_231_artists,
+            R.string.changelog_231_artist_split,
+            R.string.changelog_231_byok,
+            R.string.changelog_231_interface
+        )
+    ),
+    ChangelogRelease(
+        version = "v2.3.0",
+        tag = "Anterior",
         items = listOf(
             "Motor de Personalización Total (UiCustomizationConfig): modo AMOLED negro puro, Material You, presets, editor HSV/HEX por token (primario, secundario, fondo, tarjetas, texto, minireproductor y barra de progreso), tipografías, escala de texto, formas e iconos.",
             "Interfaz editable por pantalla: lista compacta/detallada o cuadrícula de 2–4 columnas en Tu Música, reordenamiento y visibilidad de pestañas inferiores, estilo de carátula (incluso vinilo giratorio) y barra de progreso en Reproduciendo ahora, además de exportar/importar perfiles JSON.",
@@ -812,7 +828,7 @@ private fun ChangelogSection() {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = release.version,
+                        text = release.versionRes?.let { stringResource(it) } ?: release.version,
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = if (release.tag == "Actual") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
@@ -832,6 +848,13 @@ private fun ChangelogSection() {
                 release.items.forEach { line ->
                     Text(
                         text = stringResource(R.string.label_changelog_bullet, line),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                release.itemResources.forEach { resource ->
+                    Text(
+                        text = stringResource(R.string.label_changelog_bullet, stringResource(resource)),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

@@ -2,20 +2,25 @@ package com.example.data.repository
 
 import android.content.Context
 import android.net.Uri
+import android.util.Log
 import com.example.data.remote.SharedHttpClients
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import okhttp3.Request
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 
 data class ArtistInfo(
     val photoUri: String? = null,
-    val biography: String? = null
+    val biography: String? = null,
+    val hasError: Boolean = false
 )
 
 class ArtistInfoRepository(context: Context) {
@@ -23,7 +28,17 @@ class ArtistInfoRepository(context: Context) {
     private val cache = appContext.getSharedPreferences(CACHE_PREFS, Context.MODE_PRIVATE)
     private val client = SharedHttpClients.publicMetadataClient()
 
-    suspend fun getArtistInfo(artistName: String, language: String): ArtistInfo = withContext(Dispatchers.IO) {
+    fun getCachedArtistInfo(artistName: String, language: String): ArtistInfo {
+        val lang = if (language.startsWith("es", ignoreCase = true)) "es" else "en"
+        val key = cacheKey(artistName.trim(), lang)
+        val file = File(appContext.filesDir, "$ARTIST_PHOTO_DIR/$key.jpg")
+        return ArtistInfo(
+            photoUri = file.takeIf(File::isFile)?.let(::photoUri),
+            biography = cache.getString("$key:bio", null)?.takeIf(String::isNotBlank)
+        )
+    }
+
+    suspend fun getArtistInfo(artistName: String, language: String, forceRefresh: Boolean = false): ArtistInfo = withContext(Dispatchers.IO) {
         val name = artistName.trim()
         if (name.isBlank()) return@withContext ArtistInfo()
         val lang = if (language.startsWith("es", ignoreCase = true)) "es" else "en"
@@ -32,18 +47,24 @@ class ArtistInfoRepository(context: Context) {
         val cachedPhotoUrl = cache.getString("$cacheKey:photo_url", null)
         val photoFile = File(appContext.filesDir, "$ARTIST_PHOTO_DIR/$cacheKey.jpg")
 
-        if (cache.getBoolean("$cacheKey:fetched", false)) {
+        if (!forceRefresh && cache.getBoolean("$cacheKey:fetched", false)) {
             if (!photoFile.isFile && !cachedPhotoUrl.isNullOrBlank()) {
                 downloadPhoto(cachedPhotoUrl, photoFile)
             }
             return@withContext ArtistInfo(
-                photoUri = photoFile.takeIf(File::isFile)?.let { Uri.fromFile(it).toString() },
-                biography = cachedBio?.takeIf(String::isNotBlank)
+                photoUri = photoFile.takeIf(File::isFile)?.let(::photoUri),
+                biography = cachedBio?.takeIf(String::isNotBlank),
+                hasError = !photoFile.isFile || cachedBio.isNullOrBlank()
             )
         }
 
-        val photoUrl = fetchDeezerPhoto(name) ?: cachedPhotoUrl
-        val biography = fetchWikipediaBiography(name, lang) ?: cachedBio
+        val fetchedPhotoUrl = fetchDeezerPhoto(name)
+        ensureActive()
+        val fetchedBio = fetchWikipediaBiography(name, lang)
+            ?: if (lang != "en") fetchWikipediaBiography(name, "en") else null
+        ensureActive()
+        val photoUrl = fetchedPhotoUrl ?: cachedPhotoUrl
+        val biography = fetchedBio ?: cachedBio
         if (!photoUrl.isNullOrBlank()) cache.edit().putString("$cacheKey:photo_url", photoUrl).apply()
         if (!biography.isNullOrBlank()) cache.edit().putString("$cacheKey:bio", biography).apply()
         val photoSaved = photoUrl?.let { downloadPhoto(it, photoFile) } == true
@@ -51,8 +72,9 @@ class ArtistInfoRepository(context: Context) {
             cache.edit().putBoolean("$cacheKey:fetched", true).apply()
         }
         ArtistInfo(
-            photoUri = photoFile.takeIf(File::isFile)?.let { Uri.fromFile(it).toString() },
-            biography = biography?.takeIf(String::isNotBlank)
+            photoUri = photoFile.takeIf(File::isFile)?.let(::photoUri),
+            biography = biography?.takeIf(String::isNotBlank),
+            hasError = fetchedPhotoUrl.isNullOrBlank() || fetchedBio.isNullOrBlank() || !photoSaved
         )
     }
 
@@ -69,10 +91,7 @@ class ArtistInfoRepository(context: Context) {
                     ?: artist.optString("picture_big").takeIf(String::isNotBlank)
             }
         }
-        return artists.optJSONObject(0)?.let { artist ->
-            artist.optString("picture_xl").takeIf(String::isNotBlank)
-                ?: artist.optString("picture_big").takeIf(String::isNotBlank)
-        }
+        return null
     }
 
     private fun fetchWikipediaBiography(artistName: String, language: String): String? {
@@ -85,13 +104,18 @@ class ArtistInfoRepository(context: Context) {
     private fun requestJson(url: String): JSONObject? {
         val request = Request.Builder()
             .url(url)
-            .header("User-Agent", "DavooPlayer/2.3.1 (public artist metadata)")
+            .header("User-Agent", "DavooPlayer/2.3.1 (https://github.com/DavooPunk/Davoo-Player)")
             .get()
             .build()
-        return client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) return@use null
-            val body = response.body?.string() ?: return@use null
-            runCatching { JSONObject(body) }.getOrNull()
+        return try {
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return@use null
+                val body = response.body?.string() ?: return@use null
+                runCatching { JSONObject(body) }.getOrNull()
+            }
+        } catch (error: IOException) {
+            Log.w("ArtistInfoRepository", "Artist metadata request failed", error)
+            null
         }
     }
 
@@ -100,24 +124,46 @@ class ArtistInfoRepository(context: Context) {
         if (uri.scheme != "https") return false
         val request = Request.Builder()
             .url(url)
-            .header("User-Agent", "DavooPlayer/2.3.1 (public artist metadata)")
+            .header("User-Agent", "DavooPlayer/2.3.1 (https://github.com/DavooPunk/Davoo-Player)")
             .get()
             .build()
         return runCatching {
-            client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) return@use false
-                val body = response.body ?: return@use false
-                if (body.contentLength() > MAX_PHOTO_BYTES) return@use false
+            client.newCall(request).execute().use responseUse@ { response ->
+                if (!response.isSuccessful) return@responseUse false
+                val body = response.body ?: return@responseUse false
+                if (body.contentLength() > MAX_PHOTO_BYTES) return@responseUse false
                 val contentType = body.contentType()?.type
-                if (contentType != "image") return@use false
-                val bytes = body.bytes()
-                if (bytes.isEmpty() || bytes.size.toLong() > MAX_PHOTO_BYTES) return@use false
-                destination.parentFile?.mkdirs()
-                FileOutputStream(destination).use { it.write(bytes) }
-                true
+                if (contentType != "image") return@responseUse false
+                val bytes = body.byteStream().use { input ->
+                    val buffer = ByteArray(8192)
+                    val output = ByteArrayOutputStream()
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        if (output.size().toLong() + read > MAX_PHOTO_BYTES) return@responseUse false
+                        output.write(buffer, 0, read)
+                    }
+                    output.toByteArray()
+                }
+                if (bytes.isEmpty() || bytes.size.toLong() > MAX_PHOTO_BYTES) return@responseUse false
+                val parent = destination.parentFile ?: return@responseUse false
+                if (!parent.isDirectory && !parent.mkdirs() && !parent.isDirectory) return@responseUse false
+                val temporary = File.createTempFile("artist-", ".tmp", parent)
+                try {
+                    FileOutputStream(temporary).use { it.write(bytes) }
+                    temporary.renameTo(destination)
+                } finally {
+                    temporary.delete()
+                }
             }
-        }.getOrDefault(false)
+        }.onFailure { Log.w("ArtistInfoRepository", "Artist photo download failed", it) }
+            .getOrDefault(false)
     }
+
+    private fun photoUri(file: File): String =
+        Uri.fromFile(file).buildUpon()
+            .appendQueryParameter("version", file.lastModified().toString())
+            .build().toString()
 
     private fun cacheKey(name: String, language: String): String {
         val bytes = MessageDigest.getInstance("SHA-256")

@@ -140,6 +140,27 @@ class PlaybackController(
     val stopAfterCurrentTrack: StateFlow<Boolean> = _stopAfterCurrentTrack.asStateFlow()
 
     private val playerListener = object : Player.Listener {
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            if (playbackState != Player.STATE_ENDED) return
+            val controller = mediaController ?: return
+            when (PlaybackQueuePlanner.onQueueEnded(
+                mode = _uiState.value.shuffleMode,
+                playWhenReady = controller.playWhenReady,
+                repeatEnabled = controller.repeatMode != Player.REPEAT_MODE_OFF,
+                stopAfterCurrent = _stopAfterCurrentTrack.value,
+                hasUnloadedTracks = fullQueueTrackIds.isNotEmpty() &&
+                    fullQueueWindowOffset + controller.mediaItemCount < activePlanTracks.size
+            )) {
+                PlaybackQueueEndAction.APPEND_WINDOW -> {
+                    maybeAppendQueueWindow(controller)
+                    controller.prepare()
+                    controller.play()
+                }
+                PlaybackQueueEndAction.RANDOM_CATEGORY -> skipCategory(direction = 1, autoAdvance = true)
+                PlaybackQueueEndAction.STOP -> Unit
+            }
+        }
+
         override fun onEvents(player: Player, events: Player.Events) {
             val timelineChanged = events.containsAny(
                 Player.EVENT_TIMELINE_CHANGED,
@@ -597,7 +618,9 @@ class PlaybackController(
         }
     }
 
-    fun skipCategory(direction: Int): String? {
+    fun skipCategory(direction: Int): String? = skipCategory(direction, autoAdvance = false)
+
+    private fun skipCategory(direction: Int, autoAdvance: Boolean): String? {
         val controller = mediaController ?: return null
         val context = activeCategoryContext ?: return null
         val categoriesById = context.categories.associateBy { it.id }
@@ -605,16 +628,29 @@ class PlaybackController(
         if (order.size < 2) return null
         val globalIndex = controller.currentMediaItemIndex + fullQueueWindowOffset
         val currentId = activeCategoryIdByTrackIndex.getOrNull(globalIndex)
+            ?.takeIf { id ->
+                fullQueueTrackIds.isNotEmpty() &&
+                    categoriesById[id]?.tracks?.any { it.id == controller.currentMediaItem?.mediaId } == true
+            }
+            ?: categoriesById.values.firstOrNull { category ->
+                category.tracks.any { it.id == controller.currentMediaItem?.mediaId }
+            }?.id
             ?: context.selectedCategoryId
         val currentPosition = order.indexOf(currentId).takeIf { it >= 0 } ?: return null
-        val targetPosition = (currentPosition + direction).mod(order.size)
-        val targetId = order[targetPosition]
+        val targetId = if (autoAdvance) {
+            PlaybackQueuePlanner.randomNextCategory(order, currentId) ?: return null
+        } else {
+            order[(currentPosition + direction).mod(order.size)]
+        }
         val target = categoriesById[targetId] ?: return null
         val targetContext = context.copy(selectedCategoryId = targetId)
+        val targetIndex = if (_uiState.value.shuffleMode == PlaybackShuffleMode.SONGS_AND_CATEGORIES) {
+            target.tracks.indices.random()
+        } else 0
         val request = PendingPlayRequest(
             plan = PlaybackQueuePlanner.create(
                 initialTracks = target.tracks,
-                initialTrackIndex = 0,
+                initialTrackIndex = targetIndex,
                 context = targetContext,
                 shuffleMode = _uiState.value.shuffleMode,
                 libraryTracks = activeLibraryTracks
@@ -625,7 +661,7 @@ class PlaybackController(
             shuffleMode = _uiState.value.shuffleMode
         )
         val wasPlaying = controller.isPlaying
-        startPlaybackPlan(request, shouldPlay = wasPlaying || controller.playWhenReady)
+        startPlaybackPlan(request, shouldPlay = autoAdvance || wasPlaying || controller.playWhenReady)
         return target.title
     }
 
@@ -637,9 +673,31 @@ class PlaybackController(
                 shuffleEnabled = mode != PlaybackShuffleMode.OFF
             )
         }
-        val controller = mediaController ?: return
+        val controller = mediaController
+        if (controller == null) {
+            pendingPlayRequest?.let { pending ->
+                val track = pending.plan.tracks.getOrNull(pending.plan.startIndex) ?: return@let
+                val source = pending.sourceTracks.takeIf { tracks ->
+                    pending.context == null && tracks.any { it.id == track.id }
+                } ?: listOf(track)
+                startPlaybackPlan(
+                    pending.copy(
+                        plan = PlaybackQueuePlanner.create(
+                            initialTracks = source,
+                            initialTrackIndex = source.indexOfFirst { it.id == track.id },
+                            context = pending.context,
+                            shuffleMode = mode,
+                            libraryTracks = libraryTracks.ifEmpty { pending.libraryTracks }
+                        ),
+                        libraryTracks = libraryTracks.ifEmpty { pending.libraryTracks },
+                        shuffleMode = mode
+                    )
+                )
+            }
+            return
+        }
         val currentTrack = _uiState.value.currentTrack ?: return
-        val source = activeSourceTracks.ifEmpty { listOf(currentTrack) }
+        val source = activeSourceTracks.ifEmpty { _uiState.value.queue.ifEmpty { listOf(currentTrack) } }
         val sourceIndex = source.indexOfFirst { it.id == currentTrack.id }
         val context = activeCategoryContext
         val selectedTracks = if (context != null || sourceIndex < 0) listOf(currentTrack) else source

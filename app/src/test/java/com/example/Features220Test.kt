@@ -234,13 +234,17 @@ class Features220Test {
     }
 
     @Test
-    fun `artistSplitter is disabled by default and splits collaborations with exceptions when enabled`() = runTest {
+    fun `artistSplitter splits collaborations by default and preserves exceptions`() = runTest {
         val defaultSettings = ArtistSplitSettings()
-        assertFalse("Artist splitting should be disabled by default", defaultSettings.enabled)
+        assertTrue("Artist splitting should be enabled by default", defaultSettings.enabled)
         assertEquals(
-            listOf("Daft Punk feat. Pharrell Williams & Nile Rodgers"),
+            listOf("Daft Punk", "Pharrell Williams", "Nile Rodgers"),
             ArtistSplitter.splitArtists("Daft Punk feat. Pharrell Williams & Nile Rodgers", defaultSettings)
         )
+        assertEquals(listOf("BABYMETAL", "Spiritbox"), ArtistSplitter.splitArtists("BABYMETAL, Spiritbox"))
+        assertEquals(listOf("Bring Me The Horizon", "Artist"), ArtistSplitter.splitArtists("Bring Me The Horizon/Artist"))
+        assertEquals(listOf("Tyler, The Creator", "AC/DC"), ArtistSplitter.splitArtists("Tyler, The Creator; AC/DC"))
+        assertEquals(listOf("A, B"), ArtistSplitter.splitArtists("A, B", ArtistSplitSettings(enabled = false)))
 
         val enabledSettings = ArtistSplitSettings(enabled = true)
         assertEquals(
@@ -279,7 +283,7 @@ class Features220Test {
         )
 
         val prefs = PlaybackPreferencesStore(context)
-        assertFalse(prefs.loadArtistSplitSettings().enabled)
+        assertTrue(prefs.loadArtistSplitSettings().enabled)
         prefs.saveArtistSplitSettings(customSettings)
         assertEquals(customSettings, prefs.loadArtistSplitSettings())
 

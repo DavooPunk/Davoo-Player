@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+
 package com.example.ui.components
 
 import com.example.R
@@ -126,7 +128,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -479,7 +480,8 @@ fun LyricsBottomSheet(
                             color = palette.secondaryFg,
                             textAlign = TextAlign.Center,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            softWrap = false,
+                            modifier = Modifier.basicMarquee()
                         )
                     }
 
@@ -598,7 +600,8 @@ fun LyricsBottomSheet(
                             color = palette.secondaryFg,
                             textAlign = TextAlign.Center,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            softWrap = false,
+                            modifier = Modifier.basicMarquee()
                         )
                     }
                     if (onShareSnippet != null) {
@@ -963,7 +966,8 @@ fun LyricsContentPanel(
                                         else R.string.label_download_lyrics_lrc
                                     ),
                                     maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    softWrap = false,
+                                    modifier = Modifier.basicMarquee()
                                 )
                             }
                         }
@@ -981,7 +985,8 @@ fun LyricsContentPanel(
                             Text(
                                 text = stringResource(R.string.label_lyrics_file_format),
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                softWrap = false,
+                                modifier = Modifier.basicMarquee()
                             )
                         }
                     }
@@ -1003,7 +1008,7 @@ fun LyricsContentPanel(
                                 ) {
                                     Icon(Icons.Rounded.Edit, contentDescription = null, tint = brightAccentText, modifier = Modifier.size(18.dp))
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text(stringResource(R.string.label_edit_sync), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(stringResource(R.string.label_edit_sync), maxLines = 1, softWrap = false, modifier = Modifier.basicMarquee())
                                 }
                             }
                             if (onForceReloadLyrics != null) {
@@ -1021,7 +1026,7 @@ fun LyricsContentPanel(
                                 ) {
                                     Icon(Icons.Rounded.Refresh, contentDescription = null, tint = brightAccentText, modifier = Modifier.size(18.dp))
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text(stringResource(R.string.action_force_reload), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(stringResource(R.string.action_force_reload), maxLines = 1, softWrap = false, modifier = Modifier.basicMarquee())
                                 }
                             }
                         }
@@ -1175,7 +1180,7 @@ fun LyricsContentPanel(
                                 ) {
                                     Icon(Icons.Rounded.OpenInBrowser, contentDescription = null, tint = brightAccentText, modifier = Modifier.size(16.dp))
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text(stringResource(R.string.label_single_lyrics), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(stringResource(R.string.label_single_lyrics), maxLines = 1, softWrap = false, modifier = Modifier.basicMarquee())
                                 }
                                 OutlinedButton(
                                     onClick = {
@@ -1192,7 +1197,7 @@ fun LyricsContentPanel(
                                 ) {
                                     Icon(Icons.Rounded.OpenInBrowser, contentDescription = null, tint = brightAccentText, modifier = Modifier.size(16.dp))
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text(stringResource(R.string.label_lyrics_translate), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(stringResource(R.string.label_lyrics_translate), maxLines = 1, softWrap = false, modifier = Modifier.basicMarquee())
                                 }
                             }
                         }
@@ -1402,7 +1407,8 @@ fun LyricsContentPanel(
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = secondaryFg,
                                                     maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
+                                                    softWrap = false,
+                                                    modifier = Modifier.basicMarquee()
                                                 )
                                                 val syncLabel = if (candidate.isSynced) {
                                                     "${candidate.sourceProvider} · Sincronizada (.lrc)"
@@ -1438,8 +1444,8 @@ fun LyricsContentPanel(
                                     style = MaterialTheme.typography.labelMedium,
                                     color = secondaryFg,
                                     maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f, fill = false)
+                                    softWrap = false,
+                                    modifier = Modifier.weight(1f, fill = false).basicMarquee()
                                 )
                                 TextButton(
                                     onClick = { onOpenLyricsify(onlineQuery.ifBlank { track.title }) },
@@ -1725,7 +1731,8 @@ fun LyricsContentPanel(
                                                         text = engine.shortLabel,
                                                         style = MaterialTheme.typography.labelSmall,
                                                         maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis
+                                                        softWrap = false,
+                                                        modifier = Modifier.basicMarquee()
                                                     )
                                                 },
                                                 colors = FilterChipDefaults.filterChipColors(
@@ -2416,14 +2423,16 @@ private fun LyricsEditorAndSyncSheet(
                             fontWeight = FontWeight.Bold,
                             color = palette.primaryFg,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            softWrap = false,
+                            modifier = Modifier.basicMarquee()
                         )
                         Text(
                             text = track.title,
                             style = MaterialTheme.typography.bodySmall,
                             color = palette.secondaryFg,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            softWrap = false,
+                            modifier = Modifier.basicMarquee()
                         )
                     }
                     Button(
@@ -2489,7 +2498,8 @@ private fun LyricsEditorAndSyncSheet(
                                 Text(
                                     text = stringResource(tab.labelRes),
                                     maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    softWrap = false,
+                                    modifier = Modifier.basicMarquee()
                                 )
                             },
                             colors = FilterChipDefaults.filterChipColors(
@@ -3124,7 +3134,8 @@ fun TagEditorBottomSheet(
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                            softWrap = false,
+                                            modifier = Modifier.basicMarquee()
                                         )
                                     }
                                     if (item.durationSec > 0) {
@@ -3355,8 +3366,8 @@ fun FoldersExclusionSheet(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
+                                softWrap = false,
+                                modifier = Modifier.weight(1f).basicMarquee()
                             )
                         }
                     }

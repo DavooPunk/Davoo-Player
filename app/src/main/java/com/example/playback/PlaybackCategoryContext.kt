@@ -61,7 +61,29 @@ data class PlaybackQueuePlan(
     val categoryIdByTrackIndex: List<String>
 )
 
+internal enum class PlaybackQueueEndAction { STOP, APPEND_WINDOW, RANDOM_CATEGORY }
+
 object PlaybackQueuePlanner {
+    internal fun onQueueEnded(
+        mode: PlaybackShuffleMode,
+        playWhenReady: Boolean,
+        repeatEnabled: Boolean,
+        stopAfterCurrent: Boolean,
+        hasUnloadedTracks: Boolean
+    ): PlaybackQueueEndAction = when {
+        !playWhenReady || repeatEnabled || stopAfterCurrent -> PlaybackQueueEndAction.STOP
+        hasUnloadedTracks -> PlaybackQueueEndAction.APPEND_WINDOW
+        mode == PlaybackShuffleMode.CATEGORIES ||
+            mode == PlaybackShuffleMode.SONGS_AND_CATEGORIES -> PlaybackQueueEndAction.RANDOM_CATEGORY
+        else -> PlaybackQueueEndAction.STOP
+    }
+
+    fun randomNextCategory(
+        categoryOrder: List<String>,
+        currentId: String,
+        random: Random = Random.Default
+    ): String? = categoryOrder.distinct().filter { it != currentId }.randomOrNull(random)
+
     fun create(
         initialTracks: List<AudioTrack>,
         initialTrackIndex: Int,
@@ -129,10 +151,11 @@ object PlaybackQueuePlanner {
         val categoryIds = mutableListOf<String>()
         val tracksByCategory = orderedCategories.associate { category ->
             val shouldShuffle = shuffleMode == PlaybackShuffleMode.SONGS_AND_CATEGORIES ||
-                (shuffleMode == PlaybackShuffleMode.SONGS && category.id == selectedCategoryId)
+                shuffleMode == PlaybackShuffleMode.SONGS
             val shuffled = if (shouldShuffle) category.tracks.shuffled(random) else category.tracks
             val selectedFirst = selectedTrack?.takeIf {
-                category.id == selectedCategoryId && shuffled.any { candidate -> candidate.id == it.id }
+                shouldShuffle && category.id == selectedCategoryId &&
+                    shuffled.any { candidate -> candidate.id == it.id }
             }
             category.id to if (selectedFirst == null) shuffled else {
                 listOf(selectedFirst) + shuffled.filterNot { it.id == selectedFirst.id }

@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+
 package com.example.ui.components
 
 import com.example.R
@@ -73,7 +75,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.ai.LyricsDisplayMode
 import com.example.ai.LyricsTranslationLanguage
@@ -277,7 +278,8 @@ fun NowPlayingTabsOverlay(
                             style = MaterialTheme.typography.bodySmall,
                             color = palette.secondaryFg,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            softWrap = false,
+                            modifier = Modifier.basicMarquee()
                         )
                     }
 
@@ -415,7 +417,8 @@ fun NowPlayingTabsOverlay(
                         style = MaterialTheme.typography.bodySmall,
                         color = palette.secondaryFg,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        softWrap = false,
+                        modifier = Modifier.basicMarquee()
                     )
                 }
                 Surface(
@@ -825,8 +828,7 @@ private fun NowPlayingInfoTabBody(
                             text = entry.value,
                             style = MaterialTheme.typography.bodyMedium,
                             color = palette.primaryFg,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
+                            softWrap = true,
                             modifier = Modifier.weight(0.60f)
                         )
                     }

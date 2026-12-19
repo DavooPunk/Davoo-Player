@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+
 package com.example.ui
 
 import android.Manifest
@@ -22,6 +24,8 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -108,7 +112,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -293,6 +296,12 @@ fun SonoraApp(
     val collectionLayoutPreferences by viewModel.collectionLayoutPreferences.collectAsStateWithLifecycle()
     val fetchArtistInfoEnabled by viewModel.fetchArtistInfoEnabled.collectAsStateWithLifecycle()
     val artistInfoState by viewModel.artistInfoState.collectAsStateWithLifecycle()
+    val artistPhotos by viewModel.artistPhotos.collectAsStateWithLifecycle()
+    val artistInfoScan by viewModel.artistInfoScan.collectAsStateWithLifecycle()
+    val artistSplitSettings by viewModel.artistSplitSettings.collectAsStateWithLifecycle()
+    LaunchedEffect(uiState.artists) {
+        viewModel.loadCachedArtistPhotos(uiState.artists.map { it.artistName })
+    }
     val isBackupBusy by viewModel.isBackupBusy.collectAsStateWithLifecycle()
     val systemDark = isSystemInDarkTheme()
     var requestedSettingsTranslatorFocus by rememberSaveable { mutableStateOf(false) }
@@ -1139,7 +1148,7 @@ fun SonoraApp(
                                     text = stringResource(dest.labelRes),
                                     maxLines = 1,
                                     softWrap = false,
-                                    overflow = TextOverflow.Ellipsis
+                                    modifier = Modifier.basicMarquee()
                                 )
                             },
                             modifier = Modifier.testTag(dest.testTag)
@@ -1242,7 +1251,7 @@ fun SonoraApp(
                                                     text = stringResource(dest.labelRes),
                                                     maxLines = 1,
                                                     softWrap = false,
-                                                    overflow = TextOverflow.Ellipsis
+                                                    modifier = Modifier.basicMarquee()
                                                 )
                                             },
                                             colors = NavigationBarItemDefaults.colors(
@@ -1382,6 +1391,13 @@ fun SonoraApp(
                                 deepLApiKey = deepLApiKey,
                                 fetchArtistInfoEnabled = fetchArtistInfoEnabled,
                                 onToggleFetchArtistInfo = viewModel::setFetchArtistInfoEnabled,
+                                artistInfoScan = artistInfoScan,
+                                onStartArtistInfoScan = viewModel::startArtistInfoScan,
+                                onCancelArtistInfoScan = viewModel::cancelArtistInfoScan,
+                                artistSplitSettings = artistSplitSettings,
+                                onUpdateArtistSplitSettings = viewModel::updateArtistSplitSettings,
+                                onAddArtistSplitException = viewModel::addArtistSplitException,
+                                onRemoveArtistSplitException = viewModel::removeArtistSplitException,
                                 onSaveDeepLApiKey = viewModel::saveDeepLApiKey,
                                 deepSeekTestState = deepSeekTestState,
                                 onSaveDeepSeekApiKey = viewModel::saveDeepSeekApiKey,
@@ -1401,6 +1417,8 @@ fun SonoraApp(
                             AlbumsScreen(
                                 albums = uiState.albums,
                                 artists = uiState.artists,
+                                artistPhotos = artistPhotos,
+                                onArtistClick = { artist -> navController.navigate(Route.ArtistDetail(artist.artistName)) },
                                 genres = uiState.genres,
                                 folders = uiState.folders,
                                 playbackState = playbackState,
@@ -1453,6 +1471,9 @@ fun SonoraApp(
 
                         composable<Route.AlbumDetail> { entry ->
                             val detail = entry.toRoute<Route.AlbumDetail>()
+                            val artistTrackIds = uiState.artists.firstOrNull {
+                                it.artistName.equals(detail.artistName, ignoreCase = true)
+                            }?.tracks?.mapTo(HashSet()) { it.id }.orEmpty()
                             val albumCandidates = uiState.albums.filter { it.albumName == detail.albumName }
                             val album = if (detail.artistName.isNullOrBlank()) {
                                 albumCandidates.firstOrNull()
@@ -1460,6 +1481,7 @@ fun SonoraApp(
                                 albumCandidates.firstOrNull { candidate ->
                                     candidate.artist.equals(detail.artistName, ignoreCase = true) ||
                                         candidate.tracks.any { track ->
+                                            track.id in artistTrackIds ||
                                             track.artist.equals(detail.artistName, ignoreCase = true) ||
                                                 track.albumArtist.equals(detail.artistName, ignoreCase = true)
                                         }
@@ -1470,6 +1492,7 @@ fun SonoraApp(
                             } else {
                                 albumPlaybackCategories.filter { category ->
                                     category.tracks.any { track ->
+                                        track.id in artistTrackIds ||
                                         track.artist.equals(detail.artistName, ignoreCase = true) ||
                                             track.albumArtist.equals(detail.artistName, ignoreCase = true)
                                     }
@@ -1565,7 +1588,8 @@ fun SonoraApp(
                                 artistAlbums = artistAlbums,
                                 artistInfoState = artistInfoState,
                                 fetchArtistInfoEnabled = fetchArtistInfoEnabled,
-                                onLoadArtistInfo = viewModel::loadArtistInfo,
+                                onLoadArtistInfo = { viewModel.loadArtistInfo(it) },
+                                onRetryArtistInfo = { viewModel.loadArtistInfo(it, forceRefresh = true) },
                                 albumSortOrder = collectionLayoutPreferences.artistAlbumSortOrder,
                                 onAlbumSortOrderChange = { order ->
                                     viewModel.updateCollectionLayoutPreferences(
@@ -2639,7 +2663,10 @@ fun SonoraApp(
             },
             title = { Text(stringResource(R.string.dialog_github_repo)) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     Text(
                         text = stringResource(R.string.dialog_github_prompt),
                         style = MaterialTheme.typography.bodySmall,
@@ -2684,7 +2711,10 @@ fun SonoraApp(
             },
             title = { Text(stringResource(R.string.label_update_available, updateInfo.latestVersion)) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     Text(
                         text = stringResource(R.string.dialog_update_notice, updateInfo.latestVersion),
                         style = MaterialTheme.typography.bodySmall
@@ -2693,9 +2723,7 @@ fun SonoraApp(
                         Text(
                             text = updateInfo.releaseNotes,
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 6,
-                            overflow = TextOverflow.Ellipsis
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -2791,7 +2819,8 @@ fun GlobalSearchOverlay(
                             text = stringResource(R.string.label_search_all),
                             style = MaterialTheme.typography.bodyMedium,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            softWrap = false,
+                            modifier = Modifier.basicMarquee()
                         )
                     },
                     leadingIcon = {
@@ -3010,7 +3039,8 @@ fun GlobalSearchOverlay(
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                            softWrap = false,
+                                            modifier = Modifier.basicMarquee()
                                         )
                                     }
                                 }

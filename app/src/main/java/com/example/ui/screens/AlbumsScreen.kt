@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+
 package com.example.ui.screens
 
 import com.example.R
@@ -156,7 +158,9 @@ fun AlbumsScreen(
     requestedArtistName: String? = null,
     onConsumeRequestedArtist: () -> Unit = {},
     bottomContentPadding: PaddingValues,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    artistPhotos: Map<String, String> = emptyMap(),
+    onArtistClick: ((ArtistGroup) -> Unit)? = null
 ) {
     var selectedTab by remember { mutableStateOf(CollectionTab.ALBUMS) }
     var activeDrilldownKey by remember { mutableStateOf<CollectionDrilldownKey?>(null) }
@@ -255,7 +259,7 @@ fun AlbumsScreen(
             TopAppBar(
                 title = {
                     Column {
-                        Text(detail.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(detail.title, maxLines = 1, softWrap = false, modifier = Modifier.basicMarquee())
                         Text(
                             text = detail.subtitle,
                             style = MaterialTheme.typography.bodySmall,
@@ -509,7 +513,8 @@ fun AlbumsScreen(
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                            softWrap = false,
+                                            modifier = Modifier.basicMarquee()
                                         )
                                     }
                                     if (album.hasFlac) {
@@ -643,8 +648,8 @@ fun AlbumsScreen(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         textAlign = if (isCircles) TextAlign.Center else TextAlign.Start,
                                         maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.fillMaxWidth()
+                                        softWrap = false,
+                                        modifier = Modifier.fillMaxWidth().basicMarquee()
                                     )
                                 }
                             }
@@ -692,9 +697,9 @@ fun AlbumsScreen(
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(16.dp))
                                         .clickable {
-                                            activeDrilldownKey = CollectionDrilldownKey(
-                                                source = DrilldownSource.ARTIST,
-                                                name = artist.artistName
+                                            if (onArtistClick != null) onArtistClick(artist)
+                                            else activeDrilldownKey = CollectionDrilldownKey(
+                                                source = DrilldownSource.ARTIST, name = artist.artistName
                                             )
                                         }
                                         .testTag("artist_row_${artist.artistName}"),
@@ -706,7 +711,15 @@ fun AlbumsScreen(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         val rep = artist.tracks.firstOrNull()
-                                        AudioAlbumArtThumbnail(
+                                        val cachedPhoto = artistPhotos[artist.artistName]
+                                        if (cachedPhoto != null) {
+                                            AsyncImage(
+                                                model = cachedPhoto,
+                                                contentDescription = artist.artistName,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier.size(52.dp).clip(CircleShape)
+                                            )
+                                        } else AudioAlbumArtThumbnail(
                                             audioUri = rep?.contentUri.orEmpty(),
                                             albumArtUri = artist.albumArtUri,
                                             contentDescription = artist.artistName,
@@ -798,9 +811,9 @@ fun AlbumsScreen(
                                     .fillMaxWidth()
                                     .clip(cardShape)
                                     .clickable {
-                                        activeDrilldownKey = CollectionDrilldownKey(
-                                            source = DrilldownSource.ARTIST,
-                                            name = artist.artistName
+                                        if (onArtistClick != null) onArtistClick(artist)
+                                        else activeDrilldownKey = CollectionDrilldownKey(
+                                            source = DrilldownSource.ARTIST, name = artist.artistName
                                         )
                                     }
                                     .testTag("artist_row_${artist.artistName}"),
@@ -812,7 +825,15 @@ fun AlbumsScreen(
                                     horizontalAlignment = if (isCircles) Alignment.CenterHorizontally else Alignment.Start
                                 ) {
                                     val rep = artist.tracks.firstOrNull()
-                                    AudioAlbumArtThumbnail(
+                                    val cachedPhoto = artistPhotos[artist.artistName]
+                                    if (cachedPhoto != null) {
+                                        AsyncImage(
+                                            model = cachedPhoto,
+                                            contentDescription = artist.artistName,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(artShape)
+                                        )
+                                    } else AudioAlbumArtThumbnail(
                                         audioUri = rep?.contentUri.orEmpty(),
                                         albumArtUri = artist.albumArtUri,
                                         contentDescription = artist.artistName,
@@ -850,8 +871,8 @@ fun AlbumsScreen(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         textAlign = if (isCircles) TextAlign.Center else TextAlign.Start,
                                         maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.fillMaxWidth()
+                                        softWrap = false,
+                                        modifier = Modifier.fillMaxWidth().basicMarquee()
                                     )
                                 }
                             }
@@ -1054,8 +1075,8 @@ fun AlbumsScreen(
                                                 MaterialTheme.colorScheme.onSurface
                                             },
                                             maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                            softWrap = false,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp).basicMarquee()
                                         )
                                     }
                                 }
@@ -1213,7 +1234,8 @@ fun AlbumsScreen(
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                     maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
+                                                    softWrap = false,
+                                                    modifier = Modifier.basicMarquee()
                                                 )
                                             }
                                             if (node.directFolderGroupName != null) {
@@ -1349,7 +1371,8 @@ fun AlbumDetailScreen(
                 Text(
                     album?.albumName ?: stringResource(R.string.label_album),
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    softWrap = false,
+                    modifier = Modifier.basicMarquee()
                 )
             },
             navigationIcon = {
@@ -1560,12 +1583,13 @@ fun ArtistDetailScreen(
     onShowLyrics: (AudioTrack) -> Unit = {},
     onEditTags: (AudioTrack) -> Unit = {},
     onShowMetadata: (AudioTrack) -> Unit = {},
-    onDeleteTrack: ((AudioTrack) -> Unit)? = null
+    onDeleteTrack: ((AudioTrack) -> Unit)? = null,
+    onRetryArtistInfo: (String) -> Unit = {}
 ) {
     val displayTitle = artist?.artistName?.takeIf { it.isNotBlank() }
         ?: fallbackArtistName.ifBlank { stringResource(R.string.label_artist) }
     LaunchedEffect(displayTitle, fetchArtistInfoEnabled) {
-        if (fetchArtistInfoEnabled) onLoadArtistInfo(displayTitle)
+        onLoadArtistInfo(displayTitle)
     }
     val sortedArtistAlbums = remember(artistAlbums, albumSortOrder) {
         when (albumSortOrder) {
@@ -1607,7 +1631,7 @@ fun ArtistDetailScreen(
             .testTag("artist_detail_screen")
     ) {
         TopAppBar(
-            title = { Text(displayTitle, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            title = { Text(displayTitle, maxLines = 1, softWrap = false, modifier = Modifier.basicMarquee()) },
             navigationIcon = {
                 IconButton(onClick = onBack, modifier = Modifier.testTag("artist_back_button")) {
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.action_back))
@@ -1629,8 +1653,8 @@ fun ArtistDetailScreen(
             it.artistName.equals(displayTitle, ignoreCase = true)
         } ?: ArtistInfoUiState()
         val artistBiography = matchingArtistInfo.info.biography
-        val showArtistInfoItem = fetchArtistInfoEnabled &&
-            (matchingArtistInfo.isLoading || !artistBiography.isNullOrBlank() || matchingArtistInfo.isLoaded)
+        val showArtistInfoItem = matchingArtistInfo.isLoading || !artistBiography.isNullOrBlank() ||
+            (fetchArtistInfoEnabled && matchingArtistInfo.isLoaded)
         val topTracks = remember(artist.tracks) {
             artist.tracks.filter { it.playCount > 0 }
                 .sortedWith(compareByDescending<AudioTrack> { it.playCount }.thenBy { it.title.lowercase() })
@@ -1810,14 +1834,16 @@ fun ArtistDetailScreen(
                                                 text = track.title,
                                                 style = MaterialTheme.typography.bodyMedium,
                                                 maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
+                                                softWrap = false,
+                                                modifier = Modifier.basicMarquee()
                                             )
                                             Text(
                                                 text = track.album,
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
+                                                softWrap = false,
+                                                modifier = Modifier.basicMarquee()
                                             )
                                         }
                                         Text(
@@ -1863,7 +1889,7 @@ fun ArtistDetailScreen(
                                         maxLines = if (biographyExpanded) Int.MAX_VALUE else 4,
                                         overflow = TextOverflow.Ellipsis
                                     )
-                                    if (artistBiography.length > 240) {
+                                    if (artistBiography.isNotBlank()) {
                                         TextButton(onClick = { biographyExpanded = !biographyExpanded }) {
                                             Text(
                                                 stringResource(
@@ -1879,6 +1905,11 @@ fun ArtistDetailScreen(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
+                            }
+                            if (matchingArtistInfo.hasError && fetchArtistInfoEnabled) {
+                                TextButton(onClick = { onRetryArtistInfo(displayTitle) }) {
+                                    Text(stringResource(R.string.artist_info_retry))
+                                }
                             }
                         }
                     }
@@ -1987,7 +2018,8 @@ fun ArtistDetailScreen(
                                                 text = album.albumName,
                                                 style = MaterialTheme.typography.labelLarge,
                                                 maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
+                                                softWrap = false,
+                                                modifier = Modifier.basicMarquee()
                                             )
                                             Text(
                                                 text = stringResource(R.string.label_track_count_plain, album.tracks.size),

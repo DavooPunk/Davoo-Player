@@ -1,4 +1,8 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+
 package com.example.ui.components
+
+import androidx.compose.foundation.basicMarquee
 
 import com.example.R
 import androidx.compose.ui.res.stringResource
@@ -657,14 +661,16 @@ fun LyricsShareSheet(
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        softWrap = false,
+                        modifier = Modifier.basicMarquee()
                     )
                     Text(
                         text = stringResource(R.string.label_current_track_line, track.title, track.artist),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        softWrap = false,
+                        modifier = Modifier.basicMarquee()
                     )
                 }
                 Surface(
@@ -906,7 +912,8 @@ fun LyricsShareSheet(
                                         Text(
                                             text = stringResource(tmpl.shortLabelRes),
                                             maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                            softWrap = false,
+                                            modifier = Modifier.basicMarquee()
                                         )
                                     },
                                     colors = FilterChipDefaults.filterChipColors(
@@ -948,7 +955,8 @@ fun LyricsShareSheet(
                                         Text(
                                             text = stringResource(orient.shortLabelRes),
                                             maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                            softWrap = false,
+                                            modifier = Modifier.basicMarquee()
                                         )
                                     },
                                     colors = FilterChipDefaults.filterChipColors(
@@ -1296,7 +1304,8 @@ fun LyricsShareSheet(
                                             Text(
                                                 text = stringResource(resolution.labelRes),
                                                 maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
+                                                softWrap = false,
+                                                modifier = Modifier.basicMarquee()
                                             )
                                         },
                                         colors = FilterChipDefaults.filterChipColors(
@@ -1635,7 +1644,8 @@ fun LyricsShareSheet(
                                         style = MaterialTheme.typography.labelMedium,
                                         color = if (savedToDeviceNotice != null) cardHighlightAccent else MaterialTheme.colorScheme.onSurface,
                                         maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                        softWrap = false,
+                                        modifier = Modifier.basicMarquee()
                                     )
                                 }
                                 TextButton(
@@ -1679,7 +1689,8 @@ fun LyricsShareSheet(
                                             stringResource(R.string.action_save)
                                         },
                                         maxLines = 1,
-                                        fontWeight = FontWeight.SemiBold
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.basicMarquee()
                                     )
                                 }
                                 Button(
@@ -1703,7 +1714,8 @@ fun LyricsShareSheet(
                                     Text(
                                         text = stringResource(R.string.action_share),
                                         maxLines = 1,
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.basicMarquee()
                                     )
                                 }
                             }
@@ -1721,8 +1733,7 @@ fun LyricsShareSheet(
                                     text = exportState.message,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.error,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
+                                    softWrap = true
                                 )
                             }
                             Button(
@@ -2146,8 +2157,7 @@ private fun ShareCardLivePreview(
                             color = Color.White,
                             fontWeight = FontWeight.Bold,
                             textAlign = TextAlign.Center,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
+                            softWrap = true
                         )
                         Text(
                             text = spec.track.artist,
@@ -2157,7 +2167,8 @@ private fun ShareCardLivePreview(
                             color = Color.White.copy(alpha = 0.72f),
                             textAlign = TextAlign.Center,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            softWrap = false,
+                            modifier = Modifier.basicMarquee()
                         )
                         Spacer(modifier = Modifier.height(if (isLandscape) 6.dp else 4.dp))
                         PreviewFooterProgress(
@@ -2259,14 +2270,16 @@ private fun ShareCardLivePreview(
                             color = Color.White,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            softWrap = false,
+                            modifier = Modifier.basicMarquee()
                         )
                         Text(
                             text = spec.track.artist,
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 7.sp),
                             color = Color.White.copy(alpha = 0.72f),
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            softWrap = false,
+                            modifier = Modifier.basicMarquee()
                         )
                     }
                 }
@@ -2482,8 +2495,8 @@ private fun PreviewLyricsBody(
                                 color = brightAccentText,
                                 textAlign = textAlign,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.fillMaxWidth()
+                                softWrap = false,
+                                modifier = Modifier.fillMaxWidth().basicMarquee()
                             )
                         }
                     }
@@ -2610,8 +2623,7 @@ private fun PreviewLyricsBody(
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White.copy(alpha = alpha),
                                 textAlign = textAlign,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
+                                softWrap = true,
                                 modifier = Modifier.fillMaxWidth()
                             )
                             if (showTranslationLine && !verse.secondaryText.isNullOrBlank()) {
@@ -2626,8 +2638,7 @@ private fun PreviewLyricsBody(
                                     fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
                                     color = brightAccentText.copy(alpha = if (isCurrent) 1f else 0.45f),
                                     textAlign = textAlign,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
+                                    softWrap = true,
                                     modifier = Modifier.fillMaxWidth()
                                 )
                             }
