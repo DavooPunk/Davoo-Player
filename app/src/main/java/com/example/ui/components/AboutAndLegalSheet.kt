@@ -143,8 +143,19 @@ private val openSourceNotices = listOf(
 
 private val changelogReleases = listOf(
     ChangelogRelease(
-        version = "v2.3.1",
+        version = "v2.3.2",
         tag = "Actual",
+        items = emptyList(),
+        versionRes = R.string.changelog_232_version,
+        itemResources = listOf(
+            R.string.changelog_232_lyrics_video,
+            R.string.changelog_232_multi_disc,
+            R.string.changelog_232_compilations
+        )
+    ),
+    ChangelogRelease(
+        version = "v2.3.1",
+        tag = "Anterior",
         items = emptyList(),
         versionRes = R.string.changelog_231_version,
         itemResources = listOf(

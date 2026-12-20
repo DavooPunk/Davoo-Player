@@ -492,7 +492,7 @@ object LyricsShareClipCalculator {
                 secondaryFontSp = (primarySp * 0.74f).coerceAtLeast(5.6f),
                 lineHeightSp = primarySp * 1.22f,
                 verticalPaddingDp = 3.5f,
-                maxLinesPerVerse = 2,
+                maxLinesPerVerse = Int.MAX_VALUE,
                 fitsWithoutScrolling = true
             )
         }
@@ -510,7 +510,7 @@ object LyricsShareClipCalculator {
             else -> 0.35f
         }
         val avgCharsPerVerse = (totalCharCount.toFloat() / safeVerses).coerceAtLeast(14f)
-        val maxLines = if (safeVerses <= 6) 3 else if (safeVerses <= 12) 2 else 1
+        val maxLines = Int.MAX_VALUE
 
         var attempt = 0
         var estimatedHeightDp = 0f
@@ -1293,7 +1293,7 @@ object LyricsShareCardRenderer {
                 pText,
                 pPaint,
                 maxActiveWidth,
-                maxLines = 4,
+                maxLines = Int.MAX_VALUE,
                 alignment = textAlignment
             )
             pLayouts += pLayout
@@ -1308,7 +1308,7 @@ object LyricsShareCardRenderer {
                         setShadowLayer(6f * scale, 0f, 2f * scale, 0x88000000.toInt())
                     }
                 }
-                buildBoundedStaticLayout(sec, sPaint, maxActiveWidth, maxLines = 3, alignment = textAlignment)
+                buildBoundedStaticLayout(sec, sPaint, maxActiveWidth, maxLines = Int.MAX_VALUE, alignment = textAlignment)
             } else null
             sLayouts += sLayout
 
@@ -1958,8 +1958,8 @@ object LyricsShareCardRenderer {
                 typeface = boldFace
                 setShadowLayer(10f * scale, 0f, 3f * scale, 0x99000000.toInt())
             }
-            built = buildBoundedStaticLayout(excerpt, paint, contentWidth, maxLines = 10, alignment = textAlignment)
-            if (built.height <= bodyHeight || attempt >= 10) break
+            built = buildBoundedStaticLayout(excerpt, paint, contentWidth, maxLines = Int.MAX_VALUE, alignment = textAlignment)
+            if (built.height <= bodyHeight || attempt >= 16) break
             textSize *= 0.88f
             attempt++
         }
@@ -2045,7 +2045,7 @@ object LyricsShareCardRenderer {
                         resolvedPrimaryText(verse),
                         pPaint,
                         contentWidth,
-                        maxLines = if (count <= 6) 4 else if (count <= 12) 2 else 1,
+                        maxLines = Int.MAX_VALUE,
                         alignment = textAlignment
                     )
                     pList += pLayout
@@ -2065,7 +2065,7 @@ object LyricsShareCardRenderer {
                             sec,
                             sPaint,
                             contentWidth,
-                            maxLines = if (count <= 10) 2 else 1,
+                            maxLines = Int.MAX_VALUE,
                             alignment = textAlignment
                         )
                         sList += sLayout
@@ -2242,10 +2242,10 @@ object LyricsShareCardRenderer {
                     textSize = excerptSize
                     typeface = resolveTypeface(context, spec.fontChoice, bold = false)
                 }
-                built = buildBoundedStaticLayout(text, p, contentWidth, maxLines = 6, alignment = excerptAlign)
+                built = buildBoundedStaticLayout(text, p, contentWidth, maxLines = Int.MAX_VALUE, alignment = excerptAlign)
                 val artSpace = if (showInlineArtwork) heroArtSize + gap else 0f
                 val projectedTotal = artSpace + visualizerH + gap + built.height
-                if (projectedTotal <= bodyHeight || attempt >= 6) break
+                if (projectedTotal <= bodyHeight || attempt >= 14) break
                 excerptSize *= 0.88f
                 attempt++
             }
@@ -2383,12 +2383,15 @@ object LyricsShareCardRenderer {
         maxLines: Int,
         alignment: Layout.Alignment = Layout.Alignment.ALIGN_NORMAL
     ): StaticLayout {
-        return StaticLayout.Builder.obtain(text, 0, text.length, paint, width)
+        val builder = StaticLayout.Builder.obtain(text, 0, text.length, paint, width)
             .setAlignment(alignment)
-            .setMaxLines(maxLines)
-            .setEllipsize(android.text.TextUtils.TruncateAt.END)
             .setLineSpacing(0f, 1.12f)
-            .build()
+        if (maxLines < Int.MAX_VALUE) {
+            builder
+                .setMaxLines(maxLines)
+                .setEllipsize(android.text.TextUtils.TruncateAt.END)
+        }
+        return builder.build()
     }
 
     fun formatShareTime(ms: Long): String {

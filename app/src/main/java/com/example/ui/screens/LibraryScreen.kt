@@ -73,15 +73,23 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.ui.text.style.TextOverflow
 import com.example.R
 import com.example.model.AudioTrack
 import com.example.model.FastScrollStyle
 import com.example.model.SortOrder
+import com.example.model.UiDesignPreset
 import com.example.playback.PlaybackUiState
+import com.example.ui.components.AudioAlbumArtThumbnail
 import com.example.ui.components.LazyColumnFastScroller
 import com.example.ui.components.alphabeticalFastScrollLabel
 import com.example.ui.components.TrackGridCard
 import com.example.ui.components.TrackRow
+import com.example.ui.theme.LocalDesignTokens
 import com.example.ui.theme.LocalUiCustomization
 import com.example.ui.theme.UiIconProvider
 import com.example.ui.viewmodel.SonoraUiState
@@ -154,6 +162,8 @@ fun LibraryScreen(
     }
 
     val uiCustomization = LocalUiCustomization.current
+    val designPreset = uiCustomization.designPreset
+    val designTokens = LocalDesignTokens.current
     val libraryViewMode = uiCustomization.libraryViewMode
     val iconStyle = uiCustomization.iconStyle
     val cornerStyle = uiCustomization.cornerStyle
@@ -168,8 +178,25 @@ fun LibraryScreen(
         }
     }
 
+    val quickAccessTracks = remember(uiState.allTracks, designPreset, uiState.searchQuery) {
+        if (designPreset != UiDesignPreset.STREAM_GREEN || uiState.searchQuery.isNotBlank() || uiState.allTracks.size < 2) {
+            emptyList()
+        } else {
+            val favs = uiState.allTracks.filter { it.isFavorite }
+            (favs + uiState.allTracks).distinctBy { it.id }.take(6)
+        }
+    }
+    val showQuickAccess = quickAccessTracks.isNotEmpty()
+    val showPresetChips = (designPreset == UiDesignPreset.STREAM_GREEN || designPreset == UiDesignPreset.DARK_TUBE) &&
+        uiState.filteredTracks.isNotEmpty()
+    val cardCorner = designTokens.cardCornerDp.dp
+    val artCorner = designTokens.artCornerDp.dp
+    val isPillChrome = designPreset == UiDesignPreset.STREAM_GREEN || designPreset == UiDesignPreset.DARK_TUBE
+
     val headerItemCount =
         (if (!uiState.hasAudioPermission) 1 else 0) +
+        (if (showPresetChips) 1 else 0) +
+        (if (showQuickAccess) 1 else 0) +
         (if (uiState.filteredTracks.isNotEmpty()) 1 else 0)
 
     Column(
@@ -347,50 +374,71 @@ fun LibraryScreen(
         }
 
         // Fixed Top Header with always-visible top-right Search & Settings buttons
+        val headerVerticalPad = when (designPreset) {
+            UiDesignPreset.LIQUID_GLASS -> 16.dp
+            UiDesignPreset.DARK_TUBE -> 8.dp
+            UiDesignPreset.STREAM_GREEN -> 10.dp
+            UiDesignPreset.DAVOO_ORIGINAL -> 12.dp
+        }
+        val headerTitleStyle = when (designPreset) {
+            UiDesignPreset.LIQUID_GLASS -> MaterialTheme.typography.headlineLarge
+            UiDesignPreset.DARK_TUBE -> MaterialTheme.typography.headlineSmall
+            else -> MaterialTheme.typography.headlineMedium
+        }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = 16.dp, vertical = headerVerticalPad),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.label_app_name_caps),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.SemiBold
-                )
+                if (designPreset != UiDesignPreset.DARK_TUBE) {
+                    Text(
+                        text = stringResource(R.string.label_app_name_caps),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
                 Text(
                     text = stringResource(R.string.label_artist_collection),
-                    style = MaterialTheme.typography.headlineMedium,
+                    style = headerTitleStyle,
                     color = MaterialTheme.colorScheme.onSurface,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    if (uiState.isScanning) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(12.dp),
-                            strokeWidth = 1.8.dp
+                if (designPreset != UiDesignPreset.DARK_TUBE || uiState.isScanning) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (uiState.isScanning) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(12.dp),
+                                strokeWidth = 1.8.dp
+                            )
+                        }
+                        Text(
+                            text = if (uiState.isScanning) {
+                                stringResource(R.string.label_updating_library)
+                            } else {
+                                val count = uiState.allTracks.size
+                                if (count == 1) {
+                                    stringResource(R.string.label_one_song)
+                                } else {
+                                    stringResource(R.string.label_many_songs, count)
+                                }
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Text(
-                        text = if (uiState.isScanning) {
-                            stringResource(R.string.label_updating_library)
-                        } else {
-                            val count = uiState.allTracks.size
-                            if (count == 1) {
-                                stringResource(R.string.label_one_song)
-                            } else {
-                                stringResource(R.string.label_many_songs, count)
-                            }
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                 }
             }
 
@@ -454,7 +502,7 @@ fun LibraryScreen(
                     top = 4.dp,
                     bottom = bottomContentPadding.calculateBottomPadding() + 20.dp
                 ),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(if (designTokens.denseRows) 6.dp else 10.dp)
             ) {
 
                 // Permission card if system audio permission is not yet granted
@@ -464,7 +512,7 @@ fun LibraryScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("audio_permission_card"),
-                            shape = RoundedCornerShape(20.dp),
+                            shape = RoundedCornerShape(cardCorner),
                             color = MaterialTheme.colorScheme.surfaceContainer,
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f))
                         ) {
@@ -517,16 +565,139 @@ fun LibraryScreen(
                     }
                 }
 
+                if (showPresetChips) {
+                    item(key = "preset_sort_chips", contentType = "filter_chips") {
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            contentPadding = PaddingValues(vertical = 2.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("library_preset_filter_chips")
+                        ) {
+                            items(
+                                items = SortOrder.entries,
+                                key = { it.name },
+                                contentType = { "sort_chip" }
+                            ) { order ->
+                                val isSelected = uiState.sortOrder == order
+                                FilterChip(
+                                    selected = isSelected,
+                                    onClick = { onSelectSortOrder(order) },
+                                    label = {
+                                        Text(
+                                            text = stringResource(order.labelRes),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    },
+                                    shape = RoundedCornerShape(100.dp),
+                                    colors = if (designPreset == UiDesignPreset.STREAM_GREEN) {
+                                        FilterChipDefaults.filterChipColors(
+                                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                            labelColor = MaterialTheme.colorScheme.onSurface,
+                                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                                        )
+                                    } else {
+                                        FilterChipDefaults.filterChipColors(
+                                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                            labelColor = MaterialTheme.colorScheme.onSurface,
+                                            selectedContainerColor = MaterialTheme.colorScheme.onSurface,
+                                            selectedLabelColor = MaterialTheme.colorScheme.background
+                                        )
+                                    },
+                                    border = null,
+                                    modifier = Modifier.testTag("library_sort_chip_${order.name.lowercase()}")
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (showQuickAccess) {
+                    item(key = "stream_green_quick_access", contentType = "quick_access") {
+                        val quickRows = remember(quickAccessTracks) { quickAccessTracks.chunked(2) }
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 2.dp)
+                                .testTag("stream_green_quick_access_grid")
+                        ) {
+                            Text(
+                                text = stringResource(R.string.label_quick_access),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            quickRows.forEachIndexed { rowIdx, rowTracks ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    rowTracks.forEachIndexed { colIdx, track ->
+                                        val flatIdx = rowIdx * 2 + colIdx
+                                        Surface(
+                                            onClick = { onPlayTrack(quickAccessTracks, flatIdx) },
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .minimumInteractiveComponentSize()
+                                                .height(52.dp)
+                                                .testTag("quick_access_tile_$flatIdx")
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                modifier = Modifier.fillMaxSize()
+                                            ) {
+                                                AudioAlbumArtThumbnail(
+                                                    audioUri = track.contentUri,
+                                                    albumArtUri = track.albumArtUri,
+                                                    contentDescription = track.title,
+                                                    cornerRadius = artCorner,
+                                                    thumbnailSizePx = 128,
+                                                    modifier = Modifier.size(52.dp)
+                                                )
+                                                Text(
+                                                    text = track.title,
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = if (playbackState.currentTrack?.id == track.id) {
+                                                        MaterialTheme.colorScheme.primary
+                                                    } else {
+                                                        MaterialTheme.colorScheme.onSurface
+                                                    },
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .padding(horizontal = 8.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+                                    if (rowTracks.size == 1) {
+                                        Spacer(modifier = Modifier.weight(1f))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 // Unified Playback + Sort + Multi-select strip (no MP3/FLAC clutter)
                 if (uiState.filteredTracks.isNotEmpty()) {
                     item(key = "actions_strip", contentType = "actions") {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(if (designTokens.denseRows) 6.dp else 8.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
+                                val actionShape = if (isPillChrome) RoundedCornerShape(100.dp) else ButtonDefaults.shape
                                 Button(
                                     onClick = { onPlayTrack(uiState.filteredTracks, 0) },
+                                    shape = actionShape,
                                     modifier = Modifier
                                         .weight(1f)
                                         .testTag("play_all_button")
@@ -537,6 +708,7 @@ fun LibraryScreen(
                                 }
                                 OutlinedButton(
                                     onClick = { onShuffleAll(uiState.filteredTracks) },
+                                    shape = actionShape,
                                     modifier = Modifier
                                         .weight(1f)
                                         .testTag("shuffle_all_button")
@@ -649,7 +821,7 @@ fun LibraryScreen(
                                 .fillMaxWidth()
                                 .padding(top = 8.dp)
                                 .testTag("empty_library_state"),
-                            shape = RoundedCornerShape(22.dp),
+                            shape = RoundedCornerShape(cardCorner),
                             color = MaterialTheme.colorScheme.surfaceContainer
                         ) {
                             Column(

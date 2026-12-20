@@ -22,13 +22,17 @@ import kotlin.math.abs
 @Immutable
 data class ArtworkDynamicColors(
     val accentColor: Color,
-    val backdropBaseColor: Color
+    val backdropBaseColor: Color,
+    val vibrantCardColor: Color = backdropBaseColor,
+    val gradientTopColor: Color = backdropBaseColor,
+    val gradientMidColor: Color = backdropBaseColor,
+    val gradientBottomColor: Color = Color(0xFF0A0B10)
 )
 
 /**
  * Artwork color extractor using Android Palette + perimeter-weighted sampling to pick the
- * visually dominant cover color while keeping dark backdrops (luminance 0.10..0.18) and
- * accent controls (saturation >= 0.45) contrast-safe.
+ * visually dominant cover color while keeping dark backdrops (luminance 0.10..0.18),
+ * vibrant lyrics cards, multi-stop cached gradients, and accent controls contrast-safe.
  *
  * Caches are unified by album (`albumId` or normalized `album` + `albumArtist`/`artist`) so
  * every track in the same album shares identical adaptive accent & backdrop colors unless a
@@ -36,15 +40,21 @@ data class ArtworkDynamicColors(
  */
 object ArtworkColorExtractor {
 
+    private val WHITESPACE_REGEX = Regex("\\s+")
+
     private data class CachedPalette(
         val dominantRgb: Int,
         val accentColor: Color,
         val backdropBaseColor: Color,
+        val vibrantCardColor: Color,
+        val gradientTopColor: Color,
+        val gradientMidColor: Color,
+        val gradientBottomColor: Color,
         val usesFallbackHue: Boolean
     ) {
         fun resolveForFallback(fallbackColor: Color): ArtworkDynamicColors {
             return if (!usesFallbackHue) {
-                ArtworkDynamicColors(accentColor = accentColor, backdropBaseColor = backdropBaseColor)
+                asDynamicColors()
             } else {
                 val hsl = FloatArray(3)
                 ColorUtils.colorToHSL(dominantRgb, hsl)
@@ -54,19 +64,38 @@ object ArtworkColorExtractor {
                 accentHsl[0] = fbHsl[0]
                 accentHsl[1] = accentHsl[1].coerceIn(0.45f, 0.90f)
                 accentHsl[2] = accentHsl[2].coerceIn(0.50f, 0.72f)
+                val cardHsl = floatArrayOf(fbHsl[0], fbHsl[1].coerceIn(0.42f, 0.75f), 0.30f)
+                val topHsl = floatArrayOf(fbHsl[0], fbHsl[1].coerceIn(0.32f, 0.65f), 0.36f)
+                val midHsl = floatArrayOf((fbHsl[0] + 24f) % 360f, fbHsl[1].coerceIn(0.28f, 0.58f), 0.24f)
                 ArtworkDynamicColors(
                     accentColor = Color(ColorUtils.HSLToColor(accentHsl)),
-                    backdropBaseColor = backdropBaseColor
+                    backdropBaseColor = backdropBaseColor,
+                    vibrantCardColor = Color(ColorUtils.HSLToColor(cardHsl)),
+                    gradientTopColor = Color(ColorUtils.HSLToColor(topHsl)),
+                    gradientMidColor = Color(ColorUtils.HSLToColor(midHsl)),
+                    gradientBottomColor = gradientBottomColor
                 )
             }
         }
 
-        fun asDynamicColors(): ArtworkDynamicColors =
-            ArtworkDynamicColors(accentColor = accentColor, backdropBaseColor = backdropBaseColor)
+        fun asDynamicColors(): ArtworkDynamicColors = ArtworkDynamicColors(
+            accentColor = accentColor,
+            backdropBaseColor = backdropBaseColor,
+            vibrantCardColor = vibrantCardColor,
+            gradientTopColor = gradientTopColor,
+            gradientMidColor = gradientMidColor,
+            gradientBottomColor = gradientBottomColor
+        )
 
         fun withFallback(fallbackColor: Color): CachedPalette {
             val colors = resolveForFallback(fallbackColor)
-            return copy(accentColor = colors.accentColor)
+            return copy(
+                accentColor = colors.accentColor,
+                vibrantCardColor = colors.vibrantCardColor,
+                gradientTopColor = colors.gradientTopColor,
+                gradientMidColor = colors.gradientMidColor,
+                gradientBottomColor = colors.gradientBottomColor
+            )
         }
     }
 
@@ -154,7 +183,7 @@ object ArtworkColorExtractor {
     private fun normalizeLabel(raw: String): String {
         return raw.trim()
             .lowercase()
-            .replace(Regex("\\s+"), " ")
+            .replace(WHITESPACE_REGEX, " ")
     }
 
     /**
@@ -441,11 +470,10 @@ object ArtworkColorExtractor {
             .clearFilters()
             .generate()
 
+        val swatchHsl = FloatArray(3)
         val validSwatches = palette.swatches.filter { swatch ->
-            val hsl = FloatArray(3)
-            ColorUtils.colorToHSL(swatch.rgb, hsl)
-            val lightness = hsl[2]
-            lightness in 0.08f..0.90f
+            ColorUtils.colorToHSL(swatch.rgb, swatchHsl)
+            swatchHsl[2] in 0.08f..0.90f
         }
 
         if (validSwatches.isEmpty()) {
@@ -546,19 +574,51 @@ object ArtworkColorExtractor {
             ColorUtils.colorToHSL(colorToArgbInt(fallbackAccent), fbHsl)
             accentHsl[0] = fbHsl[0]
         }
+        val baseHue = accentHsl[0]
         accentHsl[1] = accentHsl[1].coerceIn(0.45f, 0.90f)
         accentHsl[2] = accentHsl[2].coerceIn(0.50f, 0.72f)
         val accentColor = Color(ColorUtils.HSLToColor(accentHsl))
 
-        val backdropHsl = hsl.copyOf()
-        backdropHsl[1] = backdropHsl[1].coerceIn(0.18f, 0.72f)
-        backdropHsl[2] = backdropHsl[2].coerceIn(0.10f, 0.18f)
+        val backdropHsl = floatArrayOf(
+            baseHue,
+            hsl[1].coerceIn(0.18f, 0.72f),
+            hsl[2].coerceIn(0.10f, 0.18f)
+        )
         val backdropColor = Color(ColorUtils.HSLToColor(backdropHsl))
+
+        // Vibrant solid card color for Stream Green lyrics view (keeps white bold text legible).
+        val vibrantHsl = floatArrayOf(
+            baseHue,
+            hsl[1].coerceIn(0.48f, 0.80f),
+            hsl[2].coerceIn(0.28f, 0.38f)
+        )
+        val vibrantCardColor = Color(ColorUtils.HSLToColor(vibrantHsl))
+
+        // Cached multi-stop gradient stops for Liquid Glass (avoids costly live blur passes).
+        val topHsl = floatArrayOf(
+            baseHue,
+            hsl[1].coerceIn(0.36f, 0.72f),
+            hsl[2].coerceIn(0.30f, 0.42f)
+        )
+        val midHsl = floatArrayOf(
+            (baseHue + 28f) % 360f,
+            hsl[1].coerceIn(0.30f, 0.62f),
+            hsl[2].coerceIn(0.20f, 0.28f)
+        )
+        val bottomHsl = floatArrayOf(
+            (baseHue + 42f) % 360f,
+            hsl[1].coerceIn(0.18f, 0.40f),
+            0.12f
+        )
 
         return CachedPalette(
             dominantRgb = rgb,
             accentColor = accentColor,
             backdropBaseColor = backdropColor,
+            vibrantCardColor = vibrantCardColor,
+            gradientTopColor = Color(ColorUtils.HSLToColor(topHsl)),
+            gradientMidColor = Color(ColorUtils.HSLToColor(midHsl)),
+            gradientBottomColor = Color(ColorUtils.HSLToColor(bottomHsl)),
             usesFallbackHue = usesFallbackHue
         )
     }

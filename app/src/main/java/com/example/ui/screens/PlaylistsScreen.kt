@@ -116,11 +116,13 @@ import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.suspendCancellableCoroutine
+import androidx.compose.ui.text.style.TextOverflow
 import com.example.R
 import com.example.model.AudioFormat
 import com.example.model.AudioTrack
 import com.example.model.PlaylistSummary
 import com.example.model.SmartPlaylistType
+import com.example.model.UiDesignPreset
 import com.example.playback.PlaybackUiState
 import com.example.ui.components.AudioAlbumArtThumbnail
 import com.example.ui.components.CreateOrEditPlaylistDialog
@@ -129,6 +131,8 @@ import com.example.ui.components.LazyColumnFastScroller
 import com.example.ui.components.PlaylistMosaicCover
 import com.example.ui.components.TrackRow
 import com.example.ui.components.formatDuration
+import com.example.ui.theme.LocalDesignTokens
+import com.example.ui.theme.LocalUiCustomization
 
 @Composable
 fun PlaylistsScreen(
@@ -143,6 +147,22 @@ fun PlaylistsScreen(
     bottomContentPadding: PaddingValues,
     modifier: Modifier = Modifier
 ) {
+    val designPreset = LocalUiCustomization.current.designPreset
+    val designTokens = LocalDesignTokens.current
+    val cardCorner = designTokens.cardCornerDp.dp
+    val artCorner = designTokens.artCornerDp.dp
+    val headerVerticalPad = when (designPreset) {
+        UiDesignPreset.LIQUID_GLASS -> 16.dp
+        UiDesignPreset.DARK_TUBE -> 8.dp
+        UiDesignPreset.STREAM_GREEN -> 10.dp
+        UiDesignPreset.DAVOO_ORIGINAL -> 14.dp
+    }
+    val headerTitleStyle = when (designPreset) {
+        UiDesignPreset.LIQUID_GLASS -> MaterialTheme.typography.headlineLarge
+        UiDesignPreset.DARK_TUBE -> MaterialTheme.typography.headlineSmall
+        else -> MaterialTheme.typography.headlineMedium
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -152,19 +172,26 @@ fun PlaylistsScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                    .padding(horizontal = 16.dp, vertical = headerVerticalPad),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.label_playlist_curated),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
+                    if (designPreset != UiDesignPreset.DARK_TUBE) {
+                        Text(
+                            text = stringResource(R.string.label_playlist_curated),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                     Text(
                         text = stringResource(R.string.label_playlists_count, playlists.size),
-                        style = MaterialTheme.typography.headlineMedium
+                        style = headerTitleStyle,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
                 Row(
@@ -210,11 +237,15 @@ fun PlaylistsScreen(
                     top = 4.dp,
                     bottom = bottomContentPadding.calculateBottomPadding() + 88.dp
                 ),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (designTokens.denseRows) 10.dp else 12.dp),
+                verticalArrangement = Arrangement.spacedBy(if (designTokens.denseRows) 10.dp else 14.dp),
                 modifier = Modifier.fillMaxSize()
             ) {
-                item(span = { GridItemSpan(maxLineSpan) }, key = "smart_playlists_section") {
+                item(
+                    span = { GridItemSpan(maxLineSpan) },
+                    key = "smart_playlists_section",
+                    contentType = "section_header"
+                ) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
                             text = stringResource(R.string.label_smart_playlists),
@@ -232,7 +263,7 @@ fun PlaylistsScreen(
                                 } else MaterialTheme.colorScheme.secondary
                                 Surface(
                                     onClick = { onSmartPlaylistClick(type) },
-                                    shape = RoundedCornerShape(16.dp),
+                                    shape = RoundedCornerShape(cardCorner),
                                     color = MaterialTheme.colorScheme.surfaceContainer,
                                     border = BorderStroke(1.dp, tint.copy(alpha = 0.3f)),
                                     modifier = Modifier
@@ -248,17 +279,14 @@ fun PlaylistsScreen(
                                             text = stringResource(type.titleRes),
                                             style = MaterialTheme.typography.titleSmall,
                                             maxLines = 1,
-                                            softWrap = false,
-                                            modifier = Modifier.basicMarquee(
-                                                iterations = Int.MAX_VALUE,
-                                                repeatDelayMillis = 1500,
-                                                velocity = 30.dp
-                                            )
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                         Text(
                                             text = stringResource(R.string.label_song_count_plain, count),
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                 }
@@ -274,9 +302,13 @@ fun PlaylistsScreen(
                 }
 
                 if (playlists.isEmpty()) {
-                    item(span = { GridItemSpan(maxLineSpan) }, key = "empty_custom_playlists") {
+                    item(
+                        span = { GridItemSpan(maxLineSpan) },
+                        key = "empty_custom_playlists",
+                        contentType = "empty_state"
+                    ) {
                         Surface(
-                            shape = RoundedCornerShape(24.dp),
+                            shape = RoundedCornerShape(cardCorner),
                             color = MaterialTheme.colorScheme.surfaceContainer,
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -318,13 +350,13 @@ fun PlaylistsScreen(
                         Surface(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(18.dp))
+                                .clip(RoundedCornerShape(cardCorner))
                                 .clickable { onPlaylistClick(playlist) }
                                 .testTag("playlist_card_${playlist.id}"),
-                            shape = RoundedCornerShape(18.dp),
+                            shape = RoundedCornerShape(cardCorner),
                             color = MaterialTheme.colorScheme.surfaceContainer
                         ) {
-                            Column(modifier = Modifier.padding(10.dp)) {
+                            Column(modifier = Modifier.padding(if (designTokens.denseRows) 8.dp else 10.dp)) {
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -333,7 +365,7 @@ fun PlaylistsScreen(
                                     PlaylistMosaicCover(
                                         artworkUris = playlist.artworkUris,
                                         contentDescription = playlist.name,
-                                        cornerRadius = 14.dp,
+                                        cornerRadius = artCorner,
                                         modifier = Modifier.fillMaxSize()
                                     )
                                     if (playlist.hasFlac) {
@@ -345,17 +377,12 @@ fun PlaylistsScreen(
                                         )
                                     }
                                 }
-                                Spacer(modifier = Modifier.height(10.dp))
+                                Spacer(modifier = Modifier.height(if (designTokens.denseRows) 8.dp else 10.dp))
                                 Text(
                                     text = playlist.name,
                                     style = MaterialTheme.typography.titleMedium,
                                     maxLines = 1,
-                                    softWrap = false,
-                                    modifier = Modifier.basicMarquee(
-                                        iterations = Int.MAX_VALUE,
-                                        repeatDelayMillis = 1500,
-                                        velocity = 30.dp
-                                    )
+                                    overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
                                     text = stringResource(
@@ -366,8 +393,7 @@ fun PlaylistsScreen(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
-                                    softWrap = false,
-                                    modifier = Modifier.basicMarquee()
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
@@ -1739,12 +1765,7 @@ private fun BatchAddTracksSheet(
                                             text = track.title,
                                             style = MaterialTheme.typography.titleSmall,
                                             maxLines = 1,
-                                            softWrap = false,
-                                            modifier = Modifier.basicMarquee(
-                                                iterations = Int.MAX_VALUE,
-                                                repeatDelayMillis = 1500,
-                                                velocity = 30.dp
-                                            )
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
@@ -1756,8 +1777,7 @@ private fun BatchAddTracksSheet(
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 maxLines = 1,
-                                                softWrap = false,
-                                                modifier = Modifier.basicMarquee()
+                                                overflow = TextOverflow.Ellipsis
                                             )
                                         }
                                     }

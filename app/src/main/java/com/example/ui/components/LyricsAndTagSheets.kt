@@ -7,11 +7,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
@@ -58,6 +60,7 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.FolderOff
 import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.Forward10
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MyLocation
@@ -67,11 +70,14 @@ import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Replay
+import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.SdCard
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.UploadFile
@@ -118,17 +124,23 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
@@ -148,9 +160,11 @@ import com.example.model.FolderGroup
 import com.example.model.LyricLine
 import com.example.model.LyricsData
 import com.example.model.SdCardFolder
+import com.example.model.UiDesignPreset
 import com.example.playback.PlaybackPositionState
 import com.example.ui.theme.ArtworkColorExtractor
 import com.example.ui.theme.ArtworkDynamicColors
+import com.example.ui.theme.LocalUiCustomization
 import com.example.ui.theme.ThemePalette
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
@@ -181,8 +195,13 @@ fun rememberLyricsAdaptivePalette(
     dynamicAccentColor: Color? = null
 ): LyricsAdaptivePalette {
     val context = LocalContext.current
+    val designPreset = LocalUiCustomization.current.designPreset
     val isLossless = track.format == AudioFormat.FLAC || track.format == AudioFormat.WAV
-    val baseAccent = if (isLossless) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary
+    val themePrimary = MaterialTheme.colorScheme.primary
+    val baseAccent = if (isLossless) MaterialTheme.colorScheme.secondary else themePrimary
+    val shouldExtractColors = dynamicArtworkColorsEnabled ||
+        designPreset == UiDesignPreset.STREAM_GREEN ||
+        designPreset == UiDesignPreset.LIQUID_GLASS
 
     val fallbackColor = dynamicAccentColor ?: baseAccent
     var extractedDynamicColors by remember(
@@ -190,11 +209,11 @@ fun rememberLyricsAdaptivePalette(
         track.albumId,
         track.album,
         track.albumArtUri,
-        dynamicArtworkColorsEnabled,
+        shouldExtractColors,
         fallbackColor
     ) {
         mutableStateOf(
-            if (dynamicArtworkColorsEnabled) {
+            if (shouldExtractColors) {
                 ArtworkColorExtractor.peekCachedDynamicColors(
                     audioUri = track.contentUri,
                     albumArtUri = track.albumArtUri,
@@ -216,10 +235,10 @@ fun rememberLyricsAdaptivePalette(
         track.albumArtist,
         track.artist,
         track.albumArtUri,
-        dynamicArtworkColorsEnabled,
+        shouldExtractColors,
         fallbackColor
     ) {
-        extractedDynamicColors = if (dynamicArtworkColorsEnabled) {
+        extractedDynamicColors = if (shouldExtractColors) {
             ArtworkColorExtractor.extractDynamicColors(
                 context = context,
                 audioUri = track.contentUri,
@@ -236,74 +255,141 @@ fun rememberLyricsAdaptivePalette(
     }
 
     val resolvedDynamicAccent = extractedDynamicColors?.accentColor ?: dynamicAccentColor ?: baseAccent
+    val targetAccent = when (designPreset) {
+        UiDesignPreset.STREAM_GREEN -> themePrimary
+        UiDesignPreset.DARK_TUBE -> themePrimary
+        UiDesignPreset.LIQUID_GLASS -> Color.White
+        UiDesignPreset.DAVOO_ORIGINAL -> if (dynamicArtworkColorsEnabled) resolvedDynamicAccent else baseAccent
+    }
     val accentColor by animateColorAsState(
-        targetValue = if (dynamicArtworkColorsEnabled) resolvedDynamicAccent else baseAccent,
-        animationSpec = tween(durationMillis = 550),
+        targetValue = targetAccent,
+        animationSpec = tween(durationMillis = 480),
         label = "lyrics_accent_color"
     )
 
     val dynamicBackdropBase = extractedDynamicColors?.backdropBaseColor
         ?: lerp(Color(0xFF0C0E13), accentColor, 0.22f)
-    val sheetBaseBg = if (dynamicArtworkColorsEnabled) {
-        dynamicBackdropBase
-    } else {
-        MaterialTheme.colorScheme.background
-    }
-    val sheetTopGlow = if (dynamicArtworkColorsEnabled) {
-        lerp(dynamicBackdropBase, accentColor, 0.24f)
-    } else {
-        lerp(MaterialTheme.colorScheme.background, accentColor, 0.14f)
-    }
-    val sheetBottomBg = if (dynamicArtworkColorsEnabled) {
-        lerp(Color(0xFF080A0F), dynamicBackdropBase, 0.55f)
-    } else {
-        MaterialTheme.colorScheme.background
-    }
-    val panelSurfaceBg = if (dynamicArtworkColorsEnabled) {
-        lerp(dynamicBackdropBase, Color(0xFF1A1F2B), 0.45f)
-    } else {
-        MaterialTheme.colorScheme.surfaceContainer
-    }
-    val menuSurfaceBg = if (dynamicArtworkColorsEnabled) {
-        lerp(dynamicBackdropBase, Color(0xFF1D2330), 0.50f)
-    } else {
-        MaterialTheme.colorScheme.surfaceContainerHigh
-    }
-    val resultCardBg = if (dynamicArtworkColorsEnabled) {
-        lerp(dynamicBackdropBase, Color(0xFF121620), 0.55f)
-    } else {
-        MaterialTheme.colorScheme.surfaceContainerLow
-    }
-    val primaryFg = if (dynamicArtworkColorsEnabled) {
-        Color.White
-    } else {
-        MaterialTheme.colorScheme.onBackground
-    }
-    val secondaryFg = if (dynamicArtworkColorsEnabled) {
-        Color.White.copy(alpha = 0.72f)
-    } else {
-        MaterialTheme.colorScheme.onSurfaceVariant
-    }
-    val brightAccentText = if (dynamicArtworkColorsEnabled) {
-        lerp(accentColor, Color.White, 0.28f)
-    } else {
-        ThemePalette.ensureMinimumContrast(accentColor, sheetBaseBg, minRatio = 3.5f)
-    }
-    val onAccentContent = ThemePalette.bestContrastingTextColor(accentColor)
 
-    return LyricsAdaptivePalette(
-        accentColor = accentColor,
-        sheetBaseBg = sheetBaseBg,
-        sheetTopGlow = sheetTopGlow,
-        sheetBottomBg = sheetBottomBg,
-        panelSurfaceBg = panelSurfaceBg,
-        menuSurfaceBg = menuSurfaceBg,
-        resultCardBg = resultCardBg,
-        primaryFg = primaryFg,
-        secondaryFg = secondaryFg,
-        brightAccentText = brightAccentText,
-        onAccentContent = onAccentContent
-    )
+    return when (designPreset) {
+        UiDesignPreset.STREAM_GREEN -> {
+            val vibrantCard = extractedDynamicColors?.vibrantCardColor
+                ?: lerp(Color(0xFF1DB954), Color(0xFF121212), 0.56f)
+            val cardFg = ThemePalette.bestContrastingTextColor(vibrantCard)
+            LyricsAdaptivePalette(
+                accentColor = accentColor,
+                sheetBaseBg = vibrantCard,
+                sheetTopGlow = vibrantCard,
+                sheetBottomBg = lerp(vibrantCard, Color.Black, 0.14f),
+                panelSurfaceBg = lerp(vibrantCard, Color.Black, 0.28f),
+                menuSurfaceBg = lerp(vibrantCard, Color.Black, 0.36f),
+                resultCardBg = lerp(vibrantCard, Color.Black, 0.22f),
+                primaryFg = cardFg,
+                secondaryFg = cardFg.copy(alpha = 0.74f),
+                brightAccentText = cardFg,
+                onAccentContent = ThemePalette.bestContrastingTextColor(accentColor)
+            )
+        }
+
+        UiDesignPreset.LIQUID_GLASS -> {
+            val topColor = extractedDynamicColors?.gradientTopColor
+                ?: lerp(Color(0xFF1E1938), themePrimary, 0.24f)
+            val midColor = extractedDynamicColors?.gradientMidColor
+                ?: lerp(Color(0xFF14182D), MaterialTheme.colorScheme.secondary, 0.18f)
+            val bottomColor = extractedDynamicColors?.gradientBottomColor ?: Color(0xFF090B12)
+            LyricsAdaptivePalette(
+                accentColor = Color.White,
+                sheetBaseBg = midColor,
+                sheetTopGlow = topColor,
+                sheetBottomBg = bottomColor,
+                panelSurfaceBg = Color.White.copy(alpha = 0.14f),
+                menuSurfaceBg = lerp(midColor, Color(0xFF181C2B), 0.78f),
+                resultCardBg = Color.White.copy(alpha = 0.10f),
+                primaryFg = Color.White,
+                secondaryFg = Color.White.copy(alpha = 0.76f),
+                brightAccentText = Color.White,
+                onAccentContent = Color(0xFF12141C)
+            )
+        }
+
+        UiDesignPreset.DARK_TUBE -> {
+            LyricsAdaptivePalette(
+                accentColor = themePrimary,
+                sheetBaseBg = Color.Black,
+                sheetTopGlow = Color(0xFF0D0D0D),
+                sheetBottomBg = Color.Black,
+                panelSurfaceBg = Color(0xFF181818),
+                menuSurfaceBg = Color(0xFF1E1E1E),
+                resultCardBg = Color(0xFF141414),
+                primaryFg = Color.White,
+                secondaryFg = Color(0xFFA8A8A8),
+                brightAccentText = Color.White,
+                onAccentContent = ThemePalette.bestContrastingTextColor(themePrimary)
+            )
+        }
+
+        UiDesignPreset.DAVOO_ORIGINAL -> {
+            val sheetBaseBg = if (dynamicArtworkColorsEnabled) {
+                dynamicBackdropBase
+            } else {
+                MaterialTheme.colorScheme.background
+            }
+            val sheetTopGlow = if (dynamicArtworkColorsEnabled) {
+                lerp(dynamicBackdropBase, accentColor, 0.24f)
+            } else {
+                lerp(MaterialTheme.colorScheme.background, accentColor, 0.14f)
+            }
+            val sheetBottomBg = if (dynamicArtworkColorsEnabled) {
+                lerp(Color(0xFF080A0F), dynamicBackdropBase, 0.55f)
+            } else {
+                MaterialTheme.colorScheme.background
+            }
+            val panelSurfaceBg = if (dynamicArtworkColorsEnabled) {
+                lerp(dynamicBackdropBase, Color(0xFF1A1F2B), 0.45f)
+            } else {
+                MaterialTheme.colorScheme.surfaceContainer
+            }
+            val menuSurfaceBg = if (dynamicArtworkColorsEnabled) {
+                lerp(dynamicBackdropBase, Color(0xFF1D2330), 0.50f)
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerHigh
+            }
+            val resultCardBg = if (dynamicArtworkColorsEnabled) {
+                lerp(dynamicBackdropBase, Color(0xFF121620), 0.55f)
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerLow
+            }
+            val primaryFg = if (dynamicArtworkColorsEnabled) {
+                Color.White
+            } else {
+                MaterialTheme.colorScheme.onBackground
+            }
+            val secondaryFg = if (dynamicArtworkColorsEnabled) {
+                Color.White.copy(alpha = 0.72f)
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            }
+            val brightAccentText = if (dynamicArtworkColorsEnabled) {
+                lerp(accentColor, Color.White, 0.28f)
+            } else {
+                ThemePalette.ensureMinimumContrast(accentColor, sheetBaseBg, minRatio = 3.5f)
+            }
+            val onAccentContent = ThemePalette.bestContrastingTextColor(accentColor)
+
+            LyricsAdaptivePalette(
+                accentColor = accentColor,
+                sheetBaseBg = sheetBaseBg,
+                sheetTopGlow = sheetTopGlow,
+                sheetBottomBg = sheetBottomBg,
+                panelSurfaceBg = panelSurfaceBg,
+                menuSurfaceBg = menuSurfaceBg,
+                resultCardBg = resultCardBg,
+                primaryFg = primaryFg,
+                secondaryFg = secondaryFg,
+                brightAccentText = brightAccentText,
+                onAccentContent = onAccentContent
+            )
+        }
+    }
 }
 
 @Composable
@@ -343,10 +429,13 @@ fun LyricsBottomSheet(
     onLoadRawLyrics: (suspend () -> String)? = null,
     onSaveEditedLyrics: (suspend (String) -> Unit)? = null,
     onForceReloadLyrics: (suspend () -> Unit)? = null,
-    landscapeLyricsEnabled: Boolean = true
+    landscapeLyricsEnabled: Boolean = true,
+    onSkipPrevious: (() -> Unit)? = null,
+    onSkipNext: (() -> Unit)? = null
 ) {
     BackHandler(onBack = onDismiss)
 
+    val designPreset = LocalUiCustomization.current.designPreset
     val palette = rememberLyricsAdaptivePalette(
         track = track,
         dynamicArtworkColorsEnabled = dynamicArtworkColorsEnabled,
@@ -480,8 +569,7 @@ fun LyricsBottomSheet(
                             color = palette.secondaryFg,
                             textAlign = TextAlign.Center,
                             maxLines = 1,
-                            softWrap = false,
-                            modifier = Modifier.basicMarquee()
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
 
@@ -493,9 +581,13 @@ fun LyricsBottomSheet(
                         isPlaying = isPlaying,
                         accentColor = palette.accentColor,
                         onAccentContent = palette.onAccentContent,
+                        primaryFg = palette.primaryFg,
                         secondaryFg = palette.secondaryFg,
+                        designPreset = designPreset,
                         onSeekTo = onSeekTo,
-                        onTogglePlayPause = onTogglePlayPause
+                        onTogglePlayPause = onTogglePlayPause,
+                        onSkipPrevious = onSkipPrevious,
+                        onSkipNext = onSkipNext
                     )
                 }
 
@@ -600,8 +692,7 @@ fun LyricsBottomSheet(
                             color = palette.secondaryFg,
                             textAlign = TextAlign.Center,
                             maxLines = 1,
-                            softWrap = false,
-                            modifier = Modifier.basicMarquee()
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                     if (onShareSnippet != null) {
@@ -678,9 +769,13 @@ fun LyricsBottomSheet(
                     isPlaying = isPlaying,
                     accentColor = palette.accentColor,
                     onAccentContent = palette.onAccentContent,
+                    primaryFg = palette.primaryFg,
                     secondaryFg = palette.secondaryFg,
+                    designPreset = designPreset,
                     onSeekTo = onSeekTo,
-                    onTogglePlayPause = onTogglePlayPause
+                    onTogglePlayPause = onTogglePlayPause,
+                    onSkipPrevious = onSkipPrevious,
+                    onSkipNext = onSkipNext
                 )
             }
         }
@@ -3560,19 +3655,60 @@ private fun SyncedLyricsList(
     brightAccentText: Color,
     onSeekLine: (Long) -> Unit
 ) {
+    val designPreset = LocalUiCustomization.current.designPreset
     val lineClipShape = remember { RoundedCornerShape(10.dp) }
-    val inactivePrimaryColor = remember(primaryFg, lyrics.isSynced) {
-        primaryFg.copy(alpha = if (lyrics.isSynced) 0.44f else 0.86f)
+    val inactivePrimaryColor = remember(primaryFg, lyrics.isSynced, designPreset) {
+        when {
+            !lyrics.isSynced -> primaryFg.copy(alpha = 0.88f)
+            designPreset == UiDesignPreset.STREAM_GREEN -> primaryFg.copy(alpha = 0.40f)
+            designPreset == UiDesignPreset.LIQUID_GLASS -> Color.White.copy(alpha = 0.36f)
+            designPreset == UiDesignPreset.DARK_TUBE -> Color.White.copy(alpha = 0.44f)
+            else -> primaryFg.copy(alpha = 0.44f)
+        }
     }
-    val inactiveTranslatedColor = remember(brightAccentText, lyrics.isSynced) {
-        brightAccentText.copy(alpha = if (lyrics.isSynced) 0.45f else 0.72f)
+    val inactiveTranslatedColor = remember(brightAccentText, lyrics.isSynced, designPreset) {
+        val alpha = when {
+            !lyrics.isSynced -> 0.72f
+            designPreset == UiDesignPreset.LIQUID_GLASS -> 0.36f
+            designPreset == UiDesignPreset.STREAM_GREEN -> 0.40f
+            else -> 0.45f
+        }
+        brightAccentText.copy(alpha = alpha)
     }
-    val lineTextStyle = if (lyrics.isSynced) {
-        MaterialTheme.typography.titleLarge
-    } else {
-        MaterialTheme.typography.titleMedium
+    val lineTextStyle = when (designPreset) {
+        UiDesignPreset.STREAM_GREEN -> if (lyrics.isSynced) {
+            MaterialTheme.typography.headlineSmall.copy(fontSize = 24.sp, lineHeight = 31.sp)
+        } else {
+            MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp, lineHeight = 28.sp)
+        }
+        UiDesignPreset.LIQUID_GLASS -> if (lyrics.isSynced) {
+            MaterialTheme.typography.headlineMedium.copy(fontSize = 26.sp, lineHeight = 34.sp)
+        } else {
+            MaterialTheme.typography.titleLarge.copy(fontSize = 21.sp, lineHeight = 29.sp)
+        }
+        UiDesignPreset.DARK_TUBE -> if (lyrics.isSynced) {
+            MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp, lineHeight = 30.sp)
+        } else {
+            MaterialTheme.typography.titleMedium.copy(lineHeight = 26.sp)
+        }
+        UiDesignPreset.DAVOO_ORIGINAL -> if (lyrics.isSynced) {
+            MaterialTheme.typography.titleLarge
+        } else {
+            MaterialTheme.typography.titleMedium
+        }
     }
-    val lineFontWeight = if (lyrics.isSynced) FontWeight.Bold else FontWeight.Medium
+    val lineFontWeight = when (designPreset) {
+        UiDesignPreset.STREAM_GREEN -> if (lyrics.isSynced) FontWeight.ExtraBold else FontWeight.Bold
+        UiDesignPreset.LIQUID_GLASS -> FontWeight.Bold
+        UiDesignPreset.DARK_TUBE -> if (lyrics.isSynced) FontWeight.Bold else FontWeight.Medium
+        UiDesignPreset.DAVOO_ORIGINAL -> if (lyrics.isSynced) FontWeight.Bold else FontWeight.Medium
+    }
+    val lineSpacing = when (designPreset) {
+        UiDesignPreset.STREAM_GREEN -> 18.dp
+        UiDesignPreset.LIQUID_GLASS -> 20.dp
+        UiDesignPreset.DARK_TUBE -> 14.dp
+        UiDesignPreset.DAVOO_ORIGINAL -> 16.dp
+    }
     val translatedTextStyle = if (lyrics.isSynced) {
         MaterialTheme.typography.bodyLarge
     } else {
@@ -3596,7 +3732,7 @@ private fun SyncedLyricsList(
                 top = 24.dp,
                 bottom = bottomReadingPad
             ),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(lineSpacing)
         ) {
             itemsIndexed(
                 items = lyrics.lines,
@@ -3621,7 +3757,14 @@ private fun SyncedLyricsList(
                     modifier = Modifier
                         .fillMaxWidth()
                         .then(clickableMod)
-                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                        .then(
+                            if (designPreset == UiDesignPreset.DARK_TUBE && lyrics.isSynced && isActive) {
+                                Modifier.background(Color.White.copy(alpha = 0.08f), lineClipShape)
+                            } else {
+                                Modifier
+                            }
+                        )
+                        .padding(horizontal = if (designPreset == UiDesignPreset.DARK_TUBE) 10.dp else 6.dp, vertical = 4.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     val primaryText = when {
@@ -3636,7 +3779,8 @@ private fun SyncedLyricsList(
                         style = lineTextStyle,
                         fontWeight = lineFontWeight,
                         activeColor = primaryFg,
-                        inactiveColor = inactivePrimaryColor
+                        inactiveColor = inactivePrimaryColor,
+                        designPreset = designPreset
                     )
                     if (!cleanTranslatedLine.isNullOrBlank() &&
                         displayMode == LyricsDisplayMode.BILINGUAL &&
@@ -3664,28 +3808,57 @@ private fun StandardLyricLineText(
     style: androidx.compose.ui.text.TextStyle,
     fontWeight: FontWeight,
     activeColor: Color,
-    inactiveColor: Color
+    inactiveColor: Color,
+    designPreset: UiDesignPreset = UiDesignPreset.DAVOO_ORIGINAL
 ) {
     val targetColor = if (isActive) activeColor else inactiveColor
+    val animDuration = when (designPreset) {
+        UiDesignPreset.LIQUID_GLASS -> 320
+        UiDesignPreset.STREAM_GREEN -> 220
+        UiDesignPreset.DARK_TUBE -> 200
+        UiDesignPreset.DAVOO_ORIGINAL -> 240
+    }
     val animatedColor by animateColorAsState(
         targetValue = targetColor,
-        animationSpec = tween(durationMillis = 240),
+        animationSpec = tween(durationMillis = animDuration, easing = FastOutSlowInEasing),
         label = "standard_lrc_line_color"
     )
+    val inactiveScale = when (designPreset) {
+        UiDesignPreset.STREAM_GREEN -> 0.97f
+        UiDesignPreset.LIQUID_GLASS -> 0.92f
+        UiDesignPreset.DARK_TUBE -> 0.96f
+        UiDesignPreset.DAVOO_ORIGINAL -> 0.94f
+    }
     val animatedScale by animateFloatAsState(
-        targetValue = if (!isSynced || isActive) 1.0f else 0.94f,
-        animationSpec = tween(durationMillis = 240),
+        targetValue = if (!isSynced || isActive) 1.0f else inactiveScale,
+        animationSpec = tween(durationMillis = animDuration, easing = FastOutSlowInEasing),
         label = "standard_lrc_line_scale"
+    )
+    val animatedAlpha by animateFloatAsState(
+        targetValue = when {
+            !isSynced || isActive -> 1.0f
+            designPreset == UiDesignPreset.LIQUID_GLASS -> 0.56f
+            designPreset == UiDesignPreset.STREAM_GREEN -> 0.88f
+            else -> 1.0f
+        },
+        animationSpec = tween(durationMillis = animDuration, easing = FastOutSlowInEasing),
+        label = "standard_lrc_line_alpha"
     )
     Text(
         text = text,
         style = style,
-        fontWeight = fontWeight,
+        fontWeight = if (designPreset == UiDesignPreset.DARK_TUBE && isSynced && !isActive) {
+            FontWeight.Medium
+        } else {
+            fontWeight
+        },
+        textAlign = TextAlign.Start,
         color = animatedColor,
         modifier = if (isSynced) {
             Modifier.graphicsLayer {
                 scaleX = animatedScale
                 scaleY = animatedScale
+                alpha = animatedAlpha
                 transformOrigin = TransformOrigin(0f, 0.5f)
             }
         } else {
@@ -3709,7 +3882,7 @@ private fun computeActiveLyricLineIndex(
 }
 
 @Composable
-private fun LyricsScrubberSection(
+internal fun LyricsScrubberSection(
     trackId: String,
     fallbackPositionMs: Long,
     fallbackDurationMs: Long,
@@ -3717,9 +3890,13 @@ private fun LyricsScrubberSection(
     isPlaying: Boolean,
     accentColor: Color,
     onAccentContent: Color,
+    primaryFg: Color = Color.White,
     secondaryFg: Color,
+    designPreset: UiDesignPreset = UiDesignPreset.DAVOO_ORIGINAL,
     onSeekTo: (Long) -> Unit,
-    onTogglePlayPause: (() -> Unit)?
+    onTogglePlayPause: (() -> Unit)?,
+    onSkipPrevious: (() -> Unit)? = null,
+    onSkipNext: (() -> Unit)? = null
 ) {
     val livePos = livePositionFlow?.collectAsStateWithLifecycle()?.value
     val resolvedPositionMs = livePos?.positionMs ?: fallbackPositionMs
@@ -3733,30 +3910,145 @@ private fun LyricsScrubberSection(
         (resolvedPositionMs.toFloat() / totalDurationMs.toFloat()).coerceIn(0f, 1f)
     }
 
+    val trackActiveColor = when (designPreset) {
+        UiDesignPreset.STREAM_GREEN -> primaryFg
+        UiDesignPreset.LIQUID_GLASS -> Color.White
+        UiDesignPreset.DARK_TUBE -> accentColor
+        UiDesignPreset.DAVOO_ORIGINAL -> accentColor
+    }
+    val trackInactiveColor = when (designPreset) {
+        UiDesignPreset.STREAM_GREEN -> primaryFg.copy(alpha = 0.28f)
+        UiDesignPreset.LIQUID_GLASS -> Color.White.copy(alpha = 0.26f)
+        UiDesignPreset.DARK_TUBE -> Color.White.copy(alpha = 0.24f)
+        UiDesignPreset.DAVOO_ORIGINAL -> accentColor.copy(alpha = 0.24f)
+    }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("lyrics_playback_progress_bar")
     ) {
-        Slider(
-            value = progressFraction,
-            onValueChange = { fraction ->
-                isScrubbing = true
-                scrubFraction = fraction
-            },
-            onValueChangeFinished = {
-                onSeekTo((scrubFraction * totalDurationMs).toLong())
-                isScrubbing = false
-            },
-            colors = SliderDefaults.colors(
-                thumbColor = accentColor,
-                activeTrackColor = accentColor,
-                inactiveTrackColor = accentColor.copy(alpha = 0.24f)
-            ),
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("lyrics_playback_slider")
-        )
+        when (designPreset) {
+            UiDesignPreset.LIQUID_GLASS -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(30.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Canvas(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                    ) {
+                        val w = size.width
+                        val h = size.height
+                        val r = CornerRadius(h / 2f, h / 2f)
+                        drawRoundRect(
+                            color = trackInactiveColor,
+                            topLeft = Offset.Zero,
+                            size = Size(w, h),
+                            cornerRadius = r
+                        )
+                        val activeW = (w * progressFraction).coerceIn(0f, w)
+                        if (activeW > 0f) {
+                            drawRoundRect(
+                                color = trackActiveColor,
+                                topLeft = Offset.Zero,
+                                size = Size(activeW.coerceAtLeast(h.coerceAtMost(w)), h),
+                                cornerRadius = r
+                            )
+                        }
+                    }
+                    Slider(
+                        value = progressFraction,
+                        onValueChange = { fraction ->
+                            isScrubbing = true
+                            scrubFraction = fraction
+                        },
+                        onValueChangeFinished = {
+                            onSeekTo((scrubFraction * totalDurationMs).toLong())
+                            isScrubbing = false
+                        },
+                        colors = SliderDefaults.colors(
+                            thumbColor = Color.Transparent,
+                            activeTrackColor = Color.Transparent,
+                            inactiveTrackColor = Color.Transparent
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("lyrics_playback_slider")
+                    )
+                }
+            }
+
+            UiDesignPreset.DARK_TUBE -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(28.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Canvas(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(if (isScrubbing) 6.dp else 3.dp)
+                    ) {
+                        val w = size.width
+                        val h = size.height
+                        drawRect(color = trackInactiveColor, topLeft = Offset.Zero, size = Size(w, h))
+                        val activeW = (w * progressFraction).coerceIn(0f, w)
+                        if (activeW > 0f) {
+                            drawRect(color = trackActiveColor, topLeft = Offset.Zero, size = Size(activeW, h))
+                        }
+                    }
+                    Slider(
+                        value = progressFraction,
+                        onValueChange = { fraction ->
+                            isScrubbing = true
+                            scrubFraction = fraction
+                        },
+                        onValueChangeFinished = {
+                            onSeekTo((scrubFraction * totalDurationMs).toLong())
+                            isScrubbing = false
+                        },
+                        colors = SliderDefaults.colors(
+                            thumbColor = Color.Transparent,
+                            activeTrackColor = Color.Transparent,
+                            inactiveTrackColor = Color.Transparent
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("lyrics_playback_slider")
+                    )
+                }
+            }
+
+            UiDesignPreset.STREAM_GREEN,
+            UiDesignPreset.DAVOO_ORIGINAL -> {
+                Slider(
+                    value = progressFraction,
+                    onValueChange = { fraction ->
+                        isScrubbing = true
+                        scrubFraction = fraction
+                    },
+                    onValueChangeFinished = {
+                        onSeekTo((scrubFraction * totalDurationMs).toLong())
+                        isScrubbing = false
+                    },
+                    colors = SliderDefaults.colors(
+                        thumbColor = trackActiveColor,
+                        activeTrackColor = trackActiveColor,
+                        inactiveTrackColor = trackInactiveColor
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("lyrics_playback_slider")
+                )
+            }
+        }
+
+        val displayedPos = if (isScrubbing) (scrubFraction * totalDurationMs).toLong() else resolvedPositionMs
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -3764,30 +4056,56 @@ private fun LyricsScrubberSection(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            val displayedPos = if (isScrubbing) (scrubFraction * totalDurationMs).toLong() else resolvedPositionMs
             Text(
                 text = formatDuration(displayedPos),
                 style = MaterialTheme.typography.labelSmall,
                 color = secondaryFg
             )
-            if (onTogglePlayPause != null) {
-                Surface(
-                    onClick = onTogglePlayPause,
-                    shape = CircleShape,
-                    color = accentColor,
-                    modifier = Modifier
-                        .size(34.dp)
-                        .testTag("lyrics_play_pause_button")
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
+            if (designPreset != UiDesignPreset.DARK_TUBE && onTogglePlayPause != null) {
+                if (designPreset == UiDesignPreset.LIQUID_GLASS) {
+                    IconButton(
+                        onClick = onTogglePlayPause,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("lyrics_play_pause_button")
+                    ) {
                         Icon(
                             imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                             contentDescription = stringResource(
                                 if (isPlaying) R.string.action_pause else R.string.action_play
                             ),
-                            tint = onAccentContent,
-                            modifier = Modifier.size(20.dp)
+                            tint = Color.White,
+                            modifier = Modifier.size(32.dp)
                         )
+                    }
+                } else {
+                    val btnBg = if (designPreset == UiDesignPreset.STREAM_GREEN) primaryFg else accentColor
+                    val btnFg = if (designPreset == UiDesignPreset.STREAM_GREEN) {
+                        ThemePalette.bestContrastingTextColor(primaryFg)
+                    } else {
+                        onAccentContent
+                    }
+                    Surface(
+                        onClick = onTogglePlayPause,
+                        shape = CircleShape,
+                        color = btnBg,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("lyrics_play_pause_button")
+                    ) {
+                        Box(
+                            modifier = Modifier.size(if (designPreset == UiDesignPreset.STREAM_GREEN) 46.dp else 40.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                contentDescription = stringResource(
+                                    if (isPlaying) R.string.action_pause else R.string.action_play
+                                ),
+                                tint = btnFg,
+                                modifier = Modifier.size(if (designPreset == UiDesignPreset.STREAM_GREEN) 26.dp else 22.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -3795,6 +4113,90 @@ private fun LyricsScrubberSection(
                 text = formatDuration(totalDurationMs),
                 style = MaterialTheme.typography.labelSmall,
                 color = secondaryFg
+            )
+        }
+
+        if (designPreset == UiDesignPreset.DARK_TUBE && onTogglePlayPause != null) {
+            LyricsTransportBar(
+                isPlaying = isPlaying,
+                iconTint = Color.White,
+                playContainerColor = Color.White,
+                playContentColor = ThemePalette.ensureMinimumContrast(accentColor, Color.White, 3.0f),
+                onTogglePlayPause = onTogglePlayPause,
+                onSkipPrevious = onSkipPrevious ?: { onSeekTo((resolvedPositionMs - 10_000L).coerceAtLeast(0L)) },
+                onSkipNext = onSkipNext ?: { onSeekTo((resolvedPositionMs + 10_000L).coerceAtMost(totalDurationMs)) },
+                useSeekStepIcons = onSkipPrevious == null && onSkipNext == null
+            )
+        }
+    }
+}
+
+@Composable
+internal fun LyricsTransportBar(
+    isPlaying: Boolean,
+    iconTint: Color,
+    playContainerColor: Color,
+    playContentColor: Color,
+    onTogglePlayPause: () -> Unit,
+    onSkipPrevious: () -> Unit,
+    onSkipNext: () -> Unit,
+    useSeekStepIcons: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(top = 4.dp, bottom = 2.dp)
+            .testTag("lyrics_dark_tube_transport_bar"),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        IconButton(
+            onClick = onSkipPrevious,
+            modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .testTag("lyrics_prev_button")
+        ) {
+            Icon(
+                imageVector = if (useSeekStepIcons) Icons.Rounded.Replay10 else Icons.Rounded.SkipPrevious,
+                contentDescription = stringResource(R.string.action_previous_track),
+                tint = iconTint,
+                modifier = Modifier.size(32.dp)
+            )
+        }
+        Surface(
+            onClick = onTogglePlayPause,
+            shape = CircleShape,
+            color = playContainerColor,
+            modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .testTag("lyrics_play_pause_button")
+        ) {
+            Box(
+                modifier = Modifier.size(54.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                    contentDescription = stringResource(
+                        if (isPlaying) R.string.action_pause else R.string.action_play
+                    ),
+                    tint = playContentColor,
+                    modifier = Modifier.size(30.dp)
+                )
+            }
+        }
+        IconButton(
+            onClick = onSkipNext,
+            modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .testTag("lyrics_next_button")
+        ) {
+            Icon(
+                imageVector = if (useSeekStepIcons) Icons.Rounded.Forward10 else Icons.Rounded.SkipNext,
+                contentDescription = stringResource(R.string.action_next_track),
+                tint = iconTint,
+                modifier = Modifier.size(32.dp)
             )
         }
     }

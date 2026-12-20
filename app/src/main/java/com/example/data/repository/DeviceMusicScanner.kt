@@ -259,7 +259,9 @@ class DeviceMusicScanner(private val context: Context) {
                                 rawTrack > 0 -> rawTrack
                                 else -> fallbackTags?.trackNumber?.takeIf { it > 0 } ?: 0
                             }
-                            val mediaStoreDisc = if (discCol >= 0) cursor.getInt(discCol) else 0
+                            val mediaStoreDisc = if (discCol >= 0) {
+                                parseDiscNumber(cursor.getString(discCol))
+                            } else 0
                             val cleanDiscNumber = when {
                                 mediaStoreDisc > 0 -> mediaStoreDisc
                                 rawTrack >= 1000 -> rawTrack / 1000
@@ -672,10 +674,8 @@ class DeviceMusicScanner(private val context: Context) {
             val trackRaw = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_CD_TRACK_NUMBER)
             val trackNumber = parseTrackNumber(trackRaw)
             val packedTrack = trackRaw?.substringBefore('/')?.trim()?.toIntOrNull() ?: 0
-            val discNumber = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DISC_NUMBER)
-                    ?.toIntOrNull()?.takeIf { it > 0 }
-            } else null
+            val discRaw = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DISC_NUMBER)
+            val discNumber = parseDiscNumber(discRaw).takeIf { it > 0 }
             val durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
                 ?.toLongOrNull()
                 ?.coerceAtLeast(0L) ?: 0L
@@ -711,6 +711,14 @@ class DeviceMusicScanner(private val context: Context) {
         val beforeSlash = raw.substringBefore('/').trim()
         val value = beforeSlash.toIntOrNull()?.takeIf { it > 0 } ?: return 0
         return if (value >= 1000) value % 1000 else value
+    }
+
+    private fun parseDiscNumber(raw: String?): Int {
+        if (raw.isNullOrBlank()) return 0
+        val beforeSlash = raw.trim().substringBefore('/').trim()
+        beforeSlash.toIntOrNull()?.takeIf { it > 0 }?.let { return it }
+        val digits = Regex("(\\d+)").find(beforeSlash)?.groupValues?.getOrNull(1)
+        return digits?.toIntOrNull()?.takeIf { it > 0 } ?: 0
     }
 
     private fun defaultMimeFor(format: AudioFormat): String = when (format) {

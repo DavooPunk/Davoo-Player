@@ -117,6 +117,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.navigation.NavDestination
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
@@ -135,6 +143,7 @@ import com.example.model.AudioFormat
 import com.example.model.AudioTrack
 import com.example.model.AudioTrackMetadata
 import com.example.model.ArtistGroup
+import com.example.model.BottomChromeStyle
 import com.example.model.LyricsData
 import com.example.model.NavTabId
 import com.example.model.PlaylistSummary
@@ -146,6 +155,7 @@ import com.example.playback.orderTracksByDiscAndTrack
 import com.example.model.SmartPlaylistType
 import com.example.model.UiConfigImportResult
 import com.example.model.UiCustomizationConfig
+import com.example.model.UiDesignPreset
 import com.example.share.ShareExportUiState
 import com.example.ui.components.AppearanceCustomizationSheet
 import com.example.ui.components.AlbumMetadataEdit
@@ -183,6 +193,8 @@ import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.StatisticsScreen
 import com.example.ui.screens.SmartPlaylistDetailScreen
 import com.example.ui.theme.ArtworkColorExtractor
+import com.example.ui.theme.DesignPresetVisualTokens
+import com.example.ui.theme.LocalDesignTokens
 import com.example.ui.theme.ThemePalette
 import com.example.ui.theme.UiIconProvider
 import com.example.ui.viewmodel.SonoraUiState
@@ -310,7 +322,11 @@ fun SonoraApp(
     val albumPlaybackCategories = remember(uiState.albums) {
         uiState.albums.map { album ->
             PlaybackCategory(
-                id = "album:${album.artist}:${album.albumName}",
+                id = if (album.albumId > 0L) {
+                    "album:${album.albumId}:${album.albumName}"
+                } else {
+                    "album:${album.artist}:${album.albumName}"
+                },
                 title = album.albumName,
                 tracks = orderTracksByDiscAndTrack(album.tracks)
             )
@@ -1107,6 +1123,52 @@ fun SonoraApp(
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val isWideScreen = maxWidth >= 600.dp
+        val bottomChromeStyle = uiCustomization.bottomChromeStyle
+        val designPreset = uiCustomization.designPreset
+        val designTokens = LocalDesignTokens.current
+        val isFloatingChrome = bottomChromeStyle == BottomChromeStyle.LIQUID_GLASS_FLOATING ||
+            bottomChromeStyle == BottomChromeStyle.PILL_FLOATING
+        val hasCurrentTrack by remember { derivedStateOf { playbackState.currentTrack != null } }
+        val showBottomNav = !isWideScreen && !isSettings
+        val showFloatingOverlay = !isNowPlaying && isFloatingChrome
+        val navBarInsetBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+        val floatingBottomPadding = if (showFloatingOverlay) {
+            val navChromeHeight = if (showBottomNav) {
+                when (bottomChromeStyle) {
+                    BottomChromeStyle.LIQUID_GLASS_FLOATING -> 76.dp
+                    BottomChromeStyle.PILL_FLOATING -> 74.dp
+                    else -> 0.dp
+                }
+            } else {
+                0.dp
+            }
+            val miniPlayerHeight = if (hasCurrentTrack) 78.dp else 0.dp
+            navBarInsetBottom + navChromeHeight + miniPlayerHeight + 8.dp
+        } else {
+            0.dp
+        }
+        val bottomContentPadding = remember(floatingBottomPadding) {
+            PaddingValues(bottom = floatingBottomPadding)
+        }
+        val openNowPlaying: () -> Unit = remember(navController) {
+            {
+                navController.navigate(Route.NowPlaying) {
+                    launchSingleTop = true
+                }
+            }
+        }
+        val onNavigateDestination: (TopDestination) -> Unit = remember(navController, viewModel) {
+            { dest ->
+                viewModel.closeGlobalSearch()
+                navController.navigate(dest.route) {
+                    popUpTo(navController.graph.findStartDestination().id) {
+                        saveState = true
+                    }
+                    launchSingleTop = true
+                    restoreState = true
+                }
+            }
+        }
 
         Row(modifier = Modifier.fillMaxSize()) {
             if (isWideScreen && !isNowPlaying) {
@@ -1116,29 +1178,10 @@ fun SonoraApp(
                 ) {
                     Spacer(modifier = Modifier.weight(1f))
                     visibleNavDestinations.forEach { dest ->
-                        val selected = when (dest.route) {
-                            Route.Library -> currentDestination?.hasRoute<Route.Library>() == true
-                            Route.Albums -> currentDestination?.hasRoute<Route.Albums>() == true ||
-                                currentDestination?.hasRoute<Route.AlbumDetail>() == true ||
-                                currentDestination?.hasRoute<Route.ArtistDetail>() == true
-                            Route.Playlists -> currentDestination?.hasRoute<Route.Playlists>() == true ||
-                                currentDestination?.hasRoute<Route.PlaylistDetail>() == true ||
-                                currentDestination?.hasRoute<Route.SmartPlaylistDetail>() == true
-                            Route.Statistics -> currentDestination?.hasRoute<Route.Statistics>() == true
-                            else -> false
-                        }
+                        val selected = isTopDestinationSelected(currentDestination, dest.route)
                         NavigationRailItem(
                             selected = selected,
-                            onClick = {
-                                viewModel.closeGlobalSearch()
-                                navController.navigate(dest.route) {
-                                    popUpTo(navController.graph.findStartDestination().id) {
-                                        saveState = true
-                                    }
-                                    launchSingleTop = true
-                                    restoreState = true
-                                }
-                            },
+                            onClick = { onNavigateDestination(dest) },
                             icon = {
                                 Icon(
                                     imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
@@ -1149,8 +1192,7 @@ fun SonoraApp(
                                 Text(
                                     text = stringResource(dest.labelRes),
                                     maxLines = 1,
-                                    softWrap = false,
-                                    modifier = Modifier.basicMarquee()
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             },
                             modifier = Modifier.testTag(dest.testTag)
@@ -1164,109 +1206,38 @@ fun SonoraApp(
                 modifier = Modifier.weight(1f),
                 containerColor = MaterialTheme.colorScheme.background,
                 contentWindowInsets = if (isNowPlaying) WindowInsets(0, 0, 0, 0) else WindowInsets.statusBars,
-                snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-                bottomBar = {
-                    if (!isNowPlaying) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .let { if (isWideScreen || isSettings) it.navigationBarsPadding() else it },
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            AnimatedVisibility(
-                                visible = playbackState.currentTrack != null,
-                                enter = slideInVertically(
-                                    animationSpec = tween(220, easing = FastOutSlowInEasing)
-                                ) { it } + fadeIn(animationSpec = tween(180, easing = FastOutSlowInEasing)),
-                                exit = slideOutVertically(
-                                    animationSpec = tween(200, easing = FastOutSlowInEasing)
-                                ) { it } + fadeOut(animationSpec = tween(150, easing = FastOutSlowInEasing))
-                            ) {
-                                val player = activePlayer
-                                val openNowPlaying = {
-                                    navController.navigate(Route.NowPlaying) {
-                                        launchSingleTop = true
-                                    }
-                                }
-                                if (player != null) {
-                                    Media3FloatingBottomBar(
-                                        player = player,
-                                        accentOverride = dynamicBottomBarAccent,
-                                        onOpenNowPlaying = openNowPlaying,
-                                        onSkipNext = viewModel::skipNext,
-                                        onSkipPrevious = viewModel::skipPrevious,
-                                        modifier = Modifier
-                                            .widthIn(max = 680.dp)
-                                            .padding(horizontal = 14.dp, vertical = 10.dp)
-                                    )
-                                } else if (playbackState.currentTrack != null) {
-                                    MiniPlayerBar(
-                                        playbackState = playbackState,
-                                        onOpenNowPlaying = openNowPlaying,
-                                        onTogglePlayPause = viewModel::togglePlayPause,
-                                        onSkipNext = viewModel::skipNext,
-                                        onSkipPrevious = viewModel::skipPrevious,
-                                        modifier = Modifier
-                                            .widthIn(max = 680.dp)
-                                            .padding(horizontal = 14.dp, vertical = 10.dp)
-                                    )
-                                }
-                            }
-
-                            if (!isWideScreen && !isSettings) {
-                                NavigationBar(
-                                    containerColor = MaterialTheme.colorScheme.surface,
-                                    tonalElevation = 0.dp
-                                ) {
-                                    visibleNavDestinations.forEach { dest ->
-                                        val selected = when (dest.route) {
-                                            Route.Library -> currentDestination?.hasRoute<Route.Library>() == true
-                                            Route.Albums -> currentDestination?.hasRoute<Route.Albums>() == true ||
-                                                currentDestination?.hasRoute<Route.AlbumDetail>() == true ||
-                                                currentDestination?.hasRoute<Route.ArtistDetail>() == true
-                                            Route.Playlists -> currentDestination?.hasRoute<Route.Playlists>() == true ||
-                                                currentDestination?.hasRoute<Route.PlaylistDetail>() == true ||
-                                                currentDestination?.hasRoute<Route.SmartPlaylistDetail>() == true
-                                            Route.Statistics -> currentDestination?.hasRoute<Route.Statistics>() == true
-                                            else -> false
-                                        }
-                                        NavigationBarItem(
-                                            selected = selected,
-                                            onClick = {
-                                                viewModel.closeGlobalSearch()
-                                                navController.navigate(dest.route) {
-                                                    popUpTo(navController.graph.findStartDestination().id) {
-                                                        saveState = true
-                                                    }
-                                                    launchSingleTop = true
-                                                    restoreState = true
-                                                }
-                                            },
-                                            icon = {
-                                                Icon(
-                                                    imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
-                                                    contentDescription = stringResource(dest.labelRes)
-                                                )
-                                            },
-                                            label = {
-                                                Text(
-                                                    text = stringResource(dest.labelRes),
-                                                    maxLines = 1,
-                                                    softWrap = false,
-                                                    modifier = Modifier.basicMarquee()
-                                                )
-                                            },
-                                            colors = NavigationBarItemDefaults.colors(
-                                                selectedIconColor = MaterialTheme.colorScheme.primary,
-                                                selectedTextColor = MaterialTheme.colorScheme.primary,
-                                                indicatorColor = MaterialTheme.colorScheme.primaryContainer
-                                            ),
-                                            modifier = Modifier.testTag(dest.testTag)
-                                        )
-                                    }
-                                }
-                            }
+                snackbarHost = {
+                    SnackbarHost(
+                        hostState = snackbarHostState,
+                        modifier = if (showFloatingOverlay) {
+                            Modifier.padding(bottom = floatingBottomPadding)
+                        } else {
+                            Modifier
                         }
+                    )
+                },
+                bottomBar = {
+                    if (!isNowPlaying && !isFloatingChrome) {
+                        SonoraBottomChrome(
+                            bottomChromeStyle = bottomChromeStyle,
+                            designPreset = designPreset,
+                            designTokens = designTokens,
+                            showBottomNav = showBottomNav,
+                            isWideScreen = isWideScreen,
+                            isSettings = isSettings,
+                            hasCurrentTrack = hasCurrentTrack,
+                            activePlayer = activePlayer,
+                            playbackState = playbackState,
+                            livePositionFlow = viewModel.playbackPosition,
+                            accentOverride = dynamicBottomBarAccent,
+                            visibleNavDestinations = visibleNavDestinations,
+                            currentDestination = currentDestination,
+                            onOpenNowPlaying = openNowPlaying,
+                            onSkipNext = viewModel::skipNext,
+                            onSkipPrevious = viewModel::skipPrevious,
+                            onTogglePlayPause = viewModel::togglePlayPause,
+                            onNavigateDestination = onNavigateDestination
+                        )
                     }
                 }
             ) { innerPadding ->
@@ -1279,8 +1250,6 @@ fun SonoraApp(
                         ),
                     contentAlignment = Alignment.TopCenter
                 ) {
-                    val bottomContentPadding = PaddingValues(bottom = 0.dp)
-
                     NavHost(
                         navController = navController,
                         startDestination = Route.Library,
@@ -1414,7 +1383,11 @@ fun SonoraApp(
                                 landscapeLyricsEnabled = landscapeLyricsEnabled,
                                 onToggleLandscapeLyrics = viewModel::setLandscapeLyricsEnabled,
                                 collectionLayoutPreferences = collectionLayoutPreferences,
-                                onUpdateCollectionLayoutPreferences = viewModel::updateCollectionLayoutPreferences
+                                onUpdateCollectionLayoutPreferences = viewModel::updateCollectionLayoutPreferences,
+                                selectedDesignPreset = uiCustomization.designPreset,
+                                onSelectDesignPreset = { preset ->
+                                    viewModel.updateUiCustomization(preset.applyTo(uiCustomization))
+                                }
                             )
                         }
 
@@ -1509,7 +1482,11 @@ fun SonoraApp(
                                     else PlaybackCategoryType.ARTIST_ALBUM,
                                     categories = albumScope,
                                     selectedTracks = selectedAlbum.tracks,
-                                    preferredCategoryId = "album:${selectedAlbum.artist}:${selectedAlbum.albumName}"
+                                    preferredCategoryId = if (selectedAlbum.albumId > 0L) {
+                                        "album:${selectedAlbum.albumId}:${selectedAlbum.albumName}"
+                                    } else {
+                                        "album:${selectedAlbum.artist}:${selectedAlbum.albumName}"
+                                    }
                                 )
                             }
                             AlbumDetailScreen(
@@ -1913,6 +1890,30 @@ fun SonoraApp(
                                 navController.navigate(Route.PlaylistDetail(playlistId))
                             },
                             onDeleteTrack = { track -> singleTrackPendingDeleteConfirm = track }
+                        )
+                    }
+
+                    if (showFloatingOverlay) {
+                        SonoraBottomChrome(
+                            bottomChromeStyle = bottomChromeStyle,
+                            designPreset = designPreset,
+                            designTokens = designTokens,
+                            showBottomNav = showBottomNav,
+                            isWideScreen = isWideScreen,
+                            isSettings = isSettings,
+                            hasCurrentTrack = hasCurrentTrack,
+                            activePlayer = activePlayer,
+                            playbackState = playbackState,
+                            livePositionFlow = viewModel.playbackPosition,
+                            accentOverride = dynamicBottomBarAccent,
+                            visibleNavDestinations = visibleNavDestinations,
+                            currentDestination = currentDestination,
+                            onOpenNowPlaying = openNowPlaying,
+                            onSkipNext = viewModel::skipNext,
+                            onSkipPrevious = viewModel::skipPrevious,
+                            onTogglePlayPause = viewModel::togglePlayPause,
+                            onNavigateDestination = onNavigateDestination,
+                            modifier = Modifier.align(Alignment.BottomCenter)
                         )
                     }
                 }
@@ -3028,12 +3029,7 @@ fun GlobalSearchOverlay(
                                             text = album.albumName,
                                             style = MaterialTheme.typography.titleSmall,
                                             maxLines = 1,
-                                            softWrap = false,
-                                            modifier = Modifier.basicMarquee(
-                                                iterations = Int.MAX_VALUE,
-                                                repeatDelayMillis = 1500,
-                                                velocity = 30.dp
-                                            )
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                         Text(
                                             text = stringResource(
@@ -3044,8 +3040,7 @@ fun GlobalSearchOverlay(
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 1,
-                                            softWrap = false,
-                                            modifier = Modifier.basicMarquee()
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                 }
@@ -3099,12 +3094,7 @@ fun GlobalSearchOverlay(
                                             text = artist.artistName,
                                             style = MaterialTheme.typography.titleSmall,
                                             maxLines = 1,
-                                            softWrap = false,
-                                            modifier = Modifier.basicMarquee(
-                                                iterations = Int.MAX_VALUE,
-                                                repeatDelayMillis = 1500,
-                                                velocity = 30.dp
-                                            )
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                         Text(
                                             text = stringResource(
@@ -3160,12 +3150,7 @@ fun GlobalSearchOverlay(
                                             text = playlist.name,
                                             style = MaterialTheme.typography.titleSmall,
                                             maxLines = 1,
-                                            softWrap = false,
-                                            modifier = Modifier.basicMarquee(
-                                                iterations = Int.MAX_VALUE,
-                                                repeatDelayMillis = 1500,
-                                                velocity = 30.dp
-                                            )
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                         Text(
                                             text = stringResource(
@@ -3220,3 +3205,431 @@ fun GlobalSearchOverlay(
         }
     }
 }
+
+private fun isTopDestinationSelected(currentDestination: NavDestination?, route: Route): Boolean {
+    return when (route) {
+        Route.Library -> currentDestination?.hasRoute<Route.Library>() == true
+        Route.Albums -> currentDestination?.hasRoute<Route.Albums>() == true ||
+            currentDestination?.hasRoute<Route.AlbumDetail>() == true ||
+            currentDestination?.hasRoute<Route.ArtistDetail>() == true
+        Route.Playlists -> currentDestination?.hasRoute<Route.Playlists>() == true ||
+            currentDestination?.hasRoute<Route.PlaylistDetail>() == true ||
+            currentDestination?.hasRoute<Route.SmartPlaylistDetail>() == true
+        Route.Statistics -> currentDestination?.hasRoute<Route.Statistics>() == true
+        else -> false
+    }
+}
+
+@Composable
+private fun SonoraBottomChrome(
+    bottomChromeStyle: BottomChromeStyle,
+    designPreset: UiDesignPreset,
+    designTokens: DesignPresetVisualTokens,
+    showBottomNav: Boolean,
+    isWideScreen: Boolean,
+    isSettings: Boolean,
+    hasCurrentTrack: Boolean,
+    activePlayer: androidx.media3.common.Player?,
+    playbackState: com.example.playback.PlaybackUiState,
+    livePositionFlow: kotlinx.coroutines.flow.StateFlow<com.example.playback.PlaybackPositionState>,
+    accentOverride: Color?,
+    visibleNavDestinations: List<TopDestination>,
+    currentDestination: NavDestination?,
+    onOpenNowPlaying: () -> Unit,
+    onSkipNext: () -> Unit,
+    onSkipPrevious: () -> Unit,
+    onTogglePlayPause: () -> Unit,
+    onNavigateDestination: (TopDestination) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val isFloating = bottomChromeStyle == BottomChromeStyle.LIQUID_GLASS_FLOATING ||
+        bottomChromeStyle == BottomChromeStyle.PILL_FLOATING
+    val isGlass = bottomChromeStyle == BottomChromeStyle.LIQUID_GLASS_FLOATING
+    val isDarkSurface = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .let { base ->
+                if (isFloating || isWideScreen || isSettings) base.navigationBarsPadding() else base
+            },
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        AnimatedVisibility(
+            visible = hasCurrentTrack,
+            enter = slideInVertically(
+                animationSpec = tween(220, easing = FastOutSlowInEasing)
+            ) { it } + fadeIn(animationSpec = tween(180, easing = FastOutSlowInEasing)),
+            exit = slideOutVertically(
+                animationSpec = tween(200, easing = FastOutSlowInEasing)
+            ) { it } + fadeOut(animationSpec = tween(150, easing = FastOutSlowInEasing))
+        ) {
+            val miniPlayerPadding = when {
+                isGlass -> Modifier.padding(horizontal = 14.dp, vertical = 0.dp)
+                isFloating -> Modifier.padding(horizontal = 14.dp, vertical = 0.dp)
+                bottomChromeStyle == BottomChromeStyle.CLASSIC_DOCKED -> Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                else -> Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+            }
+            if (activePlayer != null) {
+                Media3FloatingBottomBar(
+                    player = activePlayer,
+                    accentOverride = accentOverride,
+                    livePositionFlow = livePositionFlow,
+                    onOpenNowPlaying = onOpenNowPlaying,
+                    onSkipNext = onSkipNext,
+                    onSkipPrevious = onSkipPrevious,
+                    modifier = Modifier
+                        .widthIn(max = 680.dp)
+                        .then(miniPlayerPadding)
+                )
+            } else if (playbackState.currentTrack != null) {
+                MiniPlayerBar(
+                    playbackState = playbackState,
+                    onOpenNowPlaying = onOpenNowPlaying,
+                    onTogglePlayPause = onTogglePlayPause,
+                    onSkipNext = onSkipNext,
+                    onSkipPrevious = onSkipPrevious,
+                    modifier = Modifier
+                        .widthIn(max = 680.dp)
+                        .then(miniPlayerPadding)
+                )
+            }
+        }
+
+        if (isFloating) {
+            Spacer(
+                modifier = Modifier.height(
+                    when {
+                        !hasCurrentTrack -> 0.dp
+                        isGlass -> 8.dp
+                        else -> 6.dp
+                    }
+                )
+            )
+        }
+
+        if (showBottomNav) {
+            when (bottomChromeStyle) {
+                BottomChromeStyle.LIQUID_GLASS_FLOATING -> {
+                    val glassFill = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
+                        alpha = designTokens.glassSurfaceAlpha.coerceIn(0.62f, 0.78f)
+                    )
+                    val glassBorder = if (isDarkSurface) {
+                        Color.White.copy(alpha = designTokens.glassBorderAlpha)
+                    } else {
+                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(30.dp),
+                        color = glassFill,
+                        border = BorderStroke(0.75.dp, glassBorder),
+                        modifier = Modifier
+                            .widthIn(max = 600.dp)
+                            .fillMaxWidth()
+                            .padding(start = 16.dp, end = 16.dp, bottom = 10.dp)
+                            .testTag("floating_glass_nav_bar")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.SpaceEvenly,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            visibleNavDestinations.forEach { dest ->
+                                val selected = isTopDestinationSelected(currentDestination, dest.route)
+                                val pillColor = if (selected) {
+                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)
+                                } else {
+                                    Color.Transparent
+                                }
+                                val contentColor = if (selected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                }
+                                Surface(
+                                    onClick = { onNavigateDestination(dest) },
+                                    shape = RoundedCornerShape(24.dp),
+                                    color = pillColor,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .minimumInteractiveComponentSize()
+                                        .heightIn(min = 50.dp)
+                                        .testTag(dest.testTag)
+                                ) {
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.Center,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                                            contentDescription = stringResource(dest.labelRes),
+                                            tint = contentColor,
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                        Text(
+                                            text = stringResource(dest.labelRes),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                            color = contentColor,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                BottomChromeStyle.PILL_FLOATING -> {
+                    val pillSurface = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f)
+                    val pillBorder = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)
+                    Surface(
+                        shape = RoundedCornerShape(28.dp),
+                        color = pillSurface,
+                        border = BorderStroke(0.75.dp, pillBorder),
+                        modifier = Modifier
+                            .widthIn(max = 620.dp)
+                            .fillMaxWidth()
+                            .padding(start = 14.dp, end = 14.dp, bottom = 10.dp)
+                            .testTag("floating_pill_nav_bar")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 8.dp, vertical = 5.dp),
+                            horizontalArrangement = Arrangement.SpaceEvenly,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            visibleNavDestinations.forEach { dest ->
+                                val selected = isTopDestinationSelected(currentDestination, dest.route)
+                                val indicatorColor = if (selected) {
+                                    if (designPreset == UiDesignPreset.STREAM_GREEN) {
+                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                                    } else {
+                                        MaterialTheme.colorScheme.primaryContainer
+                                    }
+                                } else {
+                                    Color.Transparent
+                                }
+                                val contentColor = if (selected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                }
+                                Surface(
+                                    onClick = { onNavigateDestination(dest) },
+                                    shape = RoundedCornerShape(22.dp),
+                                    color = indicatorColor,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .minimumInteractiveComponentSize()
+                                        .heightIn(min = 50.dp)
+                                        .testTag(dest.testTag)
+                                ) {
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.Center,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                                            contentDescription = stringResource(dest.labelRes),
+                                            tint = contentColor,
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                        Text(
+                                            text = stringResource(dest.labelRes),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                            color = contentColor,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                BottomChromeStyle.MINIMAL_ICONS -> {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surface,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("minimal_icons_nav_bar")
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            HorizontalDivider(
+                                thickness = 0.5.dp,
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                                horizontalArrangement = Arrangement.SpaceEvenly,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                visibleNavDestinations.forEach { dest ->
+                                    val selected = isTopDestinationSelected(currentDestination, dest.route)
+                                    Surface(
+                                        onClick = { onNavigateDestination(dest) },
+                                        shape = CircleShape,
+                                        color = if (selected) {
+                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                                        } else {
+                                            Color.Transparent
+                                        },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .minimumInteractiveComponentSize()
+                                            .heightIn(min = 52.dp)
+                                            .testTag(dest.testTag)
+                                    ) {
+                                        Column(
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                                                contentDescription = stringResource(dest.labelRes),
+                                                tint = if (selected) {
+                                                    MaterialTheme.colorScheme.primary
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                                },
+                                                modifier = Modifier.size(24.dp)
+                                            )
+                                            if (selected) {
+                                                Spacer(modifier = Modifier.height(3.dp))
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(width = 16.dp, height = 3.dp)
+                                                        .clip(RoundedCornerShape(100.dp))
+                                                        .background(MaterialTheme.colorScheme.primary)
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                BottomChromeStyle.COMPACT -> {
+                    val barColor = if (designPreset == UiDesignPreset.DARK_TUBE) {
+                        MaterialTheme.colorScheme.background
+                    } else {
+                        MaterialTheme.colorScheme.surface
+                    }
+                    Surface(
+                        color = barColor,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("compact_nav_bar")
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            HorizontalDivider(
+                                thickness = 0.5.dp,
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                                horizontalArrangement = Arrangement.SpaceEvenly,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                visibleNavDestinations.forEach { dest ->
+                                    val selected = isTopDestinationSelected(currentDestination, dest.route)
+                                    val activeColor = if (designPreset == UiDesignPreset.DARK_TUBE) {
+                                        MaterialTheme.colorScheme.onSurface
+                                    } else {
+                                        MaterialTheme.colorScheme.primary
+                                    }
+                                    val tint = if (selected) activeColor else MaterialTheme.colorScheme.onSurfaceVariant
+                                    Surface(
+                                        onClick = { onNavigateDestination(dest) },
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = Color.Transparent,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .minimumInteractiveComponentSize()
+                                            .heightIn(min = 52.dp)
+                                            .testTag(dest.testTag)
+                                    ) {
+                                        Column(
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.Center,
+                                            modifier = Modifier.padding(vertical = 4.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                                                contentDescription = stringResource(dest.labelRes),
+                                                tint = tint,
+                                                modifier = Modifier.size(21.dp)
+                                            )
+                                            Text(
+                                                text = stringResource(dest.labelRes),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                                color = tint,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                BottomChromeStyle.CLASSIC_DOCKED -> {
+                    NavigationBar(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        tonalElevation = 0.dp
+                    ) {
+                        visibleNavDestinations.forEach { dest ->
+                            val selected = isTopDestinationSelected(currentDestination, dest.route)
+                            NavigationBarItem(
+                                selected = selected,
+                                onClick = { onNavigateDestination(dest) },
+                                icon = {
+                                    Icon(
+                                        imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                                        contentDescription = stringResource(dest.labelRes)
+                                    )
+                                },
+                                label = {
+                                    Text(
+                                        text = stringResource(dest.labelRes),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                },
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = MaterialTheme.colorScheme.primary,
+                                    selectedTextColor = MaterialTheme.colorScheme.primary,
+                                    indicatorColor = MaterialTheme.colorScheme.primaryContainer
+                                ),
+                                modifier = Modifier.testTag(dest.testTag)
+                            )
+                        }
+                    }
+                }
+            }
+        } else if (isFloating && hasCurrentTrack) {
+            Spacer(modifier = Modifier.height(10.dp))
+        }
+    }
+}
+

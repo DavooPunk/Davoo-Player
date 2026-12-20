@@ -108,6 +108,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -126,6 +127,10 @@ import com.example.model.AudioTrackMetadata
 import com.example.model.LibraryViewMode
 import com.example.model.PlaylistSummary
 import com.example.playback.PlaybackUiState
+import androidx.compose.ui.graphics.StrokeCap
+import com.example.model.BottomChromeStyle
+import com.example.model.UiDesignPreset
+import com.example.ui.theme.LocalDesignTokens
 import com.example.ui.theme.LocalUiCustomization
 import com.example.ui.theme.UiIconProvider
 
@@ -412,14 +417,23 @@ fun TrackRow(
     }
 
     val uiCustomization = LocalUiCustomization.current
+    val designTokens = LocalDesignTokens.current
     val cornerStyle = uiCustomization.cornerStyle
     val iconStyle = uiCustomization.iconStyle
     val metaVis = uiCustomization.libraryMetadata
-    val isCompactMode = compactPlaylistLayout || uiCustomization.libraryViewMode == LibraryViewMode.COMPACT_LIST
-    val rowCornerShape = RoundedCornerShape(cornerStyle.controlRadiusDp.dp)
-    val artCornerRadius = cornerStyle.smallRadiusDp.dp
-    val artSize = if (uiCustomization.libraryViewMode == LibraryViewMode.COMPACT_LIST && !compactPlaylistLayout) 42.dp else 50.dp
-    val verticalPad = if (uiCustomization.libraryViewMode == LibraryViewMode.COMPACT_LIST && !compactPlaylistLayout) 6.dp else 10.dp
+    val isDensePreset = designTokens.denseRows
+    val isCompactMode = compactPlaylistLayout || uiCustomization.libraryViewMode == LibraryViewMode.COMPACT_LIST || isDensePreset
+    val rowCornerShape = RoundedCornerShape(
+        if (uiCustomization.designPreset == UiDesignPreset.DAVOO_ORIGINAL) cornerStyle.controlRadiusDp.dp
+        else designTokens.cardCornerDp.coerceAtMost(14).dp
+    )
+    val artCornerRadius = if (uiCustomization.designPreset == UiDesignPreset.DAVOO_ORIGINAL) {
+        cornerStyle.smallRadiusDp.dp
+    } else {
+        designTokens.artCornerDp.dp
+    }
+    val artSize = if (isCompactMode && !compactPlaylistLayout) 44.dp else 50.dp
+    val verticalPad = if (isCompactMode && !compactPlaylistLayout) 6.dp else 10.dp
 
     Row(
         modifier = modifier
@@ -487,7 +501,8 @@ fun TrackRow(
                         color = if (isCurrentTrack) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         softWrap = false,
-                        modifier = Modifier.weight(1f).basicMarquee()
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
                     )
                     if (metaVis.showFormatBitrate) {
                         FormatBadge(format = track.format)
@@ -514,7 +529,7 @@ fun TrackRow(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     softWrap = false,
-                    modifier = Modifier.basicMarquee()
+                    overflow = TextOverflow.Ellipsis
                 )
             } else {
                 Text(
@@ -523,11 +538,14 @@ fun TrackRow(
                     color = if (isCurrentTrack) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     softWrap = false,
-                    modifier = Modifier.basicMarquee(
-                        iterations = Int.MAX_VALUE,
-                        repeatDelayMillis = 1500,
-                        velocity = 30.dp
-                    )
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = if (isCurrentTrack && isPlaying) {
+                        Modifier.basicMarquee(
+                            iterations = Int.MAX_VALUE,
+                            repeatDelayMillis = 2000,
+                            velocity = 28.dp
+                        )
+                    } else Modifier
                 )
                 Spacer(modifier = Modifier.height(3.dp))
                 Row(
@@ -548,7 +566,8 @@ fun TrackRow(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         softWrap = false,
-                        modifier = Modifier.weight(1f, fill = false).basicMarquee()
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
                     if (metaVis.showDuration) {
                         Text(
@@ -720,11 +739,36 @@ fun MiniPlayerBar(
     val currentOnSkipPrevious by rememberUpdatedState(onSkipPrevious)
 
     val uiCustomization = LocalUiCustomization.current
+    val designTokens = LocalDesignTokens.current
     val cornerStyle = uiCustomization.cornerStyle
     val iconStyle = uiCustomization.iconStyle
-    val miniShape = RoundedCornerShape(cornerStyle.cardRadiusDp.dp)
+    val chromeStyle = uiCustomization.bottomChromeStyle
+    val isGlass = chromeStyle == BottomChromeStyle.LIQUID_GLASS_FLOATING || designTokens.isGlassChrome
+    val isStreamGreen = uiCustomization.designPreset == UiDesignPreset.STREAM_GREEN
+    val isDarkTube = uiCustomization.designPreset == UiDesignPreset.DARK_TUBE
+    val miniShape = RoundedCornerShape(
+        when {
+            chromeStyle == BottomChromeStyle.CLASSIC_DOCKED -> 0.dp
+            isGlass -> 26.dp
+            isStreamGreen -> 10.dp
+            isDarkTube -> 6.dp
+            else -> cornerStyle.cardRadiusDp.dp
+        }
+    )
     val customMiniBg = uiCustomization.miniPlayerBgArgb?.let { Color(it.toInt()) }
     val customTrackColor = uiCustomization.sliderTrackArgb?.let { Color(it.toInt()) }
+    val miniBg = when {
+        isGlass -> (customMiniBg ?: MaterialTheme.colorScheme.surfaceContainerHigh).copy(alpha = 0.72f)
+        customMiniBg != null -> customMiniBg
+        isDarkTube -> Color(0xFF181818)
+        else -> MaterialTheme.colorScheme.surfaceContainerHigh
+    }
+    val miniBorder = when {
+        isGlass -> BorderStroke(0.9.dp, Color.White.copy(alpha = 0.24f))
+        chromeStyle == BottomChromeStyle.CLASSIC_DOCKED -> null
+        isStreamGreen || isDarkTube -> BorderStroke(0.6.dp, Color.White.copy(alpha = 0.09f))
+        else -> BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f))
+    }
 
     Surface(
         modifier = modifier
@@ -754,9 +798,9 @@ fun MiniPlayerBar(
             .clickable(onClick = onOpenNowPlaying)
             .testTag("mini_player_bar"),
         shape = miniShape,
-        color = customMiniBg ?: MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)),
-        tonalElevation = 6.dp
+        color = miniBg,
+        border = miniBorder,
+        tonalElevation = if (isGlass) 0.dp else 4.dp
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
@@ -786,13 +830,19 @@ fun MiniPlayerBar(
                             softWrap = false,
                             modifier = Modifier
                                 .weight(1f, fill = false)
-                                .basicMarquee(
-                                    iterations = Int.MAX_VALUE,
-                                    repeatDelayMillis = 1500,
-                                    velocity = 30.dp
+                                .then(
+                                    if (playbackState.isPlaying) {
+                                        Modifier.basicMarquee(
+                                            iterations = Int.MAX_VALUE,
+                                            repeatDelayMillis = 2000,
+                                            velocity = 28.dp
+                                        )
+                                    } else Modifier
                                 )
                         )
-                        FormatBadge(format = track.format)
+                        if (!isStreamGreen && !isDarkTube) {
+                            FormatBadge(format = track.format)
+                        }
                     }
                     Text(
                         text = track.artist,
@@ -800,7 +850,7 @@ fun MiniPlayerBar(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         softWrap = false,
-                        modifier = Modifier.basicMarquee()
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
 
@@ -840,9 +890,16 @@ fun MiniPlayerBar(
                 progress = { progress },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(2.5.dp),
-                color = if (track.format == AudioFormat.FLAC) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary,
-                trackColor = customTrackColor ?: MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                    .height(if (isStreamGreen || isDarkTube) 2.dp else 2.5.dp),
+                color = when {
+                    isStreamGreen -> Color(0xFF1DB954)
+                    track.format == AudioFormat.FLAC -> MaterialTheme.colorScheme.secondary
+                    else -> MaterialTheme.colorScheme.primary
+                },
+                trackColor = customTrackColor ?: MaterialTheme.colorScheme.outline.copy(alpha = 0.25f),
+                strokeCap = StrokeCap.Butt,
+                gapSize = 0.dp,
+                drawStopIndicator = {}
             )
         }
     }
@@ -870,11 +927,19 @@ fun TrackGridCard(
     modifier: Modifier = Modifier
 ) {
     val uiCustomization = LocalUiCustomization.current
+    val designTokens = LocalDesignTokens.current
     val cornerStyle = uiCustomization.cornerStyle
     val iconStyle = uiCustomization.iconStyle
     val metaVis = uiCustomization.libraryMetadata
-    val cardShape = RoundedCornerShape(cornerStyle.controlRadiusDp.dp)
-    val artCorner = cornerStyle.smallRadiusDp.dp
+    val cardShape = RoundedCornerShape(
+        if (uiCustomization.designPreset == UiDesignPreset.DAVOO_ORIGINAL) cornerStyle.controlRadiusDp.dp
+        else designTokens.cardCornerDp.dp
+    )
+    val artCorner = if (uiCustomization.designPreset == UiDesignPreset.DAVOO_ORIGINAL) {
+        cornerStyle.smallRadiusDp.dp
+    } else {
+        designTokens.artCornerDp.dp
+    }
     var menuExpanded by remember { mutableStateOf(false) }
     val rowTagId = track.playlistEntryId?.toString() ?: track.id
 
@@ -960,7 +1025,7 @@ fun TrackGridCard(
                         color = if (isCurrentTrack) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         softWrap = false,
-                        modifier = Modifier.basicMarquee()
+                        overflow = TextOverflow.Ellipsis
                     )
                     val subtitle = buildString {
                         append(track.artist)
@@ -979,7 +1044,7 @@ fun TrackGridCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         softWrap = false,
-                        modifier = Modifier.basicMarquee()
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
 
@@ -1219,7 +1284,7 @@ fun BatchAddToPlaylistBottomSheet(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             softWrap = false,
-                            modifier = Modifier.basicMarquee()
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                     IconButton(
@@ -1303,11 +1368,7 @@ fun BatchAddToPlaylistBottomSheet(
                                             style = MaterialTheme.typography.titleSmall,
                                             maxLines = 1,
                                             softWrap = false,
-                                            modifier = Modifier.basicMarquee(
-                                                iterations = Int.MAX_VALUE,
-                                                repeatDelayMillis = 1500,
-                                                velocity = 30.dp
-                                            )
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                         Text(
                                             text = statusLabel,
@@ -1590,11 +1651,7 @@ fun QueueLazyList(
                                 color = if (isCurrent) accentColor else primaryTextColor,
                                 maxLines = 1,
                                 softWrap = false,
-                                modifier = Modifier.basicMarquee(
-                                    iterations = Int.MAX_VALUE,
-                                    repeatDelayMillis = 1500,
-                                    velocity = 30.dp
-                                )
+                                overflow = TextOverflow.Ellipsis
                             )
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -1607,7 +1664,7 @@ fun QueueLazyList(
                                     color = secondaryTextColor,
                                     maxLines = 1,
                                     softWrap = false,
-                                    modifier = Modifier.basicMarquee()
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
@@ -1733,7 +1790,7 @@ fun TrackMetadataBottomSheet(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         softWrap = false,
-                        modifier = Modifier.basicMarquee()
+                        overflow = TextOverflow.Ellipsis
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     FormatBadge(format = track.format)

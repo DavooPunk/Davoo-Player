@@ -75,6 +75,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.ai.LyricsDisplayMode
 import com.example.ai.LyricsTranslationLanguage
@@ -84,9 +85,11 @@ import com.example.data.repository.OnlineLyricsCandidate
 import com.example.model.AudioTrack
 import com.example.model.AudioTrackMetadata
 import com.example.model.LyricsData
+import com.example.model.UiDesignPreset
 import com.example.playback.PlaybackPositionState
 import com.example.playback.PlaybackUiState
 import com.example.playback.rememberAudioOutputDeviceInfo
+import com.example.ui.theme.LocalUiCustomization
 import kotlinx.coroutines.flow.StateFlow
 
 enum class NowPlayingTab(
@@ -148,11 +151,27 @@ fun NowPlayingTabsOverlay(
 ) {
     BackHandler(onBack = onCollapse)
 
+    val designPreset = LocalUiCustomization.current.designPreset
     val palette = rememberLyricsAdaptivePalette(
         track = track,
         dynamicArtworkColorsEnabled = dynamicArtworkColorsEnabled,
         dynamicAccentColor = dynamicAccentColor
     )
+    val onOverlaySkipPrevious: (() -> Unit)? = if (playbackState.queue.isNotEmpty()) {
+        {
+            val currentPos = livePositionFlow?.value?.positionMs ?: playbackState.positionMs
+            val prevIdx = playbackState.currentIndex - 1
+            if (currentPos > 3000L || prevIdx < 0) {
+                onSeekTo(0L)
+            } else {
+                onSelectQueueIndex(prevIdx)
+            }
+        }
+    } else null
+    val onOverlaySkipNext: (() -> Unit)? = if (playbackState.currentIndex >= 0 && playbackState.currentIndex + 1 < playbackState.queue.size) {
+        { onSelectQueueIndex(playbackState.currentIndex + 1) }
+    } else null
+
     var displayModeName by rememberSaveable(track.id) { mutableStateOf(LyricsDisplayMode.BILINGUAL.name) }
     val displayMode = LyricsDisplayMode.entries.firstOrNull { it.name == displayModeName }
         ?: LyricsDisplayMode.BILINGUAL
@@ -278,8 +297,7 @@ fun NowPlayingTabsOverlay(
                             style = MaterialTheme.typography.bodySmall,
                             color = palette.secondaryFg,
                             maxLines = 1,
-                            softWrap = false,
-                            modifier = Modifier.basicMarquee()
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
 
@@ -295,15 +313,20 @@ fun NowPlayingTabsOverlay(
                             Surface(
                                 onClick = { onSelectTab(tab) },
                                 shape = RoundedCornerShape(100.dp),
-                                color = if (selected) {
-                                    palette.accentColor.copy(alpha = 0.24f)
-                                } else {
-                                    Color.Transparent
+                                color = when {
+                                    selected && designPreset == UiDesignPreset.LIQUID_GLASS -> Color.White.copy(alpha = 0.24f)
+                                    selected && designPreset == UiDesignPreset.STREAM_GREEN -> palette.primaryFg.copy(alpha = 0.20f)
+                                    selected && designPreset == UiDesignPreset.DARK_TUBE -> Color(0xFF1F1F1F)
+                                    selected -> palette.accentColor.copy(alpha = 0.24f)
+                                    designPreset == UiDesignPreset.LIQUID_GLASS -> Color.White.copy(alpha = 0.08f)
+                                    else -> Color.Transparent
                                 },
-                                border = if (selected) {
-                                    BorderStroke(1.dp, palette.accentColor.copy(alpha = 0.55f))
-                                } else {
-                                    BorderStroke(1.dp, palette.primaryFg.copy(alpha = 0.14f))
+                                border = when {
+                                    selected && designPreset == UiDesignPreset.LIQUID_GLASS -> BorderStroke(0.75.dp, Color.White.copy(alpha = 0.34f))
+                                    selected && designPreset == UiDesignPreset.STREAM_GREEN -> BorderStroke(1.dp, palette.primaryFg.copy(alpha = 0.45f))
+                                    selected -> BorderStroke(1.dp, palette.accentColor.copy(alpha = 0.55f))
+                                    designPreset == UiDesignPreset.LIQUID_GLASS -> BorderStroke(0.75.dp, Color.White.copy(alpha = 0.14f))
+                                    else -> BorderStroke(1.dp, palette.primaryFg.copy(alpha = 0.14f))
                                 },
                                 modifier = Modifier
                                     .weight(1f)
@@ -417,8 +440,7 @@ fun NowPlayingTabsOverlay(
                         style = MaterialTheme.typography.bodySmall,
                         color = palette.secondaryFg,
                         maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier.basicMarquee()
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
                 Surface(
@@ -471,15 +493,20 @@ fun NowPlayingTabsOverlay(
                     Surface(
                         onClick = { onSelectTab(tab) },
                         shape = RoundedCornerShape(100.dp),
-                        color = if (selected) {
-                            palette.accentColor.copy(alpha = 0.24f)
-                        } else {
-                            Color.Transparent
+                        color = when {
+                            selected && designPreset == UiDesignPreset.LIQUID_GLASS -> Color.White.copy(alpha = 0.24f)
+                            selected && designPreset == UiDesignPreset.STREAM_GREEN -> palette.primaryFg.copy(alpha = 0.20f)
+                            selected && designPreset == UiDesignPreset.DARK_TUBE -> Color(0xFF1F1F1F)
+                            selected -> palette.accentColor.copy(alpha = 0.24f)
+                            designPreset == UiDesignPreset.LIQUID_GLASS -> Color.White.copy(alpha = 0.08f)
+                            else -> Color.Transparent
                         },
-                        border = if (selected) {
-                            BorderStroke(1.dp, palette.accentColor.copy(alpha = 0.55f))
-                        } else {
-                            BorderStroke(1.dp, palette.primaryFg.copy(alpha = 0.14f))
+                        border = when {
+                            selected && designPreset == UiDesignPreset.LIQUID_GLASS -> BorderStroke(0.75.dp, Color.White.copy(alpha = 0.34f))
+                            selected && designPreset == UiDesignPreset.STREAM_GREEN -> BorderStroke(1.dp, palette.primaryFg.copy(alpha = 0.45f))
+                            selected -> BorderStroke(1.dp, palette.accentColor.copy(alpha = 0.55f))
+                            designPreset == UiDesignPreset.LIQUID_GLASS -> BorderStroke(0.75.dp, Color.White.copy(alpha = 0.14f))
+                            else -> BorderStroke(1.dp, palette.primaryFg.copy(alpha = 0.14f))
                         },
                         modifier = Modifier
                             .weight(1f)
@@ -546,48 +573,84 @@ fun NowPlayingTabsOverlay(
                     }
 
                     NowPlayingTab.LYRICS -> {
-                        LyricsContentPanel(
-                            track = track,
-                            lyrics = lyrics,
-                            isLoading = isLoadingLyrics,
-                            positionMs = playbackState.positionMs,
-                            onSeekTo = onSeekTo,
-                            onPickLrcFile = onPickLrcFile,
-                            palette = palette,
-                            displayMode = displayMode,
-                            onDisplayModeChange = { displayModeName = it.name },
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(horizontal = 20.dp, vertical = 12.dp),
-                            onClearSavedLyrics = onClearSavedLyrics,
-                            onSearchOnlineLyrics = onSearchOnlineLyrics,
-                            onSaveOnlineLyrics = onSaveOnlineLyrics,
-                            onOpenLyricsify = onOpenLyricsify,
-                            translationState = translationState,
-                            selectedEngine = selectedEngine,
-                            onSelectEngine = onSelectEngine,
-                            onTranslateLyrics = onTranslateLyrics,
-                            onSaveManualTranslation = onSaveManualTranslation,
-                            onClearSavedTranslation = onClearSavedTranslation,
-                            onOpenHumanTranslationSite = onOpenHumanTranslationSite,
-                            isPlaying = playbackState.isPlaying,
-                            onAdjustOffset = onAdjustOffset,
-                            onResetOffset = onResetOffset,
-                            onExportSaveLrc = onExportSaveLrc,
-                            onExportShareLrc = onExportShareLrc,
-                            livePositionFlow = livePositionFlow,
-                            onShareSnippet = onShareSnippet,
-                            showShareButtonInBottomBar = true,
-                            hasDeepSeekApiKey = hasDeepSeekApiKey,
-                            onOpenTranslatorSettings = onOpenTranslatorSettings,
-                            openTranslateMenuOnStart = openTranslateMenuOnStart,
-                            playbackDurationMs = playbackState.durationMs.coerceAtLeast(track.durationMs),
-                            onTogglePlayPause = onTogglePlayPause,
-                            onLoadRawLyrics = onLoadRawLyrics,
-                            onSaveEditedLyrics = onSaveEditedLyrics,
-                            onForceReloadLyrics = onForceReloadLyrics,
-                            listState = lyricsListState
-                        )
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            LyricsContentPanel(
+                                track = track,
+                                lyrics = lyrics,
+                                isLoading = isLoadingLyrics,
+                                positionMs = playbackState.positionMs,
+                                onSeekTo = onSeekTo,
+                                onPickLrcFile = onPickLrcFile,
+                                palette = palette,
+                                displayMode = displayMode,
+                                onDisplayModeChange = { displayModeName = it.name },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                                onClearSavedLyrics = onClearSavedLyrics,
+                                onSearchOnlineLyrics = onSearchOnlineLyrics,
+                                onSaveOnlineLyrics = onSaveOnlineLyrics,
+                                onOpenLyricsify = onOpenLyricsify,
+                                translationState = translationState,
+                                selectedEngine = selectedEngine,
+                                onSelectEngine = onSelectEngine,
+                                onTranslateLyrics = onTranslateLyrics,
+                                onSaveManualTranslation = onSaveManualTranslation,
+                                onClearSavedTranslation = onClearSavedTranslation,
+                                onOpenHumanTranslationSite = onOpenHumanTranslationSite,
+                                isPlaying = playbackState.isPlaying,
+                                onAdjustOffset = onAdjustOffset,
+                                onResetOffset = onResetOffset,
+                                onExportSaveLrc = onExportSaveLrc,
+                                onExportShareLrc = onExportShareLrc,
+                                livePositionFlow = livePositionFlow,
+                                onShareSnippet = onShareSnippet,
+                                showShareButtonInBottomBar = true,
+                                hasDeepSeekApiKey = hasDeepSeekApiKey,
+                                onOpenTranslatorSettings = onOpenTranslatorSettings,
+                                openTranslateMenuOnStart = openTranslateMenuOnStart,
+                                playbackDurationMs = playbackState.durationMs.coerceAtLeast(track.durationMs),
+                                onTogglePlayPause = onTogglePlayPause,
+                                onLoadRawLyrics = onLoadRawLyrics,
+                                onSaveEditedLyrics = onSaveEditedLyrics,
+                                onForceReloadLyrics = onForceReloadLyrics,
+                                listState = lyricsListState
+                            )
+                            if (designPreset != UiDesignPreset.DAVOO_ORIGINAL) {
+                                Surface(
+                                    color = when (designPreset) {
+                                        UiDesignPreset.DARK_TUBE -> Color(0xFF0A0A0A)
+                                        UiDesignPreset.LIQUID_GLASS -> Color.White.copy(alpha = 0.08f)
+                                        else -> Color.Transparent
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 20.dp, vertical = 8.dp)
+                                    ) {
+                                        LyricsScrubberSection(
+                                            trackId = track.id,
+                                            fallbackPositionMs = playbackState.positionMs,
+                                            fallbackDurationMs = playbackState.durationMs.coerceAtLeast(track.durationMs),
+                                            livePositionFlow = livePositionFlow,
+                                            isPlaying = playbackState.isPlaying,
+                                            accentColor = palette.accentColor,
+                                            onAccentContent = palette.onAccentContent,
+                                            primaryFg = palette.primaryFg,
+                                            secondaryFg = palette.secondaryFg,
+                                            designPreset = designPreset,
+                                            onSeekTo = onSeekTo,
+                                            onTogglePlayPause = onTogglePlayPause,
+                                            onSkipPrevious = onOverlaySkipPrevious,
+                                            onSkipNext = onOverlaySkipNext
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
 
                     NowPlayingTab.INFO -> {

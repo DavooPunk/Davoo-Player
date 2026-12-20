@@ -73,15 +73,28 @@ import androidx.compose.material.icons.sharp.Settings
 import androidx.compose.material.icons.sharp.Shuffle
 import androidx.compose.material.icons.sharp.SkipNext
 import androidx.compose.material.icons.sharp.SkipPrevious
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.dp
 import com.example.model.NavTabId
+import com.example.model.TransportButtonShape
 import com.example.model.UiCustomizationConfig
 import com.example.model.UiIconStyle
 
 val LocalUiCustomization = staticCompositionLocalOf { UiCustomizationConfig() }
+val LocalDesignTokens = staticCompositionLocalOf { DesignPresetVisualTokens() }
 
 object UiIconProvider {
+
+    fun transportButtonShape(shape: TransportButtonShape): Shape = when (shape) {
+        TransportButtonShape.CIRCLE, TransportButtonShape.OUTLINED -> CircleShape
+        TransportButtonShape.SQUIRCLE -> RoundedCornerShape(18.dp)
+        TransportButtonShape.PLAIN -> RectangleShape
+    }
 
     fun navTabIcon(tabId: NavTabId, style: UiIconStyle, selected: Boolean): ImageVector {
         return when (tabId) {
