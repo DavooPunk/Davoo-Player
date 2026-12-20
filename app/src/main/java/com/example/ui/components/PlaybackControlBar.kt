@@ -189,6 +189,8 @@ fun Media3FloatingBottomBar(
     val subtitle = remember(artist, album, chromeStyle, designPreset) {
         when {
             designPreset == UiDesignPreset.STREAM_GREEN ||
+                designPreset == UiDesignPreset.LIQUID_GLASS ||
+                designPreset == UiDesignPreset.DARK_TUBE ||
                 chromeStyle == BottomChromeStyle.MINIMAL_ICONS ||
                 chromeStyle == BottomChromeStyle.COMPACT -> artist
             else -> listOf(artist, album).filter { it.isNotBlank() }.joinToString(" · ")
@@ -203,17 +205,18 @@ fun Media3FloatingBottomBar(
     val customMiniBg = uiCustomization.miniPlayerBgArgb?.let { Color(it.toInt()) }
     val customTrackColor = uiCustomization.sliderTrackArgb?.let { Color(it.toInt()) }
 
-    val isGlass = chromeStyle == BottomChromeStyle.LIQUID_GLASS_FLOATING
+    val isGlass = chromeStyle == BottomChromeStyle.LIQUID_GLASS_FLOATING ||
+        designPreset == UiDesignPreset.LIQUID_GLASS
     val isStreamGreen = designPreset == UiDesignPreset.STREAM_GREEN
     val isDarkTube = designPreset == UiDesignPreset.DARK_TUBE
     val isMinimal = chromeStyle == BottomChromeStyle.MINIMAL_ICONS
     val isCompact = chromeStyle == BottomChromeStyle.COMPACT
-    val isDocked = chromeStyle == BottomChromeStyle.CLASSIC_DOCKED || isDarkTube
+    val isDocked = !isStreamGreen && (chromeStyle == BottomChromeStyle.CLASSIC_DOCKED || isDarkTube)
 
     val barShape = when {
-        isDarkTube || chromeStyle == BottomChromeStyle.CLASSIC_DOCKED -> RectangleShape
-        chromeStyle == BottomChromeStyle.LIQUID_GLASS_FLOATING -> RoundedCornerShape(28.dp)
-        chromeStyle == BottomChromeStyle.PILL_FLOATING -> RoundedCornerShape(
+        isDarkTube || (!isStreamGreen && chromeStyle == BottomChromeStyle.CLASSIC_DOCKED) -> RectangleShape
+        isGlass -> RoundedCornerShape(24.dp)
+        chromeStyle == BottomChromeStyle.PILL_FLOATING || isStreamGreen -> RoundedCornerShape(
             if (isStreamGreen) 10.dp else cornerStyle.pillRadiusDp.dp
         )
         chromeStyle == BottomChromeStyle.MINIMAL_ICONS -> RoundedCornerShape(22.dp)
@@ -222,7 +225,7 @@ fun Media3FloatingBottomBar(
     }
 
     val containerColor = when {
-        isGlass -> Color(0xFF1C1C1E).copy(alpha = 0.85f)
+        isGlass -> Color.Transparent
         isDarkTube -> Color(0xFF181818)
         isStreamGreen -> Color(0xFF242424)
         customMiniBg != null -> customMiniBg
@@ -230,16 +233,7 @@ fun Media3FloatingBottomBar(
         else -> MaterialTheme.colorScheme.surfaceContainerHigh
     }
     val borderStroke = when {
-        isGlass -> BorderStroke(
-            0.85.dp,
-            Brush.verticalGradient(
-                listOf(
-                    Color.White.copy(alpha = 0.30f),
-                    Color.White.copy(alpha = 0.08f)
-                )
-            )
-        )
-        isDocked -> null
+        isGlass || isDocked -> null
         isStreamGreen -> BorderStroke(0.6.dp, Color.White.copy(alpha = 0.08f))
         else -> BorderStroke(0.8.dp, accentColor.copy(alpha = 0.30f))
     }
@@ -291,7 +285,18 @@ fun Media3FloatingBottomBar(
                     onDragCancel = { swipeOffsetX = 0f }
                 )
             }
-            .clip(barShape)
+            .then(
+                if (isGlass) {
+                    Modifier.liquidGlassSurface(
+                        shape = barShape,
+                        tintColor = Color(0xFF1D1D22),
+                        baseAlpha = 0.88f,
+                        topSheenAlpha = 0.22f
+                    )
+                } else {
+                    Modifier.clip(barShape)
+                }
+            )
             .let { if (onOpenNowPlaying != null) it.clickable(onClick = onOpenNowPlaying) else it }
             .testTag("floating_bottom_bar"),
         shape = barShape,
@@ -299,22 +304,7 @@ fun Media3FloatingBottomBar(
         border = borderStroke,
         tonalElevation = if (isGlass || isDocked) 0.dp else 4.dp
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .then(
-                    if (isGlass) {
-                        Modifier.background(
-                            Brush.verticalGradient(
-                                listOf(
-                                    Color.White.copy(alpha = 0.08f),
-                                    Color.Transparent
-                                )
-                            )
-                        )
-                    } else Modifier
-                )
-        ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
             if (isDocked) {
                 Box(
                     modifier = Modifier
@@ -340,44 +330,60 @@ fun Media3FloatingBottomBar(
                         .testTag("floating_bar_artwork")
                 )
 
-                Spacer(modifier = Modifier.width(10.dp))
-
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text(
-                            text = title,
-                            style = if (isMinimal || isCompact) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .weight(1f, fill = false)
-                                .then(
-                                    if (!isMinimal && isPlaying) {
-                                        Modifier.basicMarquee(
-                                            iterations = Int.MAX_VALUE,
-                                            repeatDelayMillis = 2200,
-                                            velocity = 28.dp
-                                        )
-                                    } else Modifier
-                                )
-                        )
-                        if (!isMinimal && !isStreamGreen && !isDarkTube && !isGlass) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 10.dp)
+                ) {
+                    if (!isMinimal && !isStreamGreen && !isDarkTube && !isGlass) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = title,
+                                style = if (isCompact) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .weight(1f, fill = false)
+                                    .then(
+                                        if (isPlaying) {
+                                            Modifier.basicMarquee(
+                                                iterations = Int.MAX_VALUE,
+                                                repeatDelayMillis = 2200,
+                                                velocity = 28.dp
+                                            )
+                                        } else Modifier
+                                    )
+                            )
                             format?.let { currentFormat ->
                                 FormatBadge(format = currentFormat)
                             }
                         }
+                    } else {
+                        Text(
+                            text = title,
+                            style = if (isMinimal || isCompact) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                     if (!isMinimal && subtitle.isNotBlank()) {
                         Text(
                             text = subtitle,
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = if (isGlass || isStreamGreen || isDarkTube) {
+                                Color.White.copy(alpha = 0.72f)
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
                             maxLines = 1,
                             softWrap = false,
                             overflow = TextOverflow.Ellipsis
@@ -502,9 +508,13 @@ fun Media3FloatingBottomBar(
                         isDarkTube -> Color(0xFFFF0033)
                         else -> accentColor
                     },
-                    trackColorOverride = customTrackColor,
+                    trackColorOverride = when {
+                        isStreamGreen -> Color.White.copy(alpha = 0.16f)
+                        isDarkTube -> Color.White.copy(alpha = 0.16f)
+                        else -> customTrackColor
+                    },
                     livePositionFlow = livePositionFlow,
-                    heightDp = if (isStreamGreen || isDarkTube || isMinimal) 2.dp else 2.5.dp,
+                    heightDp = if (isStreamGreen) 2.5.dp else if (isDarkTube || isMinimal) 2.dp else 2.5.dp,
                     modifier = Modifier.fillMaxWidth()
                 )
             }

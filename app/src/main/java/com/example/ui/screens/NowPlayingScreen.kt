@@ -25,6 +25,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
@@ -69,6 +70,10 @@ import androidx.compose.material.icons.rounded.BluetoothAudio
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Equalizer
+import androidx.compose.material.icons.rounded.FastForward
+import androidx.compose.material.icons.rounded.FastRewind
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
@@ -100,6 +105,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -123,6 +129,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -161,6 +168,7 @@ import com.example.ui.components.AudioAlbumArtThumbnail
 import com.example.ui.components.NowPlayingTab
 import com.example.ui.components.formatDuration
 import com.example.ui.components.formatFileSize
+import com.example.ui.components.liquidGlassSurface
 import com.example.ui.theme.ArtworkColorExtractor
 import com.example.ui.theme.LocalUiCustomization
 import com.example.ui.theme.ThemePalette
@@ -247,7 +255,9 @@ fun NowPlayingScreen(
     val themeAccentColor = MaterialTheme.colorScheme.primary
     val baseAccent = if (isLossless) MaterialTheme.colorScheme.secondary else themeAccentColor
 
-    val shouldExtractArtworkColors = audioSettings.dynamicArtworkColors || designPreset == UiDesignPreset.LIQUID_GLASS
+    val shouldExtractArtworkColors = audioSettings.dynamicArtworkColors ||
+        designPreset == UiDesignPreset.LIQUID_GLASS ||
+        designPreset == UiDesignPreset.STREAM_GREEN
     var dynamicColors by remember(
         track?.id,
         track?.albumId,
@@ -406,9 +416,25 @@ fun NowPlayingScreen(
         }
     }
 
+    val density = LocalDensity.current
+    var collapseDragY by remember { mutableFloatStateOf(0f) }
+    val animatedCollapseDragY by animateFloatAsState(
+        targetValue = collapseDragY,
+        animationSpec = spring(dampingRatio = 0.85f, stiffness = 500f),
+        label = "now_playing_collapse_drag"
+    )
+    val collapseThresholdPx = with(density) { 120.dp.toPx() }
+    val isDarkTubePreset = designPreset == UiDesignPreset.DARK_TUBE
+    val dynamicGlassTintDark = remember(backdropBottomState.value, backdropMidState.value) {
+        lerp(backdropMidState.value, Color.Black, 0.55f)
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
+            .graphicsLayer {
+                translationY = animatedCollapseDragY.coerceAtLeast(0f)
+            }
             .drawBehind {
                 val top = backdropTopState.value
                 val mid = backdropMidState.value
@@ -422,7 +448,7 @@ fun NowPlayingScreen(
                 )
             }
             .statusBarsPadding()
-            .navigationBarsPadding()
+            .then(if (isDarkTubePreset) Modifier else Modifier.navigationBarsPadding())
             .testTag("now_playing_screen")
     ) {
         if (track == null) {
@@ -526,11 +552,31 @@ fun NowPlayingScreen(
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
                 // 1. Top Header Bar (preset-tuned styling, shared menu/collapse actions)
-                val headerModifier = if (isFullBleedArt) {
+                val headerModifier = (if (isFullBleedArt) {
                     Modifier.padding(horizontal = horizontalPad)
                 } else {
                     Modifier
-                }
+                }).then(
+                    if (designPreset == UiDesignPreset.LIQUID_GLASS) {
+                        Modifier.pointerInput(collapseThresholdPx) {
+                            detectVerticalDragGestures(
+                                onDragEnd = {
+                                    if (collapseDragY >= collapseThresholdPx) {
+                                        onCollapse()
+                                    }
+                                    collapseDragY = 0f
+                                },
+                                onDragCancel = { collapseDragY = 0f },
+                                onVerticalDrag = { change, dragAmount ->
+                                    if (dragAmount > 0f || collapseDragY > 0f) {
+                                        change.consume()
+                                        collapseDragY = (collapseDragY + dragAmount).coerceAtLeast(0f)
+                                    }
+                                }
+                            )
+                        }
+                    } else Modifier
+                )
                 NowPlayingHeader(
                     designPreset = designPreset,
                     folderName = track.folderName,
@@ -539,6 +585,8 @@ fun NowPlayingScreen(
                     secondaryTextColor = secondaryTextColor,
                     outputDevice = outputDevice,
                     playbackState = playbackState,
+                    isFavorite = track.isFavorite,
+                    onToggleFavorite = { onToggleFavorite(track) },
                     showMoreMenu = showMoreMenu,
                     onShowMoreMenuChange = { showMoreMenu = it },
                     onCollapse = onCollapse,
@@ -803,8 +851,9 @@ fun NowPlayingScreen(
                                 livePositionFlow = scrollerPositionFlow,
                                 accentColor = Color(0xFF1DB954),
                                 activeDotColor = Color(0xFF1DB954),
+                                designPreset = designPreset,
                                 progressStyle = progressStyle,
-                                customInactiveTrackColor = customSliderTrackColor ?: Color.White.copy(alpha = 0.24f),
+                                customInactiveTrackColor = customSliderTrackColor ?: Color.White.copy(alpha = 0.22f),
                                 timestampColor = secondaryTextColor,
                                 isPlaying = playbackState.isPlaying && !isCoveredByOverlay,
                                 onSeekTo = onSeekTo
@@ -837,6 +886,7 @@ fun NowPlayingScreen(
                                 NowPlayingStreamGreenBottomActions(
                                     outputDevice = outputDevice,
                                     accentColor = accentColor,
+                                    lyricsPillColor = currentDynamicColors?.vibrantCardColor ?: Color(0xFF282828),
                                     compact = isTinyHeight,
                                     onSelectTab = openTab
                                 )
@@ -941,8 +991,9 @@ fun NowPlayingScreen(
                                 fallbackDurationMs = playbackState.durationMs,
                                 livePositionFlow = scrollerPositionFlow,
                                 accentColor = Color.White,
+                                designPreset = designPreset,
                                 progressStyle = progressStyle,
-                                customInactiveTrackColor = customSliderTrackColor ?: Color.White.copy(alpha = 0.28f),
+                                customInactiveTrackColor = customSliderTrackColor ?: Color.White.copy(alpha = 0.24f),
                                 timestampColor = Color.White.copy(alpha = 0.72f),
                                 isPlaying = playbackState.isPlaying && !isCoveredByOverlay,
                                 onSeekTo = onSeekTo
@@ -951,14 +1002,15 @@ fun NowPlayingScreen(
                             NowPlayingTransportRow(
                                 playbackState = playbackState,
                                 iconStyle = iconStyle,
-                                transportShape = transportShape,
-                                playContainerColor = Color.White.copy(alpha = 0.16f),
+                                transportShape = TransportButtonShape.PLAIN,
+                                playContainerColor = Color.Transparent,
                                 playContentColor = Color.White,
                                 iconTint = Color.White,
                                 activeTint = Color.White,
                                 inactiveTint = Color.White.copy(alpha = 0.56f),
-                                playSize = if (isUltraCompact) 62.dp else 72.dp,
-                                skipIconSize = 40.dp,
+                                playSize = if (isUltraCompact) 60.dp else 66.dp,
+                                skipIconSize = 38.dp,
+                                useFastIcons = true,
                                 showShuffle = secondaryControls.showShuffle,
                                 showRepeat = secondaryControls.showRepeat,
                                 showActiveDots = true,
@@ -980,6 +1032,7 @@ fun NowPlayingScreen(
 
                         if (secondaryControls.showBottomTabs) {
                             NowPlayingLiquidGlassBottomBar(
+                                tintColor = dynamicGlassTintDark,
                                 compact = isTinyHeight,
                                 onSelectTab = openTab,
                                 modifier = bodyPaddingMod
@@ -1097,9 +1150,10 @@ fun NowPlayingScreen(
                                     fallbackPositionMs = playbackState.positionMs,
                                     fallbackDurationMs = playbackState.durationMs,
                                     livePositionFlow = scrollerPositionFlow,
-                                    accentColor = accentColor,
+                                    accentColor = Color(0xFFFF0033),
+                                    designPreset = designPreset,
                                     progressStyle = progressStyle,
-                                    customInactiveTrackColor = customSliderTrackColor ?: Color.White.copy(alpha = 0.24f),
+                                    customInactiveTrackColor = customSliderTrackColor ?: Color.White.copy(alpha = 0.22f),
                                     timestampColor = secondaryTextColor,
                                     isPlaying = playbackState.isPlaying && !isCoveredByOverlay,
                                     onSeekTo = onSeekTo
@@ -1136,10 +1190,12 @@ fun NowPlayingScreen(
 
                         if (secondaryControls.showBottomTabs) {
                             NowPlayingDarkTubePullUpQueue(
-                                accentColor = accentColor,
+                                accentColor = Color(0xFFFF0033),
                                 onOpenQueue = { openTab(NowPlayingTab.QUEUE) },
-                                modifier = bodyPaddingMod
+                                modifier = Modifier.fillMaxWidth()
                             )
+                        } else {
+                            Spacer(modifier = Modifier.navigationBarsPadding())
                         }
                     }
                 }
@@ -1157,6 +1213,8 @@ private fun NowPlayingHeader(
     secondaryTextColor: Color,
     outputDevice: AudioOutputDeviceInfo,
     playbackState: PlaybackUiState,
+    isFavorite: Boolean = false,
+    onToggleFavorite: (() -> Unit)? = null,
     showMoreMenu: Boolean,
     onShowMoreMenuChange: (Boolean) -> Unit,
     onCollapse: () -> Unit,
@@ -1182,7 +1240,30 @@ private fun NowPlayingHeader(
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (isLiquidGlass) {
-            Spacer(modifier = Modifier.size(48.dp))
+            Box(
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .size(40.dp)
+                    .liquidGlassSurface(
+                        shape = CircleShape,
+                        tintColor = Color(0xFF1C1C20),
+                        baseAlpha = 0.26f,
+                        topSheenAlpha = 0.24f,
+                        borderTopAlpha = 0.45f
+                    )
+                    .clickable(enabled = onToggleFavorite != null) { onToggleFavorite?.invoke() }
+                    .testTag("now_playing_favorite_button"),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                    contentDescription = stringResource(
+                        if (isFavorite) R.string.action_remove_favorite else R.string.action_add_favorite
+                    ),
+                    tint = if (isFavorite) Color(0xFFFA243C) else Color.White,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
         } else {
             IconButton(
                 onClick = onCollapse,
@@ -1893,6 +1974,7 @@ private fun NowPlayingTransportRow(
     showRepeat: Boolean,
     showActiveDots: Boolean,
     cornerPillDp: Int,
+    useFastIcons: Boolean = false,
     onSetShuffleMode: (PlaybackShuffleMode) -> Unit,
     onSkipPrevious: () -> Unit,
     onSkipCategory: (Int) -> Unit,
@@ -2024,7 +2106,7 @@ private fun NowPlayingTransportRow(
                 .testTag("now_playing_prev_button")
         ) {
             Icon(
-                imageVector = UiIconProvider.skipPrevious(iconStyle),
+                imageVector = if (useFastIcons) Icons.Rounded.FastRewind else UiIconProvider.skipPrevious(iconStyle),
                 contentDescription = stringResource(R.string.action_previous_track),
                 tint = iconTint,
                 modifier = Modifier
@@ -2056,7 +2138,7 @@ private fun NowPlayingTransportRow(
                 .testTag("now_playing_next_button")
         ) {
             Icon(
-                imageVector = UiIconProvider.skipNext(iconStyle),
+                imageVector = if (useFastIcons) Icons.Rounded.FastForward else UiIconProvider.skipNext(iconStyle),
                 contentDescription = stringResource(R.string.action_next_track),
                 tint = iconTint,
                 modifier = Modifier
@@ -2296,6 +2378,7 @@ private fun NowPlayingYtTabButton(
 private fun NowPlayingStreamGreenBottomActions(
     outputDevice: AudioOutputDeviceInfo,
     accentColor: Color,
+    lyricsPillColor: Color,
     compact: Boolean,
     onSelectTab: (NowPlayingTab) -> Unit
 ) {
@@ -2308,18 +2391,14 @@ private fun NowPlayingStreamGreenBottomActions(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = if (compact) 2.dp else 6.dp)
+            .padding(horizontal = 24.dp, vertical = if (compact) 2.dp else 6.dp)
             .testTag("now_playing_yt_bottom_bar"),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        IconButton(
+            onClick = { onSelectTab(NowPlayingTab.INFO) },
             modifier = Modifier
-                .clip(RoundedCornerShape(100.dp))
-                .clickable { onSelectTab(NowPlayingTab.INFO) }
-                .padding(horizontal = 8.dp, vertical = 10.dp)
                 .minimumInteractiveComponentSize()
                 .testTag("now_playing_tab_bar_info")
         ) {
@@ -2327,33 +2406,42 @@ private fun NowPlayingStreamGreenBottomActions(
                 imageVector = outputIcon,
                 contentDescription = stringResource(R.string.action_active_audio_output),
                 tint = accentColor,
-                modifier = Modifier.size(18.dp)
-            )
-            Text(
-                text = outputDevice.shortBadgeLabel,
-                style = MaterialTheme.typography.labelMedium,
-                color = accentColor,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                modifier = Modifier.size(22.dp)
             )
         }
 
         Row(
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(
+            Surface(
                 onClick = { onSelectTab(NowPlayingTab.LYRICS) },
+                shape = RoundedCornerShape(100.dp),
+                color = lyricsPillColor,
                 modifier = Modifier
                     .minimumInteractiveComponentSize()
                     .testTag("now_playing_lyrics_button")
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Lyrics,
-                    contentDescription = stringResource(R.string.label_lyrics),
-                    tint = Color.White.copy(alpha = 0.88f),
-                    modifier = Modifier.size(22.dp)
-                )
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Lyrics,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.label_lyrics),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
             IconButton(
                 onClick = { onSelectTab(NowPlayingTab.QUEUE) },
@@ -2386,6 +2474,7 @@ private fun NowPlayingVolumeSlider(
     var currentVolume by remember(audioManager) {
         mutableIntStateOf(audioManager?.getStreamVolume(AudioManager.STREAM_MUSIC) ?: 0)
     }
+    var dragFraction by remember { mutableStateOf<Float?>(null) }
     DisposableEffect(context, audioManager) {
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(ctx: Context?, intent: Intent?) {
@@ -2405,6 +2494,8 @@ private fun NowPlayingVolumeSlider(
         }
     }
 
+    val displayedFraction = dragFraction ?: (currentVolume.toFloat() / maxVolume.toFloat()).coerceIn(0f, 1f)
+
     Row(
         modifier = modifier.testTag("now_playing_volume_slider_row"),
         verticalAlignment = Alignment.CenterVertically,
@@ -2416,23 +2507,25 @@ private fun NowPlayingVolumeSlider(
             tint = Color.White.copy(alpha = 0.72f),
             modifier = Modifier.size(18.dp)
         )
-        Slider(
-            value = (currentVolume.toFloat() / maxVolume.toFloat()).coerceIn(0f, 1f),
+        CustomPresetSlider(
+            value = displayedFraction,
             onValueChange = { fraction ->
+                dragFraction = fraction
                 val target = (fraction * maxVolume).toInt().coerceIn(0, maxVolume)
                 if (target != currentVolume) {
                     currentVolume = target
                     audioManager?.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
                 }
             },
-            colors = SliderDefaults.colors(
-                thumbColor = Color.White,
-                activeTrackColor = Color.White.copy(alpha = 0.90f),
-                inactiveTrackColor = Color.White.copy(alpha = 0.24f)
-            ),
+            onValueChangeFinished = { dragFraction = null },
+            idleHeight = 6.dp,
+            activeHeight = 10.dp,
+            activeColor = Color.White.copy(alpha = 0.92f),
+            trackColor = Color.White.copy(alpha = 0.22f),
+            cornerRadiusFraction = 0.5f,
+            showThumb = false,
             modifier = Modifier
                 .weight(1f)
-                .height(28.dp)
                 .testTag("now_playing_volume_slider")
         )
         Icon(
@@ -2446,26 +2539,22 @@ private fun NowPlayingVolumeSlider(
 
 @Composable
 private fun NowPlayingLiquidGlassBottomBar(
+    tintColor: Color,
     compact: Boolean,
     onSelectTab: (NowPlayingTab) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    // Smoked dark glass capsule with fine bright top hairline rim (zero live blur)
-    Surface(
-        shape = RoundedCornerShape(28.dp),
-        color = Color(0xFF1C1C1E).copy(alpha = 0.85f),
-        border = BorderStroke(
-            0.85.dp,
-            Brush.verticalGradient(
-                listOf(
-                    Color.White.copy(alpha = 0.30f),
-                    Color.White.copy(alpha = 0.08f)
-                )
-            )
-        ),
+    Box(
         modifier = modifier
             .fillMaxWidth()
             .padding(top = if (compact) 0.dp else 4.dp, bottom = 4.dp)
+            .liquidGlassSurface(
+                shape = RoundedCornerShape(28.dp),
+                tintColor = tintColor,
+                baseAlpha = 0.34f,
+                topSheenAlpha = 0.28f,
+                borderTopAlpha = 0.55f
+            )
             .testTag("now_playing_yt_bottom_bar")
     ) {
         Row(
@@ -2476,7 +2565,7 @@ private fun NowPlayingLiquidGlassBottomBar(
             verticalAlignment = Alignment.CenterVertically
         ) {
             NowPlayingGlassTabItem(
-                tab = NowPlayingTab.LYRICS,
+                icon = Icons.Rounded.Lyrics,
                 label = stringResource(R.string.label_lyrics),
                 modifier = Modifier
                     .weight(1f)
@@ -2485,7 +2574,7 @@ private fun NowPlayingLiquidGlassBottomBar(
                 onClick = { onSelectTab(NowPlayingTab.LYRICS) }
             )
             NowPlayingGlassTabItem(
-                tab = NowPlayingTab.QUEUE,
+                icon = Icons.AutoMirrored.Rounded.QueueMusic,
                 label = stringResource(R.string.label_queue),
                 modifier = Modifier
                     .weight(1f)
@@ -2494,7 +2583,7 @@ private fun NowPlayingLiquidGlassBottomBar(
                 onClick = { onSelectTab(NowPlayingTab.QUEUE) }
             )
             NowPlayingGlassTabItem(
-                tab = NowPlayingTab.INFO,
+                icon = Icons.Rounded.Info,
                 label = stringResource(NowPlayingTab.INFO.labelRes),
                 modifier = Modifier
                     .weight(1f)
@@ -2508,7 +2597,7 @@ private fun NowPlayingLiquidGlassBottomBar(
 
 @Composable
 private fun NowPlayingGlassTabItem(
-    tab: NowPlayingTab,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
@@ -2522,15 +2611,15 @@ private fun NowPlayingGlassTabItem(
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         Icon(
-            imageVector = tab.icon,
+            imageVector = icon,
             contentDescription = label,
-            tint = Color.White.copy(alpha = 0.90f),
-            modifier = Modifier.size(20.dp)
+            tint = Color.White.copy(alpha = 0.92f),
+            modifier = Modifier.size(22.dp)
         )
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            color = Color.White.copy(alpha = 0.85f),
+            color = Color.White.copy(alpha = 0.88f),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -2649,49 +2738,85 @@ private fun NowPlayingDarkTubePullUpQueue(
     onOpenQueue: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val latestOnOpenQueue by rememberUpdatedState(onOpenQueue)
+    val sheetShape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
     Surface(
         onClick = onOpenQueue,
-        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 12.dp, bottomEnd = 12.dp),
-        color = Color(0xFF181818),
+        shape = sheetShape,
+        color = Color(0xFF141416),
         border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.08f)),
         modifier = modifier
             .fillMaxWidth()
+            .pointerInput(Unit) {
+                var dragSum = 0f
+                detectVerticalDragGestures(
+                    onDragStart = { dragSum = 0f },
+                    onDragEnd = {
+                        if (dragSum < -48f) {
+                            latestOnOpenQueue()
+                        }
+                        dragSum = 0f
+                    },
+                    onDragCancel = { dragSum = 0f },
+                    onVerticalDrag = { change, dragAmount ->
+                        if (dragAmount < 0f || dragSum < 0f) {
+                            change.consume()
+                            dragSum += dragAmount
+                        }
+                    }
+                )
+            }
             .minimumInteractiveComponentSize()
             .testTag("now_playing_tab_bar_queue")
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp)
-                .testTag("now_playing_yt_bottom_bar"),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+                .navigationBarsPadding(),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            Box(
+                modifier = Modifier
+                    .padding(top = 8.dp)
+                    .width(36.dp)
+                    .height(4.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.24f))
+            )
             Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 14.dp)
+                    .testTag("now_playing_yt_bottom_bar"),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
+                        contentDescription = null,
+                        tint = accentColor,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.label_up_next_queue),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
                 Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
-                    contentDescription = null,
-                    tint = accentColor,
-                    modifier = Modifier.size(20.dp)
-                )
-                Text(
-                    text = stringResource(R.string.label_up_next_queue),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Color.White,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    imageVector = Icons.Rounded.KeyboardArrowUp,
+                    contentDescription = stringResource(R.string.queue_title),
+                    tint = Color.White.copy(alpha = 0.72f),
+                    modifier = Modifier.size(22.dp)
                 )
             }
-            Icon(
-                imageVector = Icons.Rounded.KeyboardArrowUp,
-                contentDescription = stringResource(R.string.queue_title),
-                tint = Color.White.copy(alpha = 0.72f),
-                modifier = Modifier.size(22.dp)
-            )
         }
     }
 }
@@ -2725,11 +2850,100 @@ private fun NowPlayingTimerMenuItem(
 }
 
 @Composable
+fun CustomPresetSlider(
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    onValueChangeFinished: () -> Unit = {},
+    modifier: Modifier = Modifier,
+    idleHeight: Dp,
+    activeHeight: Dp,
+    activeColor: Color,
+    trackColor: Color,
+    cornerRadiusFraction: Float = 0.5f,
+    showThumb: Boolean = false,
+    thumbRadius: Dp = 5.dp,
+    activeThumbRadius: Dp = 7.dp,
+    showThumbOnlyWhenDragging: Boolean = false
+) {
+    var isDragging by remember { mutableStateOf(false) }
+    val barHeight by animateDpAsState(if (isDragging) activeHeight else idleHeight, label = "barHeight")
+    val currentThumbRadius by animateDpAsState(
+        targetValue = when {
+            !showThumb && !(showThumbOnlyWhenDragging && isDragging) -> 0.dp
+            isDragging -> activeThumbRadius
+            else -> thumbRadius
+        },
+        label = "thumbRadius"
+    )
+    val latestOnChange by rememberUpdatedState(onValueChange)
+    val latestOnFinished by rememberUpdatedState(onValueChangeFinished)
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(28.dp)
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    isDragging = true
+                    val width = size.width.toFloat().coerceAtLeast(1f)
+                    latestOnChange((down.position.x / width).coerceIn(0f, 1f))
+                    val pointerId = down.id
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == pointerId } ?: break
+                        if (!change.pressed) break
+                        change.consume()
+                        latestOnChange((change.position.x / width).coerceIn(0f, 1f))
+                    }
+                    isDragging = false
+                    latestOnFinished()
+                }
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val h = barHeight.toPx()
+            val top = (size.height - h) / 2f
+            val radius = h * cornerRadiusFraction
+            val clamped = value.coerceIn(0f, 1f)
+            val fillWidth = (size.width * clamped)
+                .coerceAtLeast(if (clamped > 0.005f) radius * 2f else 0f)
+                .coerceAtMost(size.width)
+
+            drawRoundRect(
+                color = trackColor,
+                topLeft = Offset(0f, top),
+                size = Size(size.width, h),
+                cornerRadius = CornerRadius(radius, radius)
+            )
+            if (fillWidth > 0f) {
+                drawRoundRect(
+                    color = activeColor,
+                    topLeft = Offset(0f, top),
+                    size = Size(fillWidth, h),
+                    cornerRadius = CornerRadius(radius, radius)
+                )
+            }
+            val r = currentThumbRadius.toPx()
+            if (r > 0.5f) {
+                drawCircle(
+                    color = activeColor,
+                    radius = r,
+                    center = Offset((size.width * clamped).coerceIn(r, (size.width - r).coerceAtLeast(r)), size.height / 2f)
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun NowPlayingScrubberSection(
     fallbackPositionMs: Long,
     fallbackDurationMs: Long,
     livePositionFlow: StateFlow<PlaybackPositionState>?,
     accentColor: Color,
+    designPreset: UiDesignPreset = UiDesignPreset.DAVOO_ORIGINAL,
     progressStyle: NowPlayingProgressStyle = NowPlayingProgressStyle.LINE,
     customInactiveTrackColor: Color? = null,
     activeDotColor: Color = accentColor,
@@ -2755,7 +2969,72 @@ private fun NowPlayingScrubberSection(
     }
     val inactiveColor = customInactiveTrackColor ?: MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
 
-    when (progressStyle) {
+    when (designPreset) {
+        UiDesignPreset.LIQUID_GLASS -> {
+            CustomPresetSlider(
+                value = currentFraction,
+                onValueChange = { fraction ->
+                    isDragging = true
+                    dragFraction = fraction
+                },
+                onValueChangeFinished = {
+                    onSeekTo((dragFraction * totalMs).toLong())
+                    isDragging = false
+                },
+                idleHeight = 7.dp,
+                activeHeight = 11.dp,
+                activeColor = Color.White,
+                trackColor = Color.White.copy(alpha = 0.24f),
+                cornerRadiusFraction = 0.5f,
+                showThumb = false,
+                modifier = Modifier.testTag("now_playing_slider")
+            )
+        }
+        UiDesignPreset.STREAM_GREEN -> {
+            CustomPresetSlider(
+                value = currentFraction,
+                onValueChange = { fraction ->
+                    isDragging = true
+                    dragFraction = fraction
+                },
+                onValueChangeFinished = {
+                    onSeekTo((dragFraction * totalMs).toLong())
+                    isDragging = false
+                },
+                idleHeight = 3.dp,
+                activeHeight = 5.dp,
+                activeColor = Color(0xFF1DB954),
+                trackColor = Color.White.copy(alpha = 0.22f),
+                cornerRadiusFraction = 0.5f,
+                showThumb = true,
+                thumbRadius = 5.dp,
+                activeThumbRadius = 7.dp,
+                modifier = Modifier.testTag("now_playing_slider")
+            )
+        }
+        UiDesignPreset.DARK_TUBE -> {
+            CustomPresetSlider(
+                value = currentFraction,
+                onValueChange = { fraction ->
+                    isDragging = true
+                    dragFraction = fraction
+                },
+                onValueChangeFinished = {
+                    onSeekTo((dragFraction * totalMs).toLong())
+                    isDragging = false
+                },
+                idleHeight = 3.dp,
+                activeHeight = 6.dp,
+                activeColor = Color(0xFFFF0033),
+                trackColor = Color.White.copy(alpha = 0.22f),
+                cornerRadiusFraction = 0f,
+                showThumb = false,
+                showThumbOnlyWhenDragging = true,
+                activeThumbRadius = 5.dp,
+                modifier = Modifier.testTag("now_playing_slider")
+            )
+        }
+        UiDesignPreset.DAVOO_ORIGINAL -> when (progressStyle) {
         NowPlayingProgressStyle.LINE -> {
             Slider(
                 value = currentFraction,
@@ -3073,6 +3352,7 @@ private fun NowPlayingScrubberSection(
                     }
                 )
             }
+        }
         }
     }
 

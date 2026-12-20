@@ -101,6 +101,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -136,6 +137,36 @@ import com.example.model.UiDesignPreset
 import com.example.ui.theme.LocalDesignTokens
 import com.example.ui.theme.LocalUiCustomization
 import com.example.ui.theme.UiIconProvider
+
+fun Modifier.liquidGlassSurface(
+    shape: Shape,
+    tintColor: Color = Color(0xFF1C1C20),
+    baseAlpha: Float = 0.84f,
+    topSheenAlpha: Float = 0.24f,
+    borderTopAlpha: Float = 0.52f
+): Modifier = this
+    .clip(shape)
+    .background(tintColor.copy(alpha = baseAlpha))
+    .background(
+        Brush.verticalGradient(
+            0.0f to Color.White.copy(alpha = topSheenAlpha),
+            0.35f to Color.White.copy(alpha = topSheenAlpha * 0.22f),
+            0.72f to Color.Transparent,
+            1.0f to Color.White.copy(alpha = topSheenAlpha * 0.18f)
+        )
+    )
+    .border(
+        width = 1.dp,
+        brush = Brush.linearGradient(
+            colors = listOf(
+                Color.White.copy(alpha = borderTopAlpha),
+                Color.White.copy(alpha = 0.10f),
+                Color.White.copy(alpha = 0.08f),
+                Color.White.copy(alpha = borderTopAlpha * 0.55f)
+            )
+        ),
+        shape = shape
+    )
 
 fun formatDuration(durationMs: Long): String {
     val totalSeconds = (durationMs.coerceAtLeast(0L) / 1000L)
@@ -786,13 +817,15 @@ fun MiniPlayerBar(
     val cornerStyle = uiCustomization.cornerStyle
     val iconStyle = uiCustomization.iconStyle
     val chromeStyle = uiCustomization.bottomChromeStyle
-    val isGlass = chromeStyle == BottomChromeStyle.LIQUID_GLASS_FLOATING || designTokens.isGlassChrome
+    val isGlass = chromeStyle == BottomChromeStyle.LIQUID_GLASS_FLOATING ||
+        uiCustomization.designPreset == UiDesignPreset.LIQUID_GLASS
     val isStreamGreen = uiCustomization.designPreset == UiDesignPreset.STREAM_GREEN
     val isDarkTube = uiCustomization.designPreset == UiDesignPreset.DARK_TUBE
+    val isDocked = !isStreamGreen && (isDarkTube || chromeStyle == BottomChromeStyle.CLASSIC_DOCKED)
     val miniShape = RoundedCornerShape(
         when {
-            isDarkTube || chromeStyle == BottomChromeStyle.CLASSIC_DOCKED -> 0.dp
-            isGlass -> 26.dp
+            isDocked -> 0.dp
+            isGlass -> 24.dp
             isStreamGreen -> 10.dp
             else -> cornerStyle.cardRadiusDp.dp
         }
@@ -800,105 +833,132 @@ fun MiniPlayerBar(
     val customMiniBg = uiCustomization.miniPlayerBgArgb?.let { Color(it.toInt()) }
     val customTrackColor = uiCustomization.sliderTrackArgb?.let { Color(it.toInt()) }
     val miniBg = when {
-        isGlass -> Color(0xFF1C1C1E).copy(alpha = 0.85f)
+        isGlass -> Color.Transparent
         isDarkTube -> Color(0xFF181818)
         isStreamGreen -> Color(0xFF242424)
         customMiniBg != null -> customMiniBg
         else -> MaterialTheme.colorScheme.surfaceContainerHigh
     }
     val miniBorder = when {
-        isGlass -> BorderStroke(
-            0.85.dp,
-            Brush.verticalGradient(
-                listOf(
-                    Color.White.copy(alpha = 0.30f),
-                    Color.White.copy(alpha = 0.08f)
-                )
-            )
-        )
-        isDarkTube || chromeStyle == BottomChromeStyle.CLASSIC_DOCKED -> null
+        isGlass || isDocked -> null
         isStreamGreen -> BorderStroke(0.6.dp, Color.White.copy(alpha = 0.09f))
         else -> BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f))
     }
 
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .graphicsLayer { translationX = animatedSwipeX * 0.35f }
-            .pointerInput(track.id) {
-                var totalDrag = 0f
-                detectHorizontalDragGestures(
-                    onDragStart = { totalDrag = 0f },
-                    onHorizontalDrag = { change, dragAmount ->
-                        change.consume()
-                        totalDrag += dragAmount
-                        swipeOffsetX = totalDrag.coerceIn(-140f, 140f)
-                    },
-                    onDragEnd = {
-                        if (totalDrag < -80f) {
-                            currentOnSkipNext()
-                        } else if (totalDrag > 80f) {
-                            currentOnSkipPrevious?.invoke()
-                        }
-                        swipeOffsetX = 0f
-                    },
-                    onDragCancel = { swipeOffsetX = 0f }
+    val barModifier = modifier
+        .fillMaxWidth()
+        .graphicsLayer { translationX = animatedSwipeX * 0.35f }
+        .pointerInput(track.id) {
+            var totalDrag = 0f
+            detectHorizontalDragGestures(
+                onDragStart = { totalDrag = 0f },
+                onHorizontalDrag = { change, dragAmount ->
+                    change.consume()
+                    totalDrag += dragAmount
+                    swipeOffsetX = totalDrag.coerceIn(-140f, 140f)
+                },
+                onDragEnd = {
+                    if (totalDrag < -80f) {
+                        currentOnSkipNext()
+                    } else if (totalDrag > 80f) {
+                        currentOnSkipPrevious?.invoke()
+                    }
+                    swipeOffsetX = 0f
+                },
+                onDragCancel = { swipeOffsetX = 0f }
+            )
+        }
+        .then(
+            if (isGlass) {
+                Modifier.liquidGlassSurface(
+                    shape = miniShape,
+                    tintColor = Color(0xFF1D1D22),
+                    baseAlpha = 0.88f,
+                    topSheenAlpha = 0.22f
                 )
+            } else {
+                Modifier.clip(miniShape)
             }
-            .clip(miniShape)
-            .clickable(onClick = onOpenNowPlaying)
-            .testTag("mini_player_bar"),
+        )
+        .clickable(onClick = onOpenNowPlaying)
+        .testTag("mini_player_bar")
+
+    Surface(
+        modifier = barModifier,
         shape = miniShape,
         color = miniBg,
         border = miniBorder,
-        tonalElevation = if (isGlass) 0.dp else 4.dp
+        tonalElevation = if (isGlass || isDocked) 0.dp else 4.dp
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                    .padding(horizontal = 10.dp, vertical = if (isStreamGreen) 7.dp else 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 AudioAlbumArtThumbnail(
                     audioUri = track.contentUri,
                     albumArtUri = track.albumArtUri,
                     contentDescription = track.title,
-                    cornerRadius = cornerStyle.smallRadiusDp.dp,
-                    modifier = Modifier.size(44.dp)
+                    cornerRadius = when {
+                        isGlass -> 10.dp
+                        isStreamGreen -> 6.dp
+                        isDarkTube -> 4.dp
+                        else -> cornerStyle.smallRadiusDp.dp
+                    },
+                    modifier = Modifier.size(if (isDarkTube) 40.dp else 44.dp)
                 )
-                Spacer(modifier = Modifier.width(10.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 10.dp)
+                ) {
+                    if (!isStreamGreen && !isDarkTube && !isGlass) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = track.title,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .weight(1f, fill = false)
+                                    .then(
+                                        if (playbackState.isPlaying) {
+                                            Modifier.basicMarquee(
+                                                iterations = Int.MAX_VALUE,
+                                                repeatDelayMillis = 2000,
+                                                velocity = 28.dp
+                                            )
+                                        } else Modifier
+                                    )
+                            )
+                            FormatBadge(format = track.format)
+                        }
+                    } else {
                         Text(
                             text = track.title,
                             style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurface,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White,
                             maxLines = 1,
                             softWrap = false,
-                            modifier = Modifier
-                                .weight(1f, fill = false)
-                                .then(
-                                    if (playbackState.isPlaying) {
-                                        Modifier.basicMarquee(
-                                            iterations = Int.MAX_VALUE,
-                                            repeatDelayMillis = 2000,
-                                            velocity = 28.dp
-                                        )
-                                    } else Modifier
-                                )
+                            overflow = TextOverflow.Ellipsis
                         )
-                        if (!isStreamGreen && !isDarkTube && !isGlass) {
-                            FormatBadge(format = track.format)
-                        }
                     }
                     Text(
                         text = track.artist,
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (isGlass || isStreamGreen || isDarkTube) {
+                            Color.White.copy(alpha = 0.72f)
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
                         maxLines = 1,
                         softWrap = false,
                         overflow = TextOverflow.Ellipsis
@@ -936,7 +996,7 @@ fun MiniPlayerBar(
                     Icon(
                         imageVector = if (isGlass) Icons.Rounded.FastForward else UiIconProvider.skipNext(iconStyle),
                         contentDescription = stringResource(R.string.widget_next_desc),
-                        tint = if (isGlass) Color.White else MaterialTheme.colorScheme.onSurface
+                        tint = if (isGlass || isStreamGreen || isDarkTube) Color.White else MaterialTheme.colorScheme.onSurface
                     )
                 }
             }
@@ -946,14 +1006,18 @@ fun MiniPlayerBar(
                     progress = { progress },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(if (isStreamGreen || isDarkTube) 2.dp else 2.5.dp),
+                        .height(if (isStreamGreen) 2.5.dp else if (isDarkTube) 2.dp else 2.5.dp),
                     color = when {
                         isStreamGreen -> Color(0xFF1DB954)
                         isDarkTube -> Color(0xFFFF0033)
                         track.format == AudioFormat.FLAC -> MaterialTheme.colorScheme.secondary
                         else -> MaterialTheme.colorScheme.primary
                     },
-                    trackColor = customTrackColor ?: MaterialTheme.colorScheme.outline.copy(alpha = 0.25f),
+                    trackColor = when {
+                        isStreamGreen -> Color.White.copy(alpha = 0.16f)
+                        isDarkTube -> Color.White.copy(alpha = 0.16f)
+                        else -> customTrackColor ?: MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+                    },
                     strokeCap = StrokeCap.Butt,
                     gapSize = 0.dp,
                     drawStopIndicator = {}

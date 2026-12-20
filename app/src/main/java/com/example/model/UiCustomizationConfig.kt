@@ -109,7 +109,7 @@ enum class UiDesignPreset(val labelRes: Int, val descriptionRes: Int) {
                 navTabs = threeTabReferenceNav,
                 artworkStyle = NowPlayingArtworkStyle.ROUNDED,
                 progressStyle = NowPlayingProgressStyle.THIN_MINIMAL,
-                bottomChromeStyle = BottomChromeStyle.PILL_FLOATING,
+                bottomChromeStyle = BottomChromeStyle.CLASSIC_DOCKED,
                 fastScrollStyle = UiFastScrollStyle.MODERN_PILL,
                 transportButtonShape = TransportButtonShape.CIRCLE,
                 nowPlayingGestures = NowPlayingGestures(

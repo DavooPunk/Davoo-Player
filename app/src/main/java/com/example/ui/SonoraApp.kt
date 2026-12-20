@@ -173,6 +173,7 @@ import com.example.ui.components.LyricsBottomSheet
 import com.example.ui.components.LyricsShareSheet
 import com.example.ui.components.Media3FloatingBottomBar
 import com.example.ui.components.MiniPlayerBar
+import com.example.ui.components.liquidGlassSurface
 import com.example.ui.components.NowPlayingTab
 import com.example.ui.components.NowPlayingTabsOverlay
 import com.example.ui.components.PlaylistMosaicCover
@@ -3276,156 +3277,176 @@ private fun SonoraBottomChrome(
     val isDarkTube = designPreset == UiDesignPreset.DARK_TUBE
     val isDarkSurface = MaterialTheme.colorScheme.surface.luminance() < 0.5f
 
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .then(
-                if (isGlass) {
-                    Modifier.background(
+    Box(
+        modifier = modifier.fillMaxWidth(),
+        contentAlignment = Alignment.BottomCenter
+    ) {
+        if (isGlass) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(172.dp)
+                    .background(
                         Brush.verticalGradient(
                             0.0f to Color.Transparent,
-                            0.45f to Color.Black.copy(alpha = 0.72f),
-                            1.0f to Color.Black.copy(alpha = 0.94f)
+                            0.35f to Color.Black.copy(alpha = 0.68f),
+                            0.75f to Color.Black.copy(alpha = 0.92f),
+                            1.0f to Color.Black
                         )
                     )
-                } else Modifier
             )
-            .let { base ->
-                if (isFloating || isWideScreen || isSettings) base.navigationBarsPadding() else base
-            },
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        AnimatedVisibility(
-            visible = hasCurrentTrack,
-            enter = slideInVertically(
-                animationSpec = tween(220, easing = FastOutSlowInEasing)
-            ) { it } + fadeIn(animationSpec = tween(180, easing = FastOutSlowInEasing)),
-            exit = slideOutVertically(
-                animationSpec = tween(200, easing = FastOutSlowInEasing)
-            ) { it } + fadeOut(animationSpec = tween(150, easing = FastOutSlowInEasing))
-        ) {
-            val miniPlayerPadding = when {
-                isDarkTube -> Modifier.padding(0.dp)
-                isGlass -> Modifier.padding(horizontal = 14.dp, vertical = 0.dp)
-                isFloating -> Modifier.padding(horizontal = 14.dp, vertical = 0.dp)
-                bottomChromeStyle == BottomChromeStyle.CLASSIC_DOCKED -> Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                else -> Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-            }
-            if (activePlayer != null) {
-                Media3FloatingBottomBar(
-                    player = activePlayer,
-                    accentOverride = accentOverride,
-                    livePositionFlow = livePositionFlow,
-                    onOpenNowPlaying = onOpenNowPlaying,
-                    onSkipNext = onSkipNext,
-                    onSkipPrevious = onSkipPrevious,
-                    modifier = Modifier
-                        .widthIn(max = 680.dp)
-                        .then(miniPlayerPadding)
-                )
-            } else if (playbackState.currentTrack != null) {
-                MiniPlayerBar(
-                    playbackState = playbackState,
-                    onOpenNowPlaying = onOpenNowPlaying,
-                    onTogglePlayPause = onTogglePlayPause,
-                    onSkipNext = onSkipNext,
-                    onSkipPrevious = onSkipPrevious,
-                    modifier = Modifier
-                        .widthIn(max = 680.dp)
-                        .then(miniPlayerPadding)
-                )
-            }
         }
-
-        if (isFloating) {
-            Spacer(
-                modifier = Modifier.height(
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(
                     when {
-                        !hasCurrentTrack -> 0.dp
-                        isGlass -> 8.dp
-                        else -> 6.dp
+                        isStreamGreen && bottomChromeStyle == BottomChromeStyle.CLASSIC_DOCKED ->
+                            Modifier.background(Color(0xFF121212))
+                        isDarkTube -> Modifier.background(Color.Black)
+                        else -> Modifier
                     }
                 )
-            )
-        }
-
-        if (showBottomNav) {
-            when (bottomChromeStyle) {
-                BottomChromeStyle.LIQUID_GLASS_FLOATING -> {
-                    val glassFill = Color(0xFF1C1C1E).copy(
-                        alpha = designTokens.glassSurfaceAlpha.coerceIn(0.80f, 0.88f)
-                    )
-                    val glassRimBrush = Brush.verticalGradient(
-                        listOf(
-                            Color.White.copy(alpha = 0.30f),
-                            Color.White.copy(alpha = 0.08f)
-                        )
-                    )
-                    Surface(
-                        shape = RoundedCornerShape(30.dp),
-                        color = glassFill,
-                        border = BorderStroke(0.85.dp, glassRimBrush),
+                .let { base ->
+                    if (isFloating || isWideScreen || isSettings || isStreamGreen || isDarkTube) {
+                        base.navigationBarsPadding()
+                    } else base
+                },
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            AnimatedVisibility(
+                visible = hasCurrentTrack,
+                enter = slideInVertically(
+                    animationSpec = tween(220, easing = FastOutSlowInEasing)
+                ) { it } + fadeIn(animationSpec = tween(180, easing = FastOutSlowInEasing)),
+                exit = slideOutVertically(
+                    animationSpec = tween(200, easing = FastOutSlowInEasing)
+                ) { it } + fadeOut(animationSpec = tween(150, easing = FastOutSlowInEasing))
+            ) {
+                val miniPlayerPadding = when {
+                    isDarkTube -> Modifier.padding(0.dp)
+                    isGlass -> Modifier.padding(horizontal = 14.dp, vertical = 0.dp)
+                    isStreamGreen -> Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+                    isFloating -> Modifier.padding(horizontal = 14.dp, vertical = 0.dp)
+                    bottomChromeStyle == BottomChromeStyle.CLASSIC_DOCKED -> Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                    else -> Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                }
+                if (activePlayer != null) {
+                    Media3FloatingBottomBar(
+                        player = activePlayer,
+                        accentOverride = accentOverride,
+                        livePositionFlow = livePositionFlow,
+                        onOpenNowPlaying = onOpenNowPlaying,
+                        onSkipNext = onSkipNext,
+                        onSkipPrevious = onSkipPrevious,
                         modifier = Modifier
-                            .widthIn(max = 600.dp)
-                            .fillMaxWidth()
-                            .padding(start = 16.dp, end = 16.dp, bottom = 10.dp)
-                            .testTag("floating_glass_nav_bar")
-                    ) {
-                        Row(
+                            .widthIn(max = 680.dp)
+                            .then(miniPlayerPadding)
+                    )
+                } else if (playbackState.currentTrack != null) {
+                    MiniPlayerBar(
+                        playbackState = playbackState,
+                        onOpenNowPlaying = onOpenNowPlaying,
+                        onTogglePlayPause = onTogglePlayPause,
+                        onSkipNext = onSkipNext,
+                        onSkipPrevious = onSkipPrevious,
+                        modifier = Modifier
+                            .widthIn(max = 680.dp)
+                            .then(miniPlayerPadding)
+                    )
+                }
+            }
+
+            if (isFloating) {
+                Spacer(
+                    modifier = Modifier.height(
+                        when {
+                            !hasCurrentTrack -> 0.dp
+                            isGlass -> 8.dp
+                            else -> 6.dp
+                        }
+                    )
+                )
+            }
+
+            if (showBottomNav) {
+                when (bottomChromeStyle) {
+                    BottomChromeStyle.LIQUID_GLASS_FLOATING -> {
+                        Box(
                             modifier = Modifier
+                                .widthIn(max = 600.dp)
                                 .fillMaxWidth()
-                                .padding(horizontal = 8.dp, vertical = 6.dp),
-                            horizontalArrangement = Arrangement.SpaceEvenly,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            visibleNavDestinations.forEach { dest ->
-                                val selected = isTopDestinationSelected(currentDestination, dest.route)
-                                val pillColor = if (selected) {
-                                    Color.White.copy(alpha = 0.14f)
-                                } else {
-                                    Color.Transparent
-                                }
-                                val contentColor = if (selected) {
-                                    Color(0xFFFA243C)
-                                } else {
-                                    Color.White.copy(alpha = 0.72f)
-                                }
-                                Surface(
-                                    onClick = { onNavigateDestination(dest) },
+                                .padding(start = 16.dp, end = 16.dp, bottom = 10.dp)
+                                .liquidGlassSurface(
                                     shape = RoundedCornerShape(24.dp),
-                                    color = pillColor,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .minimumInteractiveComponentSize()
-                                        .heightIn(min = 50.dp)
-                                        .testTag(dest.testTag)
-                                ) {
-                                    Column(
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.Center,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp)
+                                    tintColor = Color(0xFF1D1D22),
+                                    baseAlpha = 0.88f,
+                                    topSheenAlpha = 0.22f
+                                )
+                                .testTag("floating_glass_nav_bar")
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                                horizontalArrangement = Arrangement.SpaceEvenly,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                visibleNavDestinations.forEach { dest ->
+                                    val selected = isTopDestinationSelected(currentDestination, dest.route)
+                                    val contentColor = if (selected) {
+                                        Color(0xFFFA243C)
+                                    } else {
+                                        Color.White.copy(alpha = 0.72f)
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .minimumInteractiveComponentSize()
+                                            .heightIn(min = 50.dp)
+                                            .then(
+                                                if (selected) {
+                                                    Modifier.liquidGlassSurface(
+                                                        shape = RoundedCornerShape(20.dp),
+                                                        tintColor = Color.White,
+                                                        baseAlpha = 0.14f,
+                                                        topSheenAlpha = 0.28f,
+                                                        borderTopAlpha = 0.45f
+                                                    )
+                                                } else {
+                                                    Modifier.clip(RoundedCornerShape(20.dp))
+                                                }
+                                            )
+                                            .clickable { onNavigateDestination(dest) }
+                                            .testTag(dest.testTag),
+                                        contentAlignment = Alignment.Center
                                     ) {
-                                        Icon(
-                                            imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
-                                            contentDescription = stringResource(dest.labelRes),
-                                            tint = contentColor,
-                                            modifier = Modifier.size(22.dp)
-                                        )
-                                        Spacer(modifier = Modifier.height(2.dp))
-                                        Text(
-                                            text = stringResource(dest.labelRes),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                            color = contentColor,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
+                                        Column(
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.Center,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                                                contentDescription = stringResource(dest.labelRes),
+                                                tint = contentColor,
+                                                modifier = Modifier.size(22.dp)
+                                            )
+                                            Spacer(modifier = Modifier.height(2.dp))
+                                            Text(
+                                                text = stringResource(dest.labelRes),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                                color = contentColor,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
                                     }
                                 }
                             }
                         }
                     }
-                }
 
                 BottomChromeStyle.PILL_FLOATING -> {
                     val pillSurface = if (isStreamGreen) {
@@ -3644,9 +3665,14 @@ private fun SonoraBottomChrome(
                 }
 
                 BottomChromeStyle.CLASSIC_DOCKED -> {
+                    val dockedBg = if (isStreamGreen) Color(0xFF121212) else MaterialTheme.colorScheme.surface
+                    val selectedTint = if (isStreamGreen) Color(0xFF1DB954) else MaterialTheme.colorScheme.primary
+                    val unselectedTint = if (isStreamGreen) Color(0xFFB3B3B3) else MaterialTheme.colorScheme.onSurfaceVariant
+                    val indicatorTint = if (isStreamGreen) Color.Transparent else MaterialTheme.colorScheme.primaryContainer
                     NavigationBar(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        tonalElevation = 0.dp
+                        containerColor = dockedBg,
+                        tonalElevation = 0.dp,
+                        windowInsets = WindowInsets(0, 0, 0, 0)
                     ) {
                         visibleNavDestinations.forEach { dest ->
                             val selected = isTopDestinationSelected(currentDestination, dest.route)
@@ -3667,9 +3693,11 @@ private fun SonoraBottomChrome(
                                     )
                                 },
                                 colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = MaterialTheme.colorScheme.primary,
-                                    selectedTextColor = MaterialTheme.colorScheme.primary,
-                                    indicatorColor = MaterialTheme.colorScheme.primaryContainer
+                                    selectedIconColor = selectedTint,
+                                    selectedTextColor = selectedTint,
+                                    unselectedIconColor = unselectedTint,
+                                    unselectedTextColor = unselectedTint,
+                                    indicatorColor = indicatorTint
                                 ),
                                 modifier = Modifier.testTag(dest.testTag)
                             )
@@ -3679,6 +3707,7 @@ private fun SonoraBottomChrome(
             }
         } else if (isFloating && hasCurrentTrack) {
             Spacer(modifier = Modifier.height(10.dp))
+        }
         }
     }
 }

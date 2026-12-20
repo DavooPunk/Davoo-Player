@@ -2,6 +2,7 @@ package com.example
 
 import com.example.model.AppThemeMode
 import com.example.model.AppearancePreferences
+import com.example.model.BottomChromeStyle
 import com.example.model.CustomThemeColors
 import com.example.model.LibraryMetadataVisibility
 import com.example.model.LibraryViewMode
@@ -244,6 +245,7 @@ class UiCustomizationConfigTest {
         assertEquals(0xFFFA243CL, liquidGlass.customColors.primaryArgb)
         assertEquals(0xFF000000L, liquidGlass.customColors.backgroundArgb)
         assertEquals(0xFF1C1C1EL, liquidGlass.customColors.surfaceArgb)
+        assertEquals(BottomChromeStyle.LIQUID_GLASS_FLOATING, liquidGlass.bottomChromeStyle)
         assertEquals(LibraryViewMode.COMPACT_LIST, liquidGlass.libraryViewMode)
         assertEquals(NowPlayingProgressStyle.THIN_MINIMAL, liquidGlass.progressStyle)
         assertFalse(liquidGlass.nowPlayingControls.showShuffle)
@@ -255,12 +257,14 @@ class UiCustomizationConfigTest {
         assertEquals(0xFF1DB954L, streamGreen.customColors.primaryArgb)
         assertEquals(0xFF121212L, streamGreen.customColors.backgroundArgb)
         assertEquals(0xFF242424L, streamGreen.miniPlayerBgArgb)
+        assertEquals(BottomChromeStyle.CLASSIC_DOCKED, streamGreen.bottomChromeStyle)
         assertEquals(LibraryViewMode.COMPACT_LIST, streamGreen.libraryViewMode)
 
         val darkTube = UiDesignPreset.DARK_TUBE.applyTo(base)
         assertFalse(darkTube.dynamicArtworkColors)
         assertEquals(0xFFFF0033L, darkTube.customColors.primaryArgb)
         assertEquals(0xFF000000L, darkTube.customColors.backgroundArgb)
+        assertEquals(BottomChromeStyle.COMPACT, darkTube.bottomChromeStyle)
         assertEquals(LibraryViewMode.COMPACT_LIST, darkTube.libraryViewMode)
     }
 }

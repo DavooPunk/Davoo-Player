@@ -2,7 +2,10 @@ package com.example.ui.screens
 
 import com.example.R
 import androidx.compose.ui.res.stringResource
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.graphics.Color
+import com.example.ui.components.liquidGlassSurface
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,6 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -177,15 +181,41 @@ fun StatisticsScreen(
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             StatisticsPeriod.entries.forEach { period ->
-                FilterChip(
-                    selected = selectedPeriod == period,
-                    onClick = { selectedPeriodName = period.name },
-                    label = { Text(stringResource(period.labelRes)) },
-                    shape = if (isPillChrome) RoundedCornerShape(100.dp) else FilterChipDefaults.shape,
-                    colors = chipColors,
-                    border = if (designPreset == UiDesignPreset.STREAM_GREEN || designPreset == UiDesignPreset.DARK_TUBE) null else FilterChipDefaults.filterChipBorder(enabled = true, selected = selectedPeriod == period),
-                    modifier = Modifier.testTag("statistics_period_${period.name.lowercase()}")
-                )
+                val isSelected = selectedPeriod == period
+                if (designPreset == UiDesignPreset.LIQUID_GLASS) {
+                    Box(
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .liquidGlassSurface(
+                                shape = RoundedCornerShape(100.dp),
+                                tintColor = if (isSelected) Color(0xFFFA243C) else Color(0xFF1C1C20),
+                                baseAlpha = if (isSelected) 0.28f else 0.72f,
+                                topSheenAlpha = if (isSelected) 0.28f else 0.22f,
+                                borderTopAlpha = if (isSelected) 0.58f else 0.44f
+                            )
+                            .clickable { selectedPeriodName = period.name }
+                            .padding(horizontal = 14.dp, vertical = 8.dp)
+                            .testTag("statistics_period_${period.name.lowercase()}"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = stringResource(period.labelRes),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (isSelected) Color(0xFFFA243C) else Color.White,
+                            maxLines = 1
+                        )
+                    }
+                } else {
+                    FilterChip(
+                        selected = isSelected,
+                        onClick = { selectedPeriodName = period.name },
+                        label = { Text(stringResource(period.labelRes)) },
+                        shape = if (isPillChrome) RoundedCornerShape(100.dp) else FilterChipDefaults.shape,
+                        colors = chipColors,
+                        border = if (designPreset == UiDesignPreset.STREAM_GREEN || designPreset == UiDesignPreset.DARK_TUBE) null else FilterChipDefaults.filterChipBorder(enabled = true, selected = isSelected),
+                        modifier = Modifier.testTag("statistics_period_${period.name.lowercase()}")
+                    )
+                }
             }
         }
 
@@ -197,15 +227,41 @@ fun StatisticsScreen(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             StatisticsSection.entries.forEach { section ->
-                FilterChip(
-                    selected = selectedSection == section,
-                    onClick = { selectedSectionName = section.name },
-                    label = { Text(stringResource(section.labelRes)) },
-                    shape = if (isPillChrome) RoundedCornerShape(100.dp) else FilterChipDefaults.shape,
-                    colors = chipColors,
-                    border = if (designPreset == UiDesignPreset.STREAM_GREEN || designPreset == UiDesignPreset.DARK_TUBE) null else FilterChipDefaults.filterChipBorder(enabled = true, selected = selectedSection == section),
-                    modifier = Modifier.testTag("statistics_section_${section.name.lowercase()}")
-                )
+                val isSelected = selectedSection == section
+                if (designPreset == UiDesignPreset.LIQUID_GLASS) {
+                    Box(
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .liquidGlassSurface(
+                                shape = RoundedCornerShape(100.dp),
+                                tintColor = if (isSelected) Color(0xFFFA243C) else Color(0xFF1C1C20),
+                                baseAlpha = if (isSelected) 0.28f else 0.72f,
+                                topSheenAlpha = if (isSelected) 0.28f else 0.22f,
+                                borderTopAlpha = if (isSelected) 0.58f else 0.44f
+                            )
+                            .clickable { selectedSectionName = section.name }
+                            .padding(horizontal = 14.dp, vertical = 8.dp)
+                            .testTag("statistics_section_${section.name.lowercase()}"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = stringResource(section.labelRes),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (isSelected) Color(0xFFFA243C) else Color.White,
+                            maxLines = 1
+                        )
+                    }
+                } else {
+                    FilterChip(
+                        selected = isSelected,
+                        onClick = { selectedSectionName = section.name },
+                        label = { Text(stringResource(section.labelRes)) },
+                        shape = if (isPillChrome) RoundedCornerShape(100.dp) else FilterChipDefaults.shape,
+                        colors = chipColors,
+                        border = if (designPreset == UiDesignPreset.STREAM_GREEN || designPreset == UiDesignPreset.DARK_TUBE) null else FilterChipDefaults.filterChipBorder(enabled = true, selected = isSelected),
+                        modifier = Modifier.testTag("statistics_section_${section.name.lowercase()}")
+                    )
+                }
             }
         }
 

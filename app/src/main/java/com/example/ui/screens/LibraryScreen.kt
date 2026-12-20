@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -90,6 +91,7 @@ import com.example.ui.components.LazyColumnFastScroller
 import com.example.ui.components.alphabeticalFastScrollLabel
 import com.example.ui.components.TrackGridCard
 import com.example.ui.components.TrackRow
+import com.example.ui.components.liquidGlassSurface
 import com.example.ui.theme.LocalDesignTokens
 import com.example.ui.theme.LocalUiCustomization
 import com.example.ui.theme.UiIconProvider
@@ -187,10 +189,7 @@ fun LibraryScreen(
     val isLiquidGlass = designPreset == UiDesignPreset.LIQUID_GLASS
     val isDarkTube = designPreset == UiDesignPreset.DARK_TUBE
 
-    val headerItemCount =
-        (if (!uiState.hasAudioPermission) 1 else 0) +
-        (if (showPresetChips) 1 else 0) +
-        (if (uiState.filteredTracks.isNotEmpty()) 1 else 0)
+    val headerItemCount = if (!uiState.hasAudioPermission) 1 else 0
 
     Column(
         modifier = modifier
@@ -378,46 +377,46 @@ fun LibraryScreen(
                     horizontalArrangement = Arrangement.End,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Surface(
-                        onClick = onOpenGlobalSearch,
-                        shape = CircleShape,
-                        color = Color(0xFF1C1C1E),
-                        border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.14f)),
+                    Box(
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
-                            .testTag("header_search_button")
-                    ) {
-                        Box(
-                            modifier = Modifier.size(42.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = UiIconProvider.search(iconStyle),
-                                contentDescription = stringResource(R.string.action_global_search),
-                                tint = Color.White
+                            .size(42.dp)
+                            .liquidGlassSurface(
+                                shape = CircleShape,
+                                tintColor = Color(0xFF1C1C20),
+                                baseAlpha = 0.72f,
+                                topSheenAlpha = 0.26f
                             )
-                        }
+                            .clickable(onClick = onOpenGlobalSearch)
+                            .testTag("header_search_button"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = UiIconProvider.search(iconStyle),
+                            contentDescription = stringResource(R.string.action_global_search),
+                            tint = Color.White
+                        )
                     }
                     Spacer(modifier = Modifier.width(8.dp))
-                    Surface(
-                        onClick = onOpenSettings,
-                        shape = CircleShape,
-                        color = Color(0xFF1C1C1E),
-                        border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.14f)),
+                    Box(
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
-                            .testTag("library_settings_button")
-                    ) {
-                        Box(
-                            modifier = Modifier.size(42.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = UiIconProvider.settings(iconStyle),
-                                contentDescription = stringResource(R.string.action_more_options),
-                                tint = Color.White
+                            .size(42.dp)
+                            .liquidGlassSurface(
+                                shape = CircleShape,
+                                tintColor = Color(0xFF1C1C20),
+                                baseAlpha = 0.72f,
+                                topSheenAlpha = 0.26f
                             )
-                        }
+                            .clickable(onClick = onOpenSettings)
+                            .testTag("library_settings_button"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = UiIconProvider.settings(iconStyle),
+                            contentDescription = stringResource(R.string.action_more_options),
+                            tint = Color.White
+                        )
                     }
                 }
                 Spacer(modifier = Modifier.height(4.dp))
@@ -575,6 +574,405 @@ fun LibraryScreen(
             }
         }
 
+        // Fixed Chips & Actions Strip placed strictly ABOVE Box(weight(1f)) so
+        // LazyColumnFastScroller can never overlap sort chips, duration, or action buttons.
+        if (showPresetChips) {
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 2.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 4.dp)
+                    .testTag("library_preset_filter_chips")
+            ) {
+                items(
+                    items = SortOrder.entries,
+                    key = { it.name },
+                    contentType = { "sort_chip" }
+                ) { order ->
+                    val isSelected = uiState.sortOrder == order
+                    FilterChip(
+                        selected = isSelected,
+                        onClick = { onSelectSortOrder(order) },
+                        label = {
+                            Text(
+                                text = stringResource(order.labelRes),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
+                        shape = RoundedCornerShape(100.dp),
+                        colors = if (designPreset == UiDesignPreset.STREAM_GREEN) {
+                            FilterChipDefaults.filterChipColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                labelColor = MaterialTheme.colorScheme.onSurface,
+                                selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                            )
+                        } else {
+                            FilterChipDefaults.filterChipColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                labelColor = MaterialTheme.colorScheme.onSurface,
+                                selectedContainerColor = MaterialTheme.colorScheme.onSurface,
+                                selectedLabelColor = MaterialTheme.colorScheme.background
+                            )
+                        },
+                        border = null,
+                        modifier = Modifier.testTag("library_sort_chip_${order.name.lowercase()}")
+                    )
+                }
+            }
+        }
+
+        if (uiState.filteredTracks.isNotEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+            ) {
+                when (designPreset) {
+                    UiDesignPreset.STREAM_GREEN -> {
+                        val count = uiState.filteredTracks.size
+                        val countLabel = if (count == 1) {
+                            stringResource(R.string.label_one_song)
+                        } else {
+                            stringResource(R.string.label_many_songs, count)
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 4.dp, bottom = 6.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = countLabel,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                IconButton(
+                                    onClick = { onShuffleAll(uiState.filteredTracks) },
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("shuffle_all_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Shuffle,
+                                        contentDescription = stringResource(R.string.action_shuffle_all),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(26.dp)
+                                    )
+                                }
+                                Surface(
+                                    onClick = { onPlayTrack(uiState.filteredTracks, 0) },
+                                    shape = CircleShape,
+                                    color = Color(0xFF1DB954),
+                                    modifier = Modifier
+                                        .size(50.dp)
+                                        .testTag("play_all_button")
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.PlayArrow,
+                                            contentDescription = stringResource(R.string.action_play),
+                                            tint = Color.Black,
+                                            modifier = Modifier.size(30.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    UiDesignPreset.LIQUID_GLASS -> {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 4.dp, bottom = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .liquidGlassSurface(
+                                        shape = RoundedCornerShape(14.dp),
+                                        tintColor = Color(0xFF1C1C20),
+                                        baseAlpha = 0.78f,
+                                        topSheenAlpha = 0.22f
+                                    )
+                                    .clickable { onPlayTrack(uiState.filteredTracks, 0) }
+                                    .testTag("play_all_button"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Row(
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.PlayArrow,
+                                        contentDescription = null,
+                                        tint = Color(0xFFFA243C),
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = stringResource(R.string.action_play),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = Color(0xFFFA243C),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .liquidGlassSurface(
+                                        shape = RoundedCornerShape(14.dp),
+                                        tintColor = Color(0xFF1C1C20),
+                                        baseAlpha = 0.78f,
+                                        topSheenAlpha = 0.22f
+                                    )
+                                    .clickable { onShuffleAll(uiState.filteredTracks) }
+                                    .testTag("shuffle_all_button"),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Row(
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Shuffle,
+                                        contentDescription = null,
+                                        tint = Color(0xFFFA243C),
+                                        modifier = Modifier.size(19.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = stringResource(R.string.action_shuffle_all),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = Color(0xFFFA243C),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    UiDesignPreset.DARK_TUBE -> {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 4.dp, bottom = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Surface(
+                                onClick = { onPlayTrack(uiState.filteredTracks, 0) },
+                                shape = RoundedCornerShape(100.dp),
+                                color = Color.White,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("play_all_button")
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxSize(),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.PlayArrow,
+                                        contentDescription = null,
+                                        tint = Color.Black,
+                                        modifier = Modifier.size(21.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = stringResource(R.string.action_play),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = Color.Black,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            Surface(
+                                onClick = { onShuffleAll(uiState.filteredTracks) },
+                                shape = RoundedCornerShape(100.dp),
+                                color = Color(0xFF121212),
+                                border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.20f)),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("shuffle_all_button")
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxSize(),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Shuffle,
+                                        contentDescription = null,
+                                        tint = Color(0xFFFF0033),
+                                        modifier = Modifier.size(19.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = stringResource(R.string.action_shuffle_all),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = Color.White,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    UiDesignPreset.DAVOO_ORIGINAL -> {
+                        Column(
+                            modifier = Modifier.padding(bottom = 6.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                val actionShape = if (isPillChrome) RoundedCornerShape(100.dp) else ButtonDefaults.shape
+                                Button(
+                                    onClick = { onPlayTrack(uiState.filteredTracks, 0) },
+                                    shape = actionShape,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("play_all_button")
+                                ) {
+                                    Icon(Icons.Rounded.PlayArrow, contentDescription = null)
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(stringResource(R.string.action_play))
+                                }
+                                OutlinedButton(
+                                    onClick = { onShuffleAll(uiState.filteredTracks) },
+                                    shape = actionShape,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("shuffle_all_button")
+                                ) {
+                                    Icon(Icons.Rounded.Shuffle, contentDescription = null)
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(stringResource(R.string.action_shuffle_all))
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box {
+                                    FilledTonalButton(
+                                        onClick = { sortMenuExpanded = true },
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                        modifier = Modifier.testTag("sort_order_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Rounded.Sort,
+                                            contentDescription = stringResource(R.string.action_sort),
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = stringResource(uiState.sortOrder.labelRes),
+                                            style = MaterialTheme.typography.bodySmall
+                                        )
+                                    }
+
+                                    DropdownMenu(
+                                        expanded = sortMenuExpanded,
+                                        onDismissRequest = { sortMenuExpanded = false }
+                                    ) {
+                                        SortOrder.entries.forEach { order ->
+                                            DropdownMenuItem(
+                                                text = { Text(stringResource(order.labelRes)) },
+                                                onClick = {
+                                                    sortMenuExpanded = false
+                                                    onSelectSortOrder(order)
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
+
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    if (currentTrackInFilteredIndex >= 0) {
+                                        IconButton(
+                                            onClick = {
+                                                coroutineScope.launch {
+                                                    val targetListIndex = if (isGridMode) {
+                                                        headerItemCount + (currentTrackInFilteredIndex / gridColumns)
+                                                    } else {
+                                                        headerItemCount + currentTrackInFilteredIndex
+                                                    }
+                                                    listState.animateScrollToItem(targetListIndex)
+                                                }
+                                            },
+                                            modifier = Modifier
+                                                .minimumInteractiveComponentSize()
+                                                .testTag("library_scroll_to_current_button")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.MyLocation,
+                                                contentDescription = stringResource(R.string.action_current_track),
+                                                tint = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                    }
+
+                                    IconButton(
+                                        onClick = {
+                                            if (isSelectionMode) {
+                                                isSelectionMode = false
+                                                selectedTrackIds = emptySet()
+                                            } else {
+                                                isSelectionMode = true
+                                                selectedTrackIds = emptySet()
+                                            }
+                                        },
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .testTag("library_select_mode_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Checklist,
+                                            contentDescription = stringResource(R.string.action_multi_select),
+                                            tint = if (isSelectionMode) MaterialTheme.colorScheme.primary
+                                            else MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
             LazyColumn(
                 state = listState,
@@ -643,390 +1041,6 @@ fun LibraryScreen(
                                             .testTag("import_files_fallback_button")
                                     ) {
                                         Text(stringResource(R.string.action_open_file))
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                if (showPresetChips) {
-                    item(key = "preset_sort_chips", contentType = "filter_chips") {
-                        LazyRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            contentPadding = PaddingValues(vertical = 2.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("library_preset_filter_chips")
-                        ) {
-                            items(
-                                items = SortOrder.entries,
-                                key = { it.name },
-                                contentType = { "sort_chip" }
-                            ) { order ->
-                                val isSelected = uiState.sortOrder == order
-                                FilterChip(
-                                    selected = isSelected,
-                                    onClick = { onSelectSortOrder(order) },
-                                    label = {
-                                        Text(
-                                            text = stringResource(order.labelRes),
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    },
-                                    shape = RoundedCornerShape(100.dp),
-                                    colors = if (designPreset == UiDesignPreset.STREAM_GREEN) {
-                                        FilterChipDefaults.filterChipColors(
-                                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                            labelColor = MaterialTheme.colorScheme.onSurface,
-                                            selectedContainerColor = MaterialTheme.colorScheme.primary,
-                                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
-                                        )
-                                    } else {
-                                        FilterChipDefaults.filterChipColors(
-                                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                            labelColor = MaterialTheme.colorScheme.onSurface,
-                                            selectedContainerColor = MaterialTheme.colorScheme.onSurface,
-                                            selectedLabelColor = MaterialTheme.colorScheme.background
-                                        )
-                                    },
-                                    border = null,
-                                    modifier = Modifier.testTag("library_sort_chip_${order.name.lowercase()}")
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // Preset-faithful Actions Strip (no redundant sort dropdown or quick-access grid on reference presets)
-                if (uiState.filteredTracks.isNotEmpty()) {
-                    item(key = "actions_strip", contentType = "actions") {
-                        when (designPreset) {
-                            UiDesignPreset.STREAM_GREEN -> {
-                                val count = uiState.filteredTracks.size
-                                val countLabel = if (count == 1) {
-                                    stringResource(R.string.label_one_song)
-                                } else {
-                                    stringResource(R.string.label_many_songs, count)
-                                }
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(top = 4.dp, bottom = 6.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = countLabel,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        IconButton(
-                                            onClick = { onShuffleAll(uiState.filteredTracks) },
-                                            modifier = Modifier
-                                                .minimumInteractiveComponentSize()
-                                                .testTag("shuffle_all_button")
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Shuffle,
-                                                contentDescription = stringResource(R.string.action_shuffle_all),
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.size(26.dp)
-                                            )
-                                        }
-                                        Surface(
-                                            onClick = { onPlayTrack(uiState.filteredTracks, 0) },
-                                            shape = CircleShape,
-                                            color = Color(0xFF1DB954),
-                                            modifier = Modifier
-                                                .size(50.dp)
-                                                .testTag("play_all_button")
-                                        ) {
-                                            Box(contentAlignment = Alignment.Center) {
-                                                Icon(
-                                                    imageVector = Icons.Rounded.PlayArrow,
-                                                    contentDescription = stringResource(R.string.action_play),
-                                                    tint = Color.Black,
-                                                    modifier = Modifier.size(30.dp)
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            UiDesignPreset.LIQUID_GLASS -> {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(top = 4.dp, bottom = 10.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    Surface(
-                                        onClick = { onPlayTrack(uiState.filteredTracks, 0) },
-                                        shape = RoundedCornerShape(12.dp),
-                                        color = Color(0xFF1C1C1E),
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .height(48.dp)
-                                            .testTag("play_all_button")
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.fillMaxSize(),
-                                            horizontalArrangement = Arrangement.Center,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.PlayArrow,
-                                                contentDescription = null,
-                                                tint = Color(0xFFFA243C),
-                                                modifier = Modifier.size(20.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(6.dp))
-                                            Text(
-                                                text = stringResource(R.string.action_play),
-                                                style = MaterialTheme.typography.titleSmall,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = Color(0xFFFA243C),
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                    }
-                                    Surface(
-                                        onClick = { onShuffleAll(uiState.filteredTracks) },
-                                        shape = RoundedCornerShape(12.dp),
-                                        color = Color(0xFF1C1C1E),
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .height(48.dp)
-                                            .testTag("shuffle_all_button")
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.fillMaxSize(),
-                                            horizontalArrangement = Arrangement.Center,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Shuffle,
-                                                contentDescription = null,
-                                                tint = Color(0xFFFA243C),
-                                                modifier = Modifier.size(19.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(6.dp))
-                                            Text(
-                                                text = stringResource(R.string.action_shuffle_all),
-                                                style = MaterialTheme.typography.titleSmall,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = Color(0xFFFA243C),
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-
-                            UiDesignPreset.DARK_TUBE -> {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(top = 4.dp, bottom = 8.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    Surface(
-                                        onClick = { onPlayTrack(uiState.filteredTracks, 0) },
-                                        shape = RoundedCornerShape(100.dp),
-                                        color = Color.White,
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .height(48.dp)
-                                            .testTag("play_all_button")
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.fillMaxSize(),
-                                            horizontalArrangement = Arrangement.Center,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.PlayArrow,
-                                                contentDescription = null,
-                                                tint = Color.Black,
-                                                modifier = Modifier.size(21.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(6.dp))
-                                            Text(
-                                                text = stringResource(R.string.action_play),
-                                                style = MaterialTheme.typography.titleSmall,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = Color.Black,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                    }
-                                    Surface(
-                                        onClick = { onShuffleAll(uiState.filteredTracks) },
-                                        shape = RoundedCornerShape(100.dp),
-                                        color = Color(0xFF121212),
-                                        border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.20f)),
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .height(48.dp)
-                                            .testTag("shuffle_all_button")
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.fillMaxSize(),
-                                            horizontalArrangement = Arrangement.Center,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Shuffle,
-                                                contentDescription = null,
-                                                tint = Color(0xFFFF0033),
-                                                modifier = Modifier.size(19.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(6.dp))
-                                            Text(
-                                                text = stringResource(R.string.action_shuffle_all),
-                                                style = MaterialTheme.typography.titleSmall,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = Color.White,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-
-                            UiDesignPreset.DAVOO_ORIGINAL -> {
-                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                    ) {
-                                        val actionShape = if (isPillChrome) RoundedCornerShape(100.dp) else ButtonDefaults.shape
-                                        Button(
-                                            onClick = { onPlayTrack(uiState.filteredTracks, 0) },
-                                            shape = actionShape,
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .testTag("play_all_button")
-                                        ) {
-                                            Icon(Icons.Rounded.PlayArrow, contentDescription = null)
-                                            Spacer(modifier = Modifier.width(6.dp))
-                                            Text(stringResource(R.string.action_play))
-                                        }
-                                        OutlinedButton(
-                                            onClick = { onShuffleAll(uiState.filteredTracks) },
-                                            shape = actionShape,
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .testTag("shuffle_all_button")
-                                        ) {
-                                            Icon(Icons.Rounded.Shuffle, contentDescription = null)
-                                            Spacer(modifier = Modifier.width(6.dp))
-                                            Text(stringResource(R.string.action_shuffle_all))
-                                        }
-                                    }
-
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Box {
-                                            FilledTonalButton(
-                                                onClick = { sortMenuExpanded = true },
-                                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                                modifier = Modifier.testTag("sort_order_button")
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.AutoMirrored.Rounded.Sort,
-                                                    contentDescription = stringResource(R.string.action_sort),
-                                                    modifier = Modifier.size(18.dp)
-                                                )
-                                                Spacer(modifier = Modifier.width(6.dp))
-                                                Text(
-                                                    text = stringResource(uiState.sortOrder.labelRes),
-                                                    style = MaterialTheme.typography.bodySmall
-                                                )
-                                            }
-
-                                            DropdownMenu(
-                                                expanded = sortMenuExpanded,
-                                                onDismissRequest = { sortMenuExpanded = false }
-                                            ) {
-                                                SortOrder.entries.forEach { order ->
-                                                    DropdownMenuItem(
-                                                        text = { Text(stringResource(order.labelRes)) },
-                                                        onClick = {
-                                                            sortMenuExpanded = false
-                                                            onSelectSortOrder(order)
-                                                        }
-                                                    )
-                                                }
-                                            }
-                                        }
-
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(2.dp)
-                                        ) {
-                                            if (currentTrackInFilteredIndex >= 0) {
-                                                IconButton(
-                                                    onClick = {
-                                                        coroutineScope.launch {
-                                                            val targetListIndex = if (isGridMode) {
-                                                                headerItemCount + (currentTrackInFilteredIndex / gridColumns)
-                                                            } else {
-                                                                headerItemCount + currentTrackInFilteredIndex
-                                                            }
-                                                            listState.animateScrollToItem(targetListIndex)
-                                                        }
-                                                    },
-                                                    modifier = Modifier
-                                                        .minimumInteractiveComponentSize()
-                                                        .testTag("library_scroll_to_current_button")
-                                                ) {
-                                                    Icon(
-                                                        imageVector = Icons.Rounded.MyLocation,
-                                                        contentDescription = stringResource(R.string.action_current_track),
-                                                        tint = MaterialTheme.colorScheme.primary
-                                                    )
-                                                }
-                                            }
-
-                                            IconButton(
-                                                onClick = {
-                                                    if (isSelectionMode) {
-                                                        isSelectionMode = false
-                                                        selectedTrackIds = emptySet()
-                                                    } else {
-                                                        isSelectionMode = true
-                                                        selectedTrackIds = emptySet()
-                                                    }
-                                                },
-                                                modifier = Modifier
-                                                    .minimumInteractiveComponentSize()
-                                                    .testTag("library_select_mode_button")
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Rounded.Checklist,
-                                                    contentDescription = stringResource(R.string.action_multi_select),
-                                                    tint = if (isSelectionMode) MaterialTheme.colorScheme.primary
-                                                    else MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
-                                            }
-                                        }
                                     }
                                 }
                             }

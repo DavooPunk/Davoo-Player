@@ -125,6 +125,7 @@ import com.example.ui.components.LazyGridFastScroller
 import com.example.ui.components.alphabeticalFastScrollLabel
 import com.example.ui.components.TrackRow
 import com.example.ui.components.formatDuration
+import com.example.ui.components.liquidGlassSurface
 import coil.compose.AsyncImage
 
 internal fun uniqueCollectionKey(prefix: String, primaryId: String, index: Int): String =
@@ -429,44 +430,87 @@ fun AlbumsScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Surface(
-                    onClick = onOpenGlobalSearch,
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .testTag("header_search_button")
-                ) {
+                if (designPreset == UiDesignPreset.LIQUID_GLASS) {
                     Box(
-                        modifier = Modifier.size(44.dp),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .size(42.dp)
+                            .liquidGlassSurface(
+                                shape = CircleShape,
+                                tintColor = Color(0xFF1C1C20),
+                                baseAlpha = 0.72f,
+                                topSheenAlpha = 0.26f
+                            )
+                            .clickable(onClick = onOpenGlobalSearch)
+                            .testTag("header_search_button"),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Search,
                             contentDescription = stringResource(R.string.action_global_search),
-                            tint = MaterialTheme.colorScheme.onSurface
+                            tint = Color.White
                         )
                     }
-                }
-                Surface(
-                    onClick = onOpenSettings,
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .testTag("albums_settings_button")
-                ) {
                     Box(
-                        modifier = Modifier.size(44.dp),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .size(42.dp)
+                            .liquidGlassSurface(
+                                shape = CircleShape,
+                                tintColor = Color(0xFF1C1C20),
+                                baseAlpha = 0.72f,
+                                topSheenAlpha = 0.26f
+                            )
+                            .clickable(onClick = onOpenSettings)
+                            .testTag("albums_settings_button"),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Settings,
                             contentDescription = stringResource(R.string.action_more_options),
-                            tint = MaterialTheme.colorScheme.onSurface
+                            tint = Color.White
                         )
+                    }
+                } else {
+                    Surface(
+                        onClick = onOpenGlobalSearch,
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("header_search_button")
+                    ) {
+                        Box(
+                            modifier = Modifier.size(44.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Search,
+                                contentDescription = stringResource(R.string.action_global_search),
+                                tint = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                    Surface(
+                        onClick = onOpenSettings,
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("albums_settings_button")
+                    ) {
+                        Box(
+                            modifier = Modifier.size(44.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Settings,
+                                contentDescription = stringResource(R.string.action_more_options),
+                                tint = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
                     }
                 }
             }
@@ -479,39 +523,60 @@ fun AlbumsScreen(
         ) {
             items(CollectionTab.entries, key = { it.name }, contentType = { "collection_tab" }) { tab ->
                 val isSelected = selectedTab == tab
-                val chipColors = when (designPreset) {
-                    UiDesignPreset.STREAM_GREEN -> FilterChipDefaults.filterChipColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        labelColor = MaterialTheme.colorScheme.onSurface,
-                        selectedContainerColor = MaterialTheme.colorScheme.primary,
-                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary
-                    )
-                    UiDesignPreset.DARK_TUBE -> FilterChipDefaults.filterChipColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        labelColor = MaterialTheme.colorScheme.onSurface,
-                        selectedContainerColor = MaterialTheme.colorScheme.onSurface,
-                        selectedLabelColor = MaterialTheme.colorScheme.background
-                    )
-                    UiDesignPreset.LIQUID_GLASS -> FilterChipDefaults.filterChipColors(
-                        containerColor = Color(0xFF1C1C1E),
-                        labelColor = Color.White,
-                        selectedContainerColor = Color(0xFFFA243C).copy(alpha = 0.22f),
-                        selectedLabelColor = Color(0xFFFA243C)
-                    )
-                    else -> FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
-                        selectedLabelColor = MaterialTheme.colorScheme.primary
+                if (designPreset == UiDesignPreset.LIQUID_GLASS) {
+                    Box(
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .liquidGlassSurface(
+                                shape = RoundedCornerShape(100.dp),
+                                tintColor = if (isSelected) Color(0xFFFA243C) else Color(0xFF1C1C20),
+                                baseAlpha = if (isSelected) 0.28f else 0.72f,
+                                topSheenAlpha = if (isSelected) 0.28f else 0.22f,
+                                borderTopAlpha = if (isSelected) 0.58f else 0.44f
+                            )
+                            .clickable { selectedTab = tab }
+                            .padding(horizontal = 16.dp, vertical = 9.dp)
+                            .testTag("collection_tab_${tab.name.lowercase()}"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = stringResource(tab.labelRes),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                            color = if (isSelected) Color(0xFFFA243C) else Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                } else {
+                    val chipColors = when (designPreset) {
+                        UiDesignPreset.STREAM_GREEN -> FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            labelColor = MaterialTheme.colorScheme.onSurface,
+                            selectedContainerColor = MaterialTheme.colorScheme.primary,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                        )
+                        UiDesignPreset.DARK_TUBE -> FilterChipDefaults.filterChipColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            labelColor = MaterialTheme.colorScheme.onSurface,
+                            selectedContainerColor = MaterialTheme.colorScheme.onSurface,
+                            selectedLabelColor = MaterialTheme.colorScheme.background
+                        )
+                        else -> FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
+                            selectedLabelColor = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    FilterChip(
+                        selected = isSelected,
+                        onClick = { selectedTab = tab },
+                        label = { Text(stringResource(tab.labelRes)) },
+                        shape = if (isPillChrome) RoundedCornerShape(100.dp) else FilterChipDefaults.shape,
+                        colors = chipColors,
+                        border = if (isPillChrome) null else FilterChipDefaults.filterChipBorder(enabled = true, selected = isSelected),
+                        modifier = Modifier.testTag("collection_tab_${tab.name.lowercase()}")
                     )
                 }
-                FilterChip(
-                    selected = isSelected,
-                    onClick = { selectedTab = tab },
-                    label = { Text(stringResource(tab.labelRes)) },
-                    shape = if (isPillChrome) RoundedCornerShape(100.dp) else FilterChipDefaults.shape,
-                    colors = chipColors,
-                    border = if (isPillChrome) null else FilterChipDefaults.filterChipBorder(enabled = true, selected = isSelected),
-                    modifier = Modifier.testTag("collection_tab_${tab.name.lowercase()}")
-                )
             }
         }
 
@@ -546,14 +611,27 @@ fun AlbumsScreen(
                             },
                             contentType = { _, _ -> "album_list_row" }
                         ) { _, album ->
+                            val albumRowShape = RoundedCornerShape(cardCorner)
                             Surface(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(cardCorner))
+                                    .then(
+                                        if (designPreset == UiDesignPreset.LIQUID_GLASS) {
+                                            Modifier.liquidGlassSurface(
+                                                shape = albumRowShape,
+                                                tintColor = Color(0xFF1C1C20),
+                                                baseAlpha = 0.72f,
+                                                topSheenAlpha = 0.20f,
+                                                borderTopAlpha = 0.36f
+                                            )
+                                        } else {
+                                            Modifier.clip(albumRowShape)
+                                        }
+                                    )
                                     .clickable { onAlbumClick(album) }
                                     .testTag("album_card_${album.albumName}"),
-                                shape = RoundedCornerShape(cardCorner),
-                                color = MaterialTheme.colorScheme.surfaceContainer
+                                shape = albumRowShape,
+                                color = if (designPreset == UiDesignPreset.LIQUID_GLASS) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer
                             ) {
                                 Row(
                                     modifier = Modifier.padding(if (designTokens.denseRows) 8.dp else 10.dp),
@@ -660,11 +738,23 @@ fun AlbumsScreen(
                             Surface(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(cardShape)
+                                    .then(
+                                        if (designPreset == UiDesignPreset.LIQUID_GLASS) {
+                                            Modifier.liquidGlassSurface(
+                                                shape = cardShape,
+                                                tintColor = Color(0xFF1C1C20),
+                                                baseAlpha = 0.72f,
+                                                topSheenAlpha = 0.20f,
+                                                borderTopAlpha = 0.36f
+                                            )
+                                        } else {
+                                            Modifier.clip(cardShape)
+                                        }
+                                    )
                                     .clickable { onAlbumClick(album) }
                                     .testTag("album_card_${album.albumName}"),
                                 shape = cardShape,
-                                color = MaterialTheme.colorScheme.surfaceContainer
+                                color = if (designPreset == UiDesignPreset.LIQUID_GLASS) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer
                             ) {
                                 Column(
                                     modifier = Modifier.padding(cardPad),
@@ -778,10 +868,23 @@ fun AlbumsScreen(
                                 },
                                 contentType = { _, _ -> "artist_row" }
                             ) { _, artist ->
+                                val artistRowShape = RoundedCornerShape(cardCorner)
                                 Surface(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(RoundedCornerShape(cardCorner))
+                                        .then(
+                                            if (designPreset == UiDesignPreset.LIQUID_GLASS) {
+                                                Modifier.liquidGlassSurface(
+                                                    shape = artistRowShape,
+                                                    tintColor = Color(0xFF1C1C20),
+                                                    baseAlpha = 0.72f,
+                                                    topSheenAlpha = 0.20f,
+                                                    borderTopAlpha = 0.36f
+                                                )
+                                            } else {
+                                                Modifier.clip(artistRowShape)
+                                            }
+                                        )
                                         .clickable {
                                             if (onArtistClick != null) onArtistClick(artist)
                                             else activeDrilldownKey = CollectionDrilldownKey(
@@ -789,8 +892,8 @@ fun AlbumsScreen(
                                             )
                                         }
                                         .testTag("artist_row_${artist.artistName}"),
-                                    shape = RoundedCornerShape(cardCorner),
-                                    color = MaterialTheme.colorScheme.surfaceContainer
+                                    shape = artistRowShape,
+                                    color = if (designPreset == UiDesignPreset.LIQUID_GLASS) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer
                                 ) {
                                     Row(
                                         modifier = Modifier.padding(if (designTokens.denseRows) 8.dp else 12.dp),
@@ -903,7 +1006,19 @@ fun AlbumsScreen(
                             Surface(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(cardShape)
+                                    .then(
+                                        if (designPreset == UiDesignPreset.LIQUID_GLASS) {
+                                            Modifier.liquidGlassSurface(
+                                                shape = cardShape,
+                                                tintColor = Color(0xFF1C1C20),
+                                                baseAlpha = 0.72f,
+                                                topSheenAlpha = 0.20f,
+                                                borderTopAlpha = 0.36f
+                                            )
+                                        } else {
+                                            Modifier.clip(cardShape)
+                                        }
+                                    )
                                     .clickable {
                                         if (onArtistClick != null) onArtistClick(artist)
                                         else activeDrilldownKey = CollectionDrilldownKey(
@@ -912,7 +1027,7 @@ fun AlbumsScreen(
                                     }
                                     .testTag("artist_row_${artist.artistName}"),
                                 shape = cardShape,
-                                color = MaterialTheme.colorScheme.surfaceContainer
+                                color = if (designPreset == UiDesignPreset.LIQUID_GLASS) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer
                             ) {
                                 Column(
                                     modifier = Modifier.padding(cardPad),
@@ -1009,10 +1124,23 @@ fun AlbumsScreen(
                             },
                             contentType = { _, _ -> "genre_row" }
                         ) { _, genre ->
+                            val genreRowShape = RoundedCornerShape(cardCorner)
                             Surface(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(cardCorner))
+                                    .then(
+                                        if (designPreset == UiDesignPreset.LIQUID_GLASS) {
+                                            Modifier.liquidGlassSurface(
+                                                shape = genreRowShape,
+                                                tintColor = Color(0xFF1C1C20),
+                                                baseAlpha = 0.72f,
+                                                topSheenAlpha = 0.20f,
+                                                borderTopAlpha = 0.36f
+                                            )
+                                        } else {
+                                            Modifier.clip(genreRowShape)
+                                        }
+                                    )
                                     .clickable {
                                         activeDrilldownKey = CollectionDrilldownKey(
                                             source = DrilldownSource.GENRE,
@@ -1020,8 +1148,8 @@ fun AlbumsScreen(
                                         )
                                     }
                                     .testTag("genre_row_${genre.genreName}"),
-                                shape = RoundedCornerShape(cardCorner),
-                                color = MaterialTheme.colorScheme.surfaceContainer
+                                shape = genreRowShape,
+                                color = if (designPreset == UiDesignPreset.LIQUID_GLASS) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer
                             ) {
                                 Row(
                                     modifier = Modifier.padding(if (designTokens.denseRows) 10.dp else 14.dp),
@@ -1265,16 +1393,29 @@ fun AlbumsScreen(
                                     contentType = { _, _ -> "folder_row" }
                                 ) { _, node ->
                                     val rowTag = node.directFolderGroupName ?: node.name
+                                    val folderRowShape = RoundedCornerShape(cardCorner)
                                     Surface(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .clip(RoundedCornerShape(cardCorner))
+                                            .then(
+                                                if (designPreset == UiDesignPreset.LIQUID_GLASS) {
+                                                    Modifier.liquidGlassSurface(
+                                                        shape = folderRowShape,
+                                                        tintColor = Color(0xFF1C1C20),
+                                                        baseAlpha = 0.72f,
+                                                        topSheenAlpha = 0.20f,
+                                                        borderTopAlpha = 0.36f
+                                                    )
+                                                } else {
+                                                    Modifier.clip(folderRowShape)
+                                                }
+                                            )
                                             .clickable(enabled = !node.isExcluded) {
                                                 currentFolderPath = node.nextPathSegments
                                             }
                                             .testTag("folder_row_$rowTag"),
-                                        shape = RoundedCornerShape(cardCorner),
-                                        color = MaterialTheme.colorScheme.surfaceContainer
+                                        shape = folderRowShape,
+                                        color = if (designPreset == UiDesignPreset.LIQUID_GLASS) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer
                                     ) {
                                         Row(
                                             modifier = Modifier.padding(if (designTokens.denseRows) 10.dp else 14.dp),
