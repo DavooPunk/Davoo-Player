@@ -69,9 +69,9 @@ object ThemePalette {
     )
     private val liquidGlassTokens = DesignPresetVisualTokens(
         isGlassChrome = true,
-        isAmoledSurface = false,
-        glassSurfaceAlpha = 0.68f,
-        glassBorderAlpha = 0.28f,
+        isAmoledSurface = true,
+        glassSurfaceAlpha = 0.85f,
+        glassBorderAlpha = 0.24f,
         cardCornerDp = 24,
         artCornerDp = 16,
         artistCircular = true,
@@ -110,8 +110,8 @@ object ThemePalette {
     /** Returns [primary, secondary, background, surface] preview swatches for Settings preset cards. */
     fun designPresetPreviewColors(preset: UiDesignPreset): List<Color> = when (preset) {
         UiDesignPreset.DAVOO_ORIGINAL -> listOf(CopperAmber, LosslessCyan, ObsidianBg, ObsidianSurface)
-        UiDesignPreset.STREAM_GREEN -> listOf(Color(0xFF1DB954), Color(0xFF1ED760), Color(0xFF121212), Color(0xFF282828))
-        UiDesignPreset.LIQUID_GLASS -> listOf(Color(0xFF38BDF8), Color(0xFFA78BFA), Color(0xFF1B1530), Color(0xFF282C42))
+        UiDesignPreset.STREAM_GREEN -> listOf(Color(0xFF1DB954), Color(0xFF1ED760), Color(0xFF121212), Color(0xFF242424))
+        UiDesignPreset.LIQUID_GLASS -> listOf(Color(0xFFFA243C), Color(0xFFFF5C72), Color(0xFF000000), Color(0xFF1C1C1E))
         UiDesignPreset.DARK_TUBE -> listOf(Color(0xFFFF0033), Color(0xFFFFFFFF), Color(0xFF000000), Color(0xFF181818))
     }
 

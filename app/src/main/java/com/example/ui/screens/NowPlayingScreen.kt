@@ -50,9 +50,17 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.media.AudioManager
+import androidx.core.content.ContextCompat
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.automirrored.rounded.VolumeDown
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.AllInclusive
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -85,9 +93,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -317,8 +327,7 @@ fun NowPlayingScreen(
             }
         }
         UiDesignPreset.LIQUID_GLASS -> {
-            currentDynamicColors?.gradientTopColor
-                ?: lerp(Color(0xFF1B1530), themeAccentColor, 0.24f)
+            currentDynamicColors?.gradientTopColor ?: Color(0xFF34343A)
         }
         UiDesignPreset.DAVOO_ORIGINAL -> when {
             !audioSettings.dynamicArtworkColors || currentDynamicColors == null -> screenBackground
@@ -330,15 +339,14 @@ fun NowPlayingScreen(
         UiDesignPreset.DARK_TUBE -> Color.Black
         UiDesignPreset.STREAM_GREEN -> Color(0xFF121212)
         UiDesignPreset.LIQUID_GLASS -> {
-            currentDynamicColors?.gradientMidColor
-                ?: lerp(Color(0xFF14182B), MaterialTheme.colorScheme.secondary, 0.18f)
+            currentDynamicColors?.gradientMidColor ?: Color(0xFF1E1E22)
         }
         UiDesignPreset.DAVOO_ORIGINAL -> lerp(targetBackdropTop, screenBackground, 0.55f)
     }
     val targetBackdropBottom = when (designPreset) {
         UiDesignPreset.DARK_TUBE -> Color.Black
         UiDesignPreset.STREAM_GREEN -> Color(0xFF121212)
-        UiDesignPreset.LIQUID_GLASS -> currentDynamicColors?.gradientBottomColor ?: Color(0xFF0A0B12)
+        UiDesignPreset.LIQUID_GLASS -> currentDynamicColors?.gradientBottomColor ?: Color(0xFF0D0D10)
         UiDesignPreset.DAVOO_ORIGINAL -> screenBackground
     }
 
@@ -530,6 +538,7 @@ fun NowPlayingScreen(
                     primaryTextColor = primaryTextColor,
                     secondaryTextColor = secondaryTextColor,
                     outputDevice = outputDevice,
+                    playbackState = playbackState,
                     showMoreMenu = showMoreMenu,
                     onShowMoreMenuChange = { showMoreMenu = it },
                     onCollapse = onCollapse,
@@ -544,6 +553,8 @@ fun NowPlayingScreen(
                     onAddToPlaylist = { onAddToPlaylist(track) },
                     onEditTags = { onEditTags(track) },
                     onShowMetadata = { onShowMetadata(track) },
+                    onToggleShuffle = onToggleShuffle,
+                    onCycleRepeat = onCycleRepeat,
                     modifier = headerModifier
                 )
 
@@ -738,19 +749,6 @@ fun NowPlayingScreen(
                                 onSkipNext = onSkipNext,
                                 onOpenLyrics = openLyricsFromGesture
                             )
-                            if (visualizerPreferences.enabled) {
-                                NowPlayingAudioVisualizer(
-                                    preferences = visualizerPreferences,
-                                    isPlaying = playbackState.isPlaying && !isCoveredByOverlay,
-                                    color = accentColor,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .widthIn(max = 320.dp)
-                                        .height(if (isTinyHeight) 16.dp else 22.dp)
-                                        .then(bodyPaddingMod)
-                                        .testTag("now_playing_audio_visualizer")
-                                )
-                            }
                         }
 
                         // Lower stack: Title/Artist + Green Heart | Scrubber | Big Solid Circle Play | Secondary Actions
@@ -803,8 +801,8 @@ fun NowPlayingScreen(
                                 fallbackPositionMs = playbackState.positionMs,
                                 fallbackDurationMs = playbackState.durationMs,
                                 livePositionFlow = scrollerPositionFlow,
-                                accentColor = Color.White,
-                                activeDotColor = accentColor,
+                                accentColor = Color(0xFF1DB954),
+                                activeDotColor = Color(0xFF1DB954),
                                 progressStyle = progressStyle,
                                 customInactiveTrackColor = customSliderTrackColor ?: Color.White.copy(alpha = 0.24f),
                                 timestampColor = secondaryTextColor,
@@ -973,21 +971,11 @@ fun NowPlayingScreen(
                                 onCycleRepeat = onCycleRepeat
                             )
 
-                            if (secondaryControls.showFavorite) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.Center,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    NowPlayingFavoriteButton(
-                                        isFavorite = track.isFavorite,
-                                        iconStyle = iconStyle,
-                                        activeColor = Color(0xFFFF4D6D),
-                                        inactiveColor = Color.White.copy(alpha = 0.75f),
-                                        onClick = { onToggleFavorite(track) }
-                                    )
-                                }
-                            }
+                            NowPlayingVolumeSlider(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 4.dp)
+                            )
                         }
 
                         if (secondaryControls.showBottomTabs) {
@@ -1168,6 +1156,7 @@ private fun NowPlayingHeader(
     primaryTextColor: Color,
     secondaryTextColor: Color,
     outputDevice: AudioOutputDeviceInfo,
+    playbackState: PlaybackUiState,
     showMoreMenu: Boolean,
     onShowMoreMenuChange: (Boolean) -> Unit,
     onCollapse: () -> Unit,
@@ -1182,25 +1171,32 @@ private fun NowPlayingHeader(
     onAddToPlaylist: () -> Unit,
     onEditTags: () -> Unit,
     onShowMetadata: () -> Unit,
+    onToggleShuffle: () -> Unit,
+    onCycleRepeat: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val isLiquidGlass = designPreset == UiDesignPreset.LIQUID_GLASS
     Row(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        IconButton(
-            onClick = onCollapse,
-            modifier = Modifier
-                .minimumInteractiveComponentSize()
-                .testTag("now_playing_collapse_button")
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.KeyboardArrowDown,
-                contentDescription = stringResource(R.string.action_minimize_player),
-                tint = primaryTextColor,
-                modifier = Modifier.size(28.dp)
-            )
+        if (isLiquidGlass) {
+            Spacer(modifier = Modifier.size(48.dp))
+        } else {
+            IconButton(
+                onClick = onCollapse,
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("now_playing_collapse_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.KeyboardArrowDown,
+                    contentDescription = stringResource(R.string.action_minimize_player),
+                    tint = primaryTextColor,
+                    modifier = Modifier.size(28.dp)
+                )
+            }
         }
 
         Column(
@@ -1223,11 +1219,21 @@ private fun NowPlayingHeader(
                 UiDesignPreset.LIQUID_GLASS -> {
                     Box(
                         modifier = Modifier
-                            .width(40.dp)
-                            .height(4.dp)
+                            .minimumInteractiveComponentSize()
                             .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.36f))
-                    )
+                            .clickable(onClick = onCollapse)
+                            .padding(horizontal = 16.dp, vertical = 14.dp)
+                            .testTag("now_playing_collapse_button"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(40.dp)
+                                .height(4.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.42f))
+                        )
+                    }
                 }
                 UiDesignPreset.STREAM_GREEN -> {
                     Text(
@@ -1308,6 +1314,41 @@ private fun NowPlayingHeader(
                     onDismissRequest = { onShowMoreMenuChange(false) },
                     modifier = Modifier.testTag("now_playing_more_dropdown")
                 ) {
+                    if (isLiquidGlass) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(playbackState.shuffleMode.labelRes)) },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = UiIconProvider.shuffle(iconStyle),
+                                    contentDescription = null,
+                                    tint = if (playbackState.shuffleEnabled) Color(0xFFFA243C) else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            },
+                            onClick = {
+                                onShowMoreMenuChange(false)
+                                onToggleShuffle()
+                            },
+                            modifier = Modifier.testTag("now_playing_menu_shuffle")
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.action_repeat)) },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = UiIconProvider.repeat(
+                                        iconStyle,
+                                        repeatOne = playbackState.repeatMode == Player.REPEAT_MODE_ONE
+                                    ),
+                                    contentDescription = null,
+                                    tint = if (playbackState.repeatMode != Player.REPEAT_MODE_OFF) Color(0xFFFA243C) else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            },
+                            onClick = {
+                                onShowMoreMenuChange(false)
+                                onCycleRepeat()
+                            },
+                            modifier = Modifier.testTag("now_playing_menu_repeat")
+                        )
+                    }
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.queue_title)) },
                         leadingIcon = { Icon(Icons.AutoMirrored.Rounded.QueueMusic, contentDescription = null) },
@@ -2332,16 +2373,96 @@ private fun NowPlayingStreamGreenBottomActions(
 }
 
 @Composable
+private fun NowPlayingVolumeSlider(
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val audioManager = remember(context) {
+        context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+    }
+    val maxVolume = remember(audioManager) {
+        (audioManager?.getStreamMaxVolume(AudioManager.STREAM_MUSIC) ?: 15).coerceAtLeast(1)
+    }
+    var currentVolume by remember(audioManager) {
+        mutableIntStateOf(audioManager?.getStreamVolume(AudioManager.STREAM_MUSIC) ?: 0)
+    }
+    DisposableEffect(context, audioManager) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                if (intent?.action == "android.media.VOLUME_CHANGED_ACTION") {
+                    currentVolume = audioManager?.getStreamVolume(AudioManager.STREAM_MUSIC) ?: currentVolume
+                }
+            }
+        }
+        ContextCompat.registerReceiver(
+            context,
+            receiver,
+            IntentFilter("android.media.VOLUME_CHANGED_ACTION"),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+        onDispose {
+            runCatching { context.unregisterReceiver(receiver) }
+        }
+    }
+
+    Row(
+        modifier = modifier.testTag("now_playing_volume_slider_row"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Icon(
+            imageVector = Icons.AutoMirrored.Rounded.VolumeDown,
+            contentDescription = null,
+            tint = Color.White.copy(alpha = 0.72f),
+            modifier = Modifier.size(18.dp)
+        )
+        Slider(
+            value = (currentVolume.toFloat() / maxVolume.toFloat()).coerceIn(0f, 1f),
+            onValueChange = { fraction ->
+                val target = (fraction * maxVolume).toInt().coerceIn(0, maxVolume)
+                if (target != currentVolume) {
+                    currentVolume = target
+                    audioManager?.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
+                }
+            },
+            colors = SliderDefaults.colors(
+                thumbColor = Color.White,
+                activeTrackColor = Color.White.copy(alpha = 0.90f),
+                inactiveTrackColor = Color.White.copy(alpha = 0.24f)
+            ),
+            modifier = Modifier
+                .weight(1f)
+                .height(28.dp)
+                .testTag("now_playing_volume_slider")
+        )
+        Icon(
+            imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
+            contentDescription = null,
+            tint = Color.White.copy(alpha = 0.72f),
+            modifier = Modifier.size(18.dp)
+        )
+    }
+}
+
+@Composable
 private fun NowPlayingLiquidGlassBottomBar(
     compact: Boolean,
     onSelectTab: (NowPlayingTab) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    // Zero live blur: translucent tinted glass fill + crisp specular hairline border
+    // Smoked dark glass capsule with fine bright top hairline rim (zero live blur)
     Surface(
         shape = RoundedCornerShape(28.dp),
-        color = Color.White.copy(alpha = 0.14f),
-        border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.24f)),
+        color = Color(0xFF1C1C1E).copy(alpha = 0.85f),
+        border = BorderStroke(
+            0.85.dp,
+            Brush.verticalGradient(
+                listOf(
+                    Color.White.copy(alpha = 0.30f),
+                    Color.White.copy(alpha = 0.08f)
+                )
+            )
+        ),
         modifier = modifier
             .fillMaxWidth()
             .padding(top = if (compact) 0.dp else 4.dp, bottom = 4.dp)
@@ -2365,7 +2486,7 @@ private fun NowPlayingLiquidGlassBottomBar(
             )
             NowPlayingGlassTabItem(
                 tab = NowPlayingTab.QUEUE,
-                label = stringResource(R.string.queue_title),
+                label = stringResource(R.string.label_queue),
                 modifier = Modifier
                     .weight(1f)
                     .minimumInteractiveComponentSize()

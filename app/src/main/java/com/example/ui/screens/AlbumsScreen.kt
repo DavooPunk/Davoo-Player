@@ -29,6 +29,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed as gridItemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -125,6 +126,9 @@ import com.example.ui.components.alphabeticalFastScrollLabel
 import com.example.ui.components.TrackRow
 import com.example.ui.components.formatDuration
 import coil.compose.AsyncImage
+
+internal fun uniqueCollectionKey(prefix: String, primaryId: String, index: Int): String =
+    "${prefix}_${primaryId}_$index"
 
 private enum class DrilldownSource { ARTIST, GENRE, FOLDER }
 
@@ -326,7 +330,11 @@ fun AlbumsScreen(
                             }
                         }
                     }
-                    itemsIndexed(detail.tracks, key = { _, t -> t.id }, contentType = { _, _ -> "track" }) { index, track ->
+                    itemsIndexed(
+                        items = detail.tracks,
+                        key = { index, t -> uniqueCollectionKey("drilldown_track", t.id, index) },
+                        contentType = { _, _ -> "track" }
+                    ) { index, track ->
                         val isCurrent = playbackState.currentTrack?.id == track.id
                         TrackRow(
                             track = track,
@@ -484,6 +492,12 @@ fun AlbumsScreen(
                         selectedContainerColor = MaterialTheme.colorScheme.onSurface,
                         selectedLabelColor = MaterialTheme.colorScheme.background
                     )
+                    UiDesignPreset.LIQUID_GLASS -> FilterChipDefaults.filterChipColors(
+                        containerColor = Color(0xFF1C1C1E),
+                        labelColor = Color.White,
+                        selectedContainerColor = Color(0xFFFA243C).copy(alpha = 0.22f),
+                        selectedLabelColor = Color(0xFFFA243C)
+                    )
                     else -> FilterChipDefaults.filterChipColors(
                         selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
                         selectedLabelColor = MaterialTheme.colorScheme.primary
@@ -495,7 +509,7 @@ fun AlbumsScreen(
                     label = { Text(stringResource(tab.labelRes)) },
                     shape = if (isPillChrome) RoundedCornerShape(100.dp) else FilterChipDefaults.shape,
                     colors = chipColors,
-                    border = if (designPreset == UiDesignPreset.STREAM_GREEN || designPreset == UiDesignPreset.DARK_TUBE) null else FilterChipDefaults.filterChipBorder(enabled = true, selected = isSelected),
+                    border = if (isPillChrome) null else FilterChipDefaults.filterChipBorder(enabled = true, selected = isSelected),
                     modifier = Modifier.testTag("collection_tab_${tab.name.lowercase()}")
                 )
             }
@@ -525,7 +539,13 @@ fun AlbumsScreen(
                                 .fillMaxSize()
                                 .testTag("albums_collection_list")
                         ) {
-                        items(albums, key = { it.albumName }, contentType = { "album_list_row" }) { album ->
+                        itemsIndexed(
+                            items = albums,
+                            key = { index, album ->
+                                uniqueCollectionKey("album", "${album.albumId}_${album.albumName}", index)
+                            },
+                            contentType = { _, _ -> "album_list_row" }
+                        ) { _, album ->
                             Surface(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -630,7 +650,13 @@ fun AlbumsScreen(
                             .fillMaxSize()
                             .testTag("albums_collection_grid")
                     ) {
-                        items(albums, key = { it.albumName }, contentType = { "album_card" }) { album ->
+                        gridItemsIndexed(
+                            items = albums,
+                            key = { index, album ->
+                                uniqueCollectionKey("album_grid", "${album.albumId}_${album.albumName}", index)
+                            },
+                            contentType = { _, _ -> "album_card" }
+                        ) { _, album ->
                             Surface(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -745,7 +771,13 @@ fun AlbumsScreen(
                         ) {
                             val artistListArtShape = if (designPreset == UiDesignPreset.DARK_TUBE) RoundedCornerShape(artCorner) else CircleShape
                             val artistListArtCorner = if (designPreset == UiDesignPreset.DARK_TUBE) artCorner else 26.dp
-                            items(artists, key = { it.artistName }, contentType = { "artist_row" }) { artist ->
+                            itemsIndexed(
+                                items = artists,
+                                key = { index, artist ->
+                                    uniqueCollectionKey("artist", artist.artistName, index)
+                                },
+                                contentType = { _, _ -> "artist_row" }
+                            ) { _, artist ->
                                 Surface(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -861,7 +893,13 @@ fun AlbumsScreen(
                             .fillMaxSize()
                             .testTag("artists_collection_grid")
                     ) {
-                        items(artists, key = { it.artistName }, contentType = { "artist_card" }) { artist ->
+                        gridItemsIndexed(
+                            items = artists,
+                            key = { index, artist ->
+                                uniqueCollectionKey("artist_grid", artist.artistName, index)
+                            },
+                            contentType = { _, _ -> "artist_card" }
+                        ) { _, artist ->
                             Surface(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -964,7 +1002,13 @@ fun AlbumsScreen(
                         verticalArrangement = Arrangement.spacedBy(rowSpacing),
                         modifier = Modifier.fillMaxSize()
                     ) {
-                        items(genres, key = { it.genreName }, contentType = { "genre_row" }) { genre ->
+                        itemsIndexed(
+                            items = genres,
+                            key = { index, genre ->
+                                uniqueCollectionKey("genre", genre.genreName, index)
+                            },
+                            contentType = { _, _ -> "genre_row" }
+                        ) { _, genre ->
                             Surface(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1213,11 +1257,13 @@ fun AlbumsScreen(
                                     }
                                 }
 
-                                items(
+                                itemsIndexed(
                                     items = folderSnapshot.subfolders,
-                                    key = { "dir_${it.nextPathSegments.joinToString("/")}" },
-                                    contentType = { "folder_row" }
-                                ) { node ->
+                                    key = { index, node ->
+                                        uniqueCollectionKey("dir", node.nextPathSegments.joinToString("/"), index)
+                                    },
+                                    contentType = { _, _ -> "folder_row" }
+                                ) { _, node ->
                                     val rowTag = node.directFolderGroupName ?: node.name
                                     Surface(
                                         modifier = Modifier
@@ -1299,7 +1345,7 @@ fun AlbumsScreen(
 
                                 itemsIndexed(
                                     items = folderSnapshot.directTracks,
-                                    key = { _, track -> "folder_track_${track.id}" },
+                                    key = { index, track -> uniqueCollectionKey("folder_track", track.id, index) },
                                     contentType = { _, _ -> "track" }
                                 ) { index, track ->
                                     val isCurrent = playbackState.currentTrack?.id == track.id
@@ -1577,7 +1623,11 @@ fun AlbumDetailScreen(
                         }
                     }
                     val startIndex = trackStartIndex
-                    itemsIndexed(tracks, key = { _, t -> t.id }, contentType = { _, _ -> "track" }) { index, track ->
+                    itemsIndexed(
+                        items = tracks,
+                        key = { index, t -> uniqueCollectionKey("album_track_d$discNumber", t.id, index) },
+                        contentType = { _, _ -> "track" }
+                    ) { index, track ->
                         val isCurrent = playbackState.currentTrack?.id == track.id
                         TrackRow(
                             track = track,
@@ -2226,11 +2276,13 @@ fun ArtistDetailScreen(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                items(
-                                items = sortedArtistAlbums,
-                                    key = { it.albumName },
-                                    contentType = { "artist_album_card" }
-                                ) { album ->
+                                itemsIndexed(
+                                    items = sortedArtistAlbums,
+                                    key = { index, album ->
+                                        uniqueCollectionKey("artist_album", "${album.albumId}_${album.albumName}", index)
+                                    },
+                                    contentType = { _, _ -> "artist_album_card" }
+                                ) { _, album ->
                                     Surface(
                                         shape = RoundedCornerShape(14.dp),
                                         color = MaterialTheme.colorScheme.surfaceContainer,
@@ -2273,7 +2325,11 @@ fun ArtistDetailScreen(
                     }
                 }
 
-                itemsIndexed(artist.tracks, key = { _, t -> t.id }, contentType = { _, _ -> "track" }) { index, track ->
+                itemsIndexed(
+                    items = artist.tracks,
+                    key = { index, t -> uniqueCollectionKey("artist_track", t.id, index) },
+                    contentType = { _, _ -> "track" }
+                ) { index, track ->
                     val isCurrent = playbackState.currentTrack?.id == track.id
                     TrackRow(
                         track = track,

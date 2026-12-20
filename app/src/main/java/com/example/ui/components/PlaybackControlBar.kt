@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.Forward10
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -202,53 +203,60 @@ fun Media3FloatingBottomBar(
     val customMiniBg = uiCustomization.miniPlayerBgArgb?.let { Color(it.toInt()) }
     val customTrackColor = uiCustomization.sliderTrackArgb?.let { Color(it.toInt()) }
 
-    val barShape = when (chromeStyle) {
-        BottomChromeStyle.LIQUID_GLASS_FLOATING -> RoundedCornerShape(28.dp)
-        BottomChromeStyle.PILL_FLOATING -> RoundedCornerShape(
-            if (designPreset == UiDesignPreset.STREAM_GREEN) 10.dp else cornerStyle.pillRadiusDp.dp
-        )
-        BottomChromeStyle.CLASSIC_DOCKED -> RectangleShape
-        BottomChromeStyle.MINIMAL_ICONS -> RoundedCornerShape(22.dp)
-        BottomChromeStyle.COMPACT -> RoundedCornerShape(
-            if (designPreset == UiDesignPreset.DARK_TUBE) 6.dp else 10.dp
-        )
-    }
-
     val isGlass = chromeStyle == BottomChromeStyle.LIQUID_GLASS_FLOATING
     val isStreamGreen = designPreset == UiDesignPreset.STREAM_GREEN
     val isDarkTube = designPreset == UiDesignPreset.DARK_TUBE
     val isMinimal = chromeStyle == BottomChromeStyle.MINIMAL_ICONS
     val isCompact = chromeStyle == BottomChromeStyle.COMPACT
-    val isDocked = chromeStyle == BottomChromeStyle.CLASSIC_DOCKED
+    val isDocked = chromeStyle == BottomChromeStyle.CLASSIC_DOCKED || isDarkTube
+
+    val barShape = when {
+        isDarkTube || chromeStyle == BottomChromeStyle.CLASSIC_DOCKED -> RectangleShape
+        chromeStyle == BottomChromeStyle.LIQUID_GLASS_FLOATING -> RoundedCornerShape(28.dp)
+        chromeStyle == BottomChromeStyle.PILL_FLOATING -> RoundedCornerShape(
+            if (isStreamGreen) 10.dp else cornerStyle.pillRadiusDp.dp
+        )
+        chromeStyle == BottomChromeStyle.MINIMAL_ICONS -> RoundedCornerShape(22.dp)
+        chromeStyle == BottomChromeStyle.COMPACT -> RoundedCornerShape(10.dp)
+        else -> RoundedCornerShape(16.dp)
+    }
 
     val containerColor = when {
-        isGlass -> (customMiniBg ?: MaterialTheme.colorScheme.surfaceContainerHigh).copy(alpha = 0.72f)
+        isGlass -> Color(0xFF1C1C1E).copy(alpha = 0.85f)
+        isDarkTube -> Color(0xFF181818)
+        isStreamGreen -> Color(0xFF242424)
         customMiniBg != null -> customMiniBg
         isDocked -> MaterialTheme.colorScheme.surfaceContainer
-        isDarkTube -> Color(0xFF181818)
         else -> MaterialTheme.colorScheme.surfaceContainerHigh
     }
     val borderStroke = when {
-        isGlass -> BorderStroke(0.9.dp, Color.White.copy(alpha = 0.24f))
+        isGlass -> BorderStroke(
+            0.85.dp,
+            Brush.verticalGradient(
+                listOf(
+                    Color.White.copy(alpha = 0.30f),
+                    Color.White.copy(alpha = 0.08f)
+                )
+            )
+        )
         isDocked -> null
         isStreamGreen -> BorderStroke(0.6.dp, Color.White.copy(alpha = 0.08f))
-        isDarkTube -> BorderStroke(0.5.dp, Color.White.copy(alpha = 0.10f))
         else -> BorderStroke(0.8.dp, accentColor.copy(alpha = 0.30f))
     }
 
     val artSize = when {
         isMinimal -> 38.dp
         isCompact -> 40.dp
-        else -> 46.dp
+        else -> 44.dp
     }
     val artCorner = when {
-        isGlass -> 12.dp
+        isGlass -> 10.dp
         isDarkTube -> 4.dp
         isStreamGreen -> 6.dp
         else -> cornerStyle.smallRadiusDp.dp
     }
     val verticalPad = when {
-        isMinimal || isCompact -> 5.dp
+        isMinimal || isCompact -> 6.dp
         isStreamGreen -> 7.dp
         else -> 8.dp
     }
@@ -359,7 +367,7 @@ fun Media3FloatingBottomBar(
                                     } else Modifier
                                 )
                         )
-                        if (!isMinimal && !isStreamGreen && !isDarkTube) {
+                        if (!isMinimal && !isStreamGreen && !isDarkTube && !isGlass) {
                             format?.let { currentFormat ->
                                 FormatBadge(format = currentFormat)
                             }
@@ -477,28 +485,29 @@ fun Media3FloatingBottomBar(
                         .testTag("floating_bar_next_button")
                 ) {
                     Icon(
-                        imageVector = UiIconProvider.skipNext(iconStyle),
+                        imageVector = if (isGlass) Icons.Rounded.FastForward else UiIconProvider.skipNext(iconStyle),
                         contentDescription = stringResource(R.string.action_next_track),
-                        tint = MaterialTheme.colorScheme.onSurface
+                        tint = if (isGlass) Color.White else MaterialTheme.colorScheme.onSurface
                     )
                 }
             }
 
-            val progressHorizontalPad = if (isGlass && !designTokens.flushMiniProgress) 16.dp else 0.dp
-            val progressBottomPad = if (isGlass && !designTokens.flushMiniProgress) 4.dp else 0.dp
-            Media3BottomBarProgressIndicator(
-                player = player,
-                isPlaying = isPlaying,
-                fallbackDurationMs = durationMs,
-                accentColor = if (isStreamGreen) Color(0xFF1DB954) else accentColor,
-                trackColorOverride = customTrackColor,
-                livePositionFlow = livePositionFlow,
-                heightDp = if (isStreamGreen || isDarkTube || isMinimal) 2.dp else 2.5.dp,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = progressHorizontalPad)
-                    .padding(bottom = progressBottomPad)
-            )
+            if (!isGlass) {
+                Media3BottomBarProgressIndicator(
+                    player = player,
+                    isPlaying = isPlaying,
+                    fallbackDurationMs = durationMs,
+                    accentColor = when {
+                        isStreamGreen -> Color(0xFF1DB954)
+                        isDarkTube -> Color(0xFFFF0033)
+                        else -> accentColor
+                    },
+                    trackColorOverride = customTrackColor,
+                    livePositionFlow = livePositionFlow,
+                    heightDp = if (isStreamGreen || isDarkTube || isMinimal) 2.dp else 2.5.dp,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
         }
     }
 }

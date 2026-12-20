@@ -2321,9 +2321,9 @@ private fun DesignPresetPreviewCard(
                         Modifier.background(
                             Brush.verticalGradient(
                                 colors = listOf(
-                                    Color(0xFF6B3F9E),
-                                    Color(0xFF2B2447),
-                                    Color(0xFF181E30)
+                                    Color(0xFF34343A),
+                                    Color(0xFF1E1E22),
+                                    Color(0xFF0D0D10)
                                 )
                             )
                         )

@@ -56,24 +56,26 @@ object ArtworkColorExtractor {
             return if (!usesFallbackHue) {
                 asDynamicColors()
             } else {
-                val hsl = FloatArray(3)
-                ColorUtils.colorToHSL(dominantRgb, hsl)
+                // Monochrome/B&W artwork must always produce neutral charcoal/graphite backdrop
+                // and gradient tones — never tinted with a previous preset's accent (e.g. green).
                 val fbHsl = FloatArray(3)
                 ColorUtils.colorToHSL(colorToArgbInt(fallbackColor), fbHsl)
-                val accentHsl = hsl.copyOf()
-                accentHsl[0] = fbHsl[0]
-                accentHsl[1] = accentHsl[1].coerceIn(0.45f, 0.90f)
-                accentHsl[2] = accentHsl[2].coerceIn(0.50f, 0.72f)
-                val cardHsl = floatArrayOf(fbHsl[0], fbHsl[1].coerceIn(0.42f, 0.75f), 0.30f)
-                val topHsl = floatArrayOf(fbHsl[0], fbHsl[1].coerceIn(0.32f, 0.65f), 0.36f)
-                val midHsl = floatArrayOf((fbHsl[0] + 24f) % 360f, fbHsl[1].coerceIn(0.28f, 0.58f), 0.24f)
+                val accentColor = Color(
+                    ColorUtils.HSLToColor(
+                        floatArrayOf(
+                            fbHsl[0],
+                            fbHsl[1].coerceIn(0.45f, 0.90f),
+                            fbHsl[2].coerceIn(0.50f, 0.72f)
+                        )
+                    )
+                )
                 ArtworkDynamicColors(
-                    accentColor = Color(ColorUtils.HSLToColor(accentHsl)),
-                    backdropBaseColor = backdropBaseColor,
-                    vibrantCardColor = Color(ColorUtils.HSLToColor(cardHsl)),
-                    gradientTopColor = Color(ColorUtils.HSLToColor(topHsl)),
-                    gradientMidColor = Color(ColorUtils.HSLToColor(midHsl)),
-                    gradientBottomColor = gradientBottomColor
+                    accentColor = accentColor,
+                    backdropBaseColor = NEUTRAL_CHARCOAL_BACKDROP,
+                    vibrantCardColor = NEUTRAL_GRAPHITE_CARD,
+                    gradientTopColor = NEUTRAL_GRAPHITE_TOP,
+                    gradientMidColor = NEUTRAL_GRAPHITE_MID,
+                    gradientBottomColor = NEUTRAL_GRAPHITE_BOTTOM
                 )
             }
         }
@@ -98,6 +100,12 @@ object ArtworkColorExtractor {
             )
         }
     }
+
+    private val NEUTRAL_CHARCOAL_BACKDROP = Color(0xFF1C1C1F)
+    private val NEUTRAL_GRAPHITE_CARD = Color(0xFF2C2C31)
+    private val NEUTRAL_GRAPHITE_TOP = Color(0xFF34343A)
+    private val NEUTRAL_GRAPHITE_MID = Color(0xFF1E1E22)
+    private val NEUTRAL_GRAPHITE_BOTTOM = Color(0xFF0D0D10)
 
     private val albumColorCache = LruCache<String, CachedPalette>(64)
     private val trackOverrideCache = LruCache<String, CachedPalette>(128)
@@ -202,7 +210,7 @@ object ArtworkColorExtractor {
         val trackKey = buildTrackKey(audioUri, albumArtUri)
         val albumKey = buildAlbumKey(albumId, album, albumArtist, artist)
         if (albumKey != null) {
-            albumColorCache.get(albumKey)?.let { return it.asDynamicColors() }
+            albumColorCache.get(albumKey)?.let { return it.resolveForFallback(fallbackColor) }
         }
         if (albumKey == null) {
             trackOverrideCache.get(trackKey)?.let {
@@ -247,7 +255,7 @@ object ArtworkColorExtractor {
         val trackKey = buildTrackKey(audioUri, albumArtUri)
         val albumKey = buildAlbumKey(albumId, album, albumArtist, artist)
         if (albumKey != null) {
-            albumColorCache.get(albumKey)?.let { return it.asDynamicColors() }
+            albumColorCache.get(albumKey)?.let { return it.resolveForFallback(fallbackColor) }
         }
         if (albumKey == null) {
             trackOverrideCache.get(trackKey)?.let {
@@ -262,7 +270,7 @@ object ArtworkColorExtractor {
 
         return withContext(Dispatchers.IO) {
             if (albumKey != null) {
-                albumColorCache.get(albumKey)?.let { return@withContext it.asDynamicColors() }
+                albumColorCache.get(albumKey)?.let { return@withContext it.resolveForFallback(fallbackColor) }
             }
             if (albumKey == null) {
                 trackOverrideCache.get(trackKey)?.let {
@@ -273,7 +281,7 @@ object ArtworkColorExtractor {
             extractionSemaphore.withPermit {
                 ensureActive()
                 if (albumKey != null) {
-                    albumColorCache.get(albumKey)?.let { return@withPermit it.asDynamicColors() }
+                    albumColorCache.get(albumKey)?.let { return@withPermit it.resolveForFallback(fallbackColor) }
                 }
                 if (albumKey == null) {
                     trackOverrideCache.get(trackKey)?.let {
@@ -291,11 +299,11 @@ object ArtworkColorExtractor {
                 if (albumKey != null) {
                     val concurrentAlbum = albumColorCache.get(albumKey)
                     if (concurrentAlbum != null) {
-                        return@withPermit concurrentAlbum.asDynamicColors()
+                        return@withPermit concurrentAlbum.resolveForFallback(fallbackColor)
                     }
-                    val albumPalette = extracted.withFallback(fallbackColor)
-                    albumColorCache.put(albumKey, albumPalette)
-                    albumPalette.asDynamicColors()
+                    // Store the raw un-tinted palette so switching presets never inherits a stale accent.
+                    albumColorCache.put(albumKey, extracted)
+                    extracted.resolveForFallback(fallbackColor)
                 } else {
                     trackOverrideCache.put(trackKey, extracted)
                     extracted.resolveForFallback(fallbackColor)
@@ -565,15 +573,34 @@ object ArtworkColorExtractor {
         val hsl = FloatArray(3)
         ColorUtils.colorToHSL(rgb, hsl)
 
-        // If dominant cover color is near-achromatic grayscale, retain its luminance for backdrop
-        // while borrowing the theme's accent hue so controls stay lively and visible.
-        val accentHsl = hsl.copyOf()
-        val usesFallbackHue = accentHsl[1] < 0.14f
+        // Low-saturation / monochrome / B&W artwork must always return neutral charcoal/graphite
+        // tones rather than borrowing a preset accent (which previously leaked green across presets).
+        val usesFallbackHue = hsl[1] < 0.16f
         if (usesFallbackHue) {
             val fbHsl = FloatArray(3)
             ColorUtils.colorToHSL(colorToArgbInt(fallbackAccent), fbHsl)
-            accentHsl[0] = fbHsl[0]
+            val accentColor = Color(
+                ColorUtils.HSLToColor(
+                    floatArrayOf(
+                        fbHsl[0],
+                        fbHsl[1].coerceIn(0.45f, 0.90f),
+                        fbHsl[2].coerceIn(0.50f, 0.72f)
+                    )
+                )
+            )
+            return CachedPalette(
+                dominantRgb = rgb,
+                accentColor = accentColor,
+                backdropBaseColor = NEUTRAL_CHARCOAL_BACKDROP,
+                vibrantCardColor = NEUTRAL_GRAPHITE_CARD,
+                gradientTopColor = NEUTRAL_GRAPHITE_TOP,
+                gradientMidColor = NEUTRAL_GRAPHITE_MID,
+                gradientBottomColor = NEUTRAL_GRAPHITE_BOTTOM,
+                usesFallbackHue = true
+            )
         }
+
+        val accentHsl = hsl.copyOf()
         val baseHue = accentHsl[0]
         accentHsl[1] = accentHsl[1].coerceIn(0.45f, 0.90f)
         accentHsl[2] = accentHsl[2].coerceIn(0.50f, 0.72f)
@@ -619,7 +646,7 @@ object ArtworkColorExtractor {
             gradientTopColor = Color(ColorUtils.HSLToColor(topHsl)),
             gradientMidColor = Color(ColorUtils.HSLToColor(midHsl)),
             gradientBottomColor = Color(ColorUtils.HSLToColor(bottomHsl)),
-            usesFallbackHue = usesFallbackHue
+            usesFallbackHue = false
         )
     }
 

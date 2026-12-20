@@ -43,8 +43,14 @@ enum class UiDesignPreset(val labelRes: Int, val descriptionRes: Int) {
     DARK_TUBE(R.string.design_preset_dark_tube, R.string.design_preset_dark_tube_desc);
 
     fun applyTo(base: UiCustomizationConfig): UiCustomizationConfig {
-        val preservedTabs = base.navTabs
         val preservedScale = base.textScale
+        val threeTabReferenceNav = listOf(
+            NavTabConfig(NavTabId.LIBRARY, visible = true),
+            NavTabConfig(NavTabId.ALBUMS, visible = true),
+            NavTabConfig(NavTabId.STATISTICS, visible = true),
+            NavTabConfig(NavTabId.PLAYLISTS, visible = false)
+        )
+        val fullFourTabNav = UiCustomizationConfig.defaultNavTabs()
         val next = when (this) {
             DAVOO_ORIGINAL -> UiCustomizationConfig(
                 designPreset = DAVOO_ORIGINAL,
@@ -65,7 +71,7 @@ enum class UiDesignPreset(val labelRes: Int, val descriptionRes: Int) {
                     showFormatBitrate = true,
                     showAlbum = false
                 ),
-                navTabs = preservedTabs,
+                navTabs = fullFourTabNav,
                 artworkStyle = NowPlayingArtworkStyle.ROUNDED,
                 progressStyle = NowPlayingProgressStyle.LINE,
                 bottomChromeStyle = BottomChromeStyle.PILL_FLOATING,
@@ -79,16 +85,16 @@ enum class UiDesignPreset(val labelRes: Int, val descriptionRes: Int) {
                 designPreset = STREAM_GREEN,
                 themeMode = UiThemeMode.DARK,
                 materialYouEnabled = false,
-                dynamicArtworkColors = true,
+                dynamicArtworkColors = false,
                 preset = ThemePreset.CUSTOM,
                 customColors = CustomThemeColors(
                     primaryArgb = 0xFF1DB954L,
                     secondaryArgb = 0xFF1ED760L,
                     backgroundArgb = 0xFF121212L,
-                    surfaceArgb = 0xFF1E1E1EL,
+                    surfaceArgb = 0xFF1A1A1AL,
                     textArgb = 0xFFFFFFFFL
                 ),
-                miniPlayerBgArgb = 0xFF282828L,
+                miniPlayerBgArgb = 0xFF242424L,
                 sliderTrackArgb = 0xFF4D4D4DL,
                 fontFamily = UiFontFamily.ROUNDED_SANS,
                 textScale = preservedScale,
@@ -96,13 +102,13 @@ enum class UiDesignPreset(val labelRes: Int, val descriptionRes: Int) {
                 iconStyle = UiIconStyle.ROUNDED,
                 libraryViewMode = LibraryViewMode.COMPACT_LIST,
                 libraryMetadata = LibraryMetadataVisibility(
-                    showDuration = true,
+                    showDuration = false,
                     showFormatBitrate = false,
                     showAlbum = false
                 ),
-                navTabs = preservedTabs,
+                navTabs = threeTabReferenceNav,
                 artworkStyle = NowPlayingArtworkStyle.ROUNDED,
-                progressStyle = NowPlayingProgressStyle.LINE,
+                progressStyle = NowPlayingProgressStyle.THIN_MINIMAL,
                 bottomChromeStyle = BottomChromeStyle.PILL_FLOATING,
                 fastScrollStyle = UiFastScrollStyle.MODERN_PILL,
                 transportButtonShape = TransportButtonShape.CIRCLE,
@@ -120,32 +126,32 @@ enum class UiDesignPreset(val labelRes: Int, val descriptionRes: Int) {
 
             LIQUID_GLASS -> UiCustomizationConfig(
                 designPreset = LIQUID_GLASS,
-                themeMode = UiThemeMode.DARK,
+                themeMode = UiThemeMode.AMOLED,
                 materialYouEnabled = false,
-                dynamicArtworkColors = true,
+                dynamicArtworkColors = false,
                 preset = ThemePreset.CUSTOM,
                 customColors = CustomThemeColors(
-                    primaryArgb = 0xFF38BDF8L,
-                    secondaryArgb = 0xFFA78BFAL,
-                    backgroundArgb = 0xFF0A0B12L,
-                    surfaceArgb = 0xFF181B28L,
+                    primaryArgb = 0xFFFA243CL,
+                    secondaryArgb = 0xFFFF5C72L,
+                    backgroundArgb = 0xFF000000L,
+                    surfaceArgb = 0xFF1C1C1EL,
                     textArgb = 0xFFFFFFFFL
                 ),
-                miniPlayerBgArgb = null,
-                sliderTrackArgb = null,
+                miniPlayerBgArgb = 0xFF1C1C1EL,
+                sliderTrackArgb = 0xFF48484AL,
                 fontFamily = UiFontFamily.SYSTEM,
                 textScale = preservedScale,
                 cornerStyle = UiCornerStyle.PILL,
                 iconStyle = UiIconStyle.ROUNDED,
-                libraryViewMode = LibraryViewMode.GRID_2,
+                libraryViewMode = LibraryViewMode.COMPACT_LIST,
                 libraryMetadata = LibraryMetadataVisibility(
-                    showDuration = true,
+                    showDuration = false,
                     showFormatBitrate = false,
-                    showAlbum = true
+                    showAlbum = false
                 ),
-                navTabs = preservedTabs,
+                navTabs = threeTabReferenceNav,
                 artworkStyle = NowPlayingArtworkStyle.SQUIRCLE,
-                progressStyle = NowPlayingProgressStyle.THICK_NO_THUMB,
+                progressStyle = NowPlayingProgressStyle.THIN_MINIMAL,
                 bottomChromeStyle = BottomChromeStyle.LIQUID_GLASS_FLOATING,
                 fastScrollStyle = UiFastScrollStyle.MINIMAL_LINE,
                 transportButtonShape = TransportButtonShape.PLAIN,
@@ -154,9 +160,9 @@ enum class UiDesignPreset(val labelRes: Int, val descriptionRes: Int) {
                     swipeUpLyrics = true
                 ),
                 nowPlayingControls = NowPlayingSecondaryControls(
-                    showShuffle = true,
-                    showRepeat = true,
-                    showFavorite = true,
+                    showShuffle = false,
+                    showRepeat = false,
+                    showFavorite = false,
                     showBottomTabs = true
                 )
             )
@@ -180,13 +186,13 @@ enum class UiDesignPreset(val labelRes: Int, val descriptionRes: Int) {
                 textScale = preservedScale,
                 cornerStyle = UiCornerStyle.SOFT,
                 iconStyle = UiIconStyle.OUTLINED,
-                libraryViewMode = LibraryViewMode.DETAILED_LIST,
+                libraryViewMode = LibraryViewMode.COMPACT_LIST,
                 libraryMetadata = LibraryMetadataVisibility(
-                    showDuration = true,
+                    showDuration = false,
                     showFormatBitrate = false,
-                    showAlbum = true
+                    showAlbum = false
                 ),
-                navTabs = preservedTabs,
+                navTabs = threeTabReferenceNav,
                 artworkStyle = NowPlayingArtworkStyle.SQUARE,
                 progressStyle = NowPlayingProgressStyle.RECTANGULAR_EXPAND,
                 bottomChromeStyle = BottomChromeStyle.COMPACT,

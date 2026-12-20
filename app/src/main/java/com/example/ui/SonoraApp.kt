@@ -104,6 +104,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -530,16 +531,18 @@ fun SonoraApp(
     val baseBarFallback = if (currentTrackForBar?.format == AudioFormat.FLAC || currentTrackForBar?.format == AudioFormat.WAV) {
         themeSecondary
     } else themePrimary
+    val allowDynamicBarAccent = uiCustomization.designPreset == UiDesignPreset.DAVOO_ORIGINAL &&
+        appearancePreferences.dynamicArtworkColors
     var dynamicBottomBarAccent by remember(
         currentTrackForBar?.id,
         currentTrackForBar?.albumId,
         currentTrackForBar?.album,
         currentTrackForBar?.albumArtUri,
-        appearancePreferences.dynamicArtworkColors,
+        allowDynamicBarAccent,
         baseBarFallback
     ) {
         mutableStateOf(
-            if (currentTrackForBar != null && appearancePreferences.dynamicArtworkColors) {
+            if (currentTrackForBar != null && allowDynamicBarAccent) {
                 ArtworkColorExtractor.peekCachedDynamicColors(
                     audioUri = currentTrackForBar.contentUri,
                     albumArtUri = currentTrackForBar.albumArtUri,
@@ -559,12 +562,12 @@ fun SonoraApp(
         currentTrackForBar?.albumArtist,
         currentTrackForBar?.artist,
         currentTrackForBar?.albumArtUri,
-        appearancePreferences.dynamicArtworkColors,
+        allowDynamicBarAccent,
         themePrimary,
         themeSecondary
     ) {
         val current = playbackState.currentTrack
-        dynamicBottomBarAccent = if (current != null && appearancePreferences.dynamicArtworkColors) {
+        dynamicBottomBarAccent = if (current != null && allowDynamicBarAccent) {
             val base = if (current.format == AudioFormat.FLAC || current.format == AudioFormat.WAV) {
                 themeSecondary
             } else themePrimary
@@ -2998,11 +3001,17 @@ fun GlobalSearchOverlay(
                                 fontWeight = FontWeight.Bold
                             )
                         }
-                        items(
+                        itemsIndexed(
                             items = uiState.globalMatchingAlbums.take(12),
-                            key = { "album_${it.albumName}" },
-                            contentType = { "search_album" }
-                        ) { album ->
+                            key = { index, album ->
+                                com.example.ui.screens.uniqueCollectionKey(
+                                    "search_album",
+                                    "${album.albumId}_${album.albumName}",
+                                    index
+                                )
+                            },
+                            contentType = { _, _ -> "search_album" }
+                        ) { _, album ->
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
                                 color = MaterialTheme.colorScheme.surfaceContainer,
@@ -3057,11 +3066,17 @@ fun GlobalSearchOverlay(
                                 fontWeight = FontWeight.Bold
                             )
                         }
-                        items(
+                        itemsIndexed(
                             items = uiState.globalMatchingArtists.take(10),
-                            key = { "artist_${it.artistName}" },
-                            contentType = { "search_artist" }
-                        ) { artist ->
+                            key = { index, artist ->
+                                com.example.ui.screens.uniqueCollectionKey(
+                                    "search_artist",
+                                    artist.artistName,
+                                    index
+                                )
+                            },
+                            contentType = { _, _ -> "search_artist" }
+                        ) { _, artist ->
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
                                 color = MaterialTheme.colorScheme.surfaceContainer,
@@ -3120,11 +3135,17 @@ fun GlobalSearchOverlay(
                                 fontWeight = FontWeight.Bold
                             )
                         }
-                        items(
+                        itemsIndexed(
                             items = uiState.globalMatchingPlaylists.take(10),
-                            key = { "playlist_${it.id}" },
-                            contentType = { "search_playlist" }
-                        ) { playlist ->
+                            key = { index, playlist ->
+                                com.example.ui.screens.uniqueCollectionKey(
+                                    "search_playlist",
+                                    playlist.id.toString(),
+                                    index
+                                )
+                            },
+                            contentType = { _, _ -> "search_playlist" }
+                        ) { _, playlist ->
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
                                 color = MaterialTheme.colorScheme.surfaceContainer,
@@ -3178,7 +3199,13 @@ fun GlobalSearchOverlay(
                         }
                         itemsIndexed(
                             items = uiState.globalMatchingTracks,
-                            key = { _, track -> "track_${track.id}" },
+                            key = { index, track ->
+                                com.example.ui.screens.uniqueCollectionKey(
+                                    "search_track",
+                                    track.id,
+                                    index
+                                )
+                            },
                             contentType = { _, _ -> "audio_track" }
                         ) { idx, track ->
                             val isCurrent = currentTrackId == track.id
@@ -3245,11 +3272,24 @@ private fun SonoraBottomChrome(
     val isFloating = bottomChromeStyle == BottomChromeStyle.LIQUID_GLASS_FLOATING ||
         bottomChromeStyle == BottomChromeStyle.PILL_FLOATING
     val isGlass = bottomChromeStyle == BottomChromeStyle.LIQUID_GLASS_FLOATING
+    val isStreamGreen = designPreset == UiDesignPreset.STREAM_GREEN
+    val isDarkTube = designPreset == UiDesignPreset.DARK_TUBE
     val isDarkSurface = MaterialTheme.colorScheme.surface.luminance() < 0.5f
 
     Column(
         modifier = modifier
             .fillMaxWidth()
+            .then(
+                if (isGlass) {
+                    Modifier.background(
+                        Brush.verticalGradient(
+                            0.0f to Color.Transparent,
+                            0.45f to Color.Black.copy(alpha = 0.72f),
+                            1.0f to Color.Black.copy(alpha = 0.94f)
+                        )
+                    )
+                } else Modifier
+            )
             .let { base ->
                 if (isFloating || isWideScreen || isSettings) base.navigationBarsPadding() else base
             },
@@ -3265,6 +3305,7 @@ private fun SonoraBottomChrome(
             ) { it } + fadeOut(animationSpec = tween(150, easing = FastOutSlowInEasing))
         ) {
             val miniPlayerPadding = when {
+                isDarkTube -> Modifier.padding(0.dp)
                 isGlass -> Modifier.padding(horizontal = 14.dp, vertical = 0.dp)
                 isFloating -> Modifier.padding(horizontal = 14.dp, vertical = 0.dp)
                 bottomChromeStyle == BottomChromeStyle.CLASSIC_DOCKED -> Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
@@ -3311,18 +3352,19 @@ private fun SonoraBottomChrome(
         if (showBottomNav) {
             when (bottomChromeStyle) {
                 BottomChromeStyle.LIQUID_GLASS_FLOATING -> {
-                    val glassFill = MaterialTheme.colorScheme.surfaceContainerHigh.copy(
-                        alpha = designTokens.glassSurfaceAlpha.coerceIn(0.62f, 0.78f)
+                    val glassFill = Color(0xFF1C1C1E).copy(
+                        alpha = designTokens.glassSurfaceAlpha.coerceIn(0.80f, 0.88f)
                     )
-                    val glassBorder = if (isDarkSurface) {
-                        Color.White.copy(alpha = designTokens.glassBorderAlpha)
-                    } else {
-                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
-                    }
+                    val glassRimBrush = Brush.verticalGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.30f),
+                            Color.White.copy(alpha = 0.08f)
+                        )
+                    )
                     Surface(
                         shape = RoundedCornerShape(30.dp),
                         color = glassFill,
-                        border = BorderStroke(0.75.dp, glassBorder),
+                        border = BorderStroke(0.85.dp, glassRimBrush),
                         modifier = Modifier
                             .widthIn(max = 600.dp)
                             .fillMaxWidth()
@@ -3339,14 +3381,14 @@ private fun SonoraBottomChrome(
                             visibleNavDestinations.forEach { dest ->
                                 val selected = isTopDestinationSelected(currentDestination, dest.route)
                                 val pillColor = if (selected) {
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.2f)
+                                    Color.White.copy(alpha = 0.14f)
                                 } else {
                                     Color.Transparent
                                 }
                                 val contentColor = if (selected) {
-                                    MaterialTheme.colorScheme.primary
+                                    Color(0xFFFA243C)
                                 } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                    Color.White.copy(alpha = 0.72f)
                                 }
                                 Surface(
                                     onClick = { onNavigateDestination(dest) },
@@ -3386,10 +3428,18 @@ private fun SonoraBottomChrome(
                 }
 
                 BottomChromeStyle.PILL_FLOATING -> {
-                    val pillSurface = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f)
-                    val pillBorder = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)
+                    val pillSurface = if (isStreamGreen) {
+                        Color(0xFF121212).copy(alpha = 0.96f)
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f)
+                    }
+                    val pillBorder = if (isStreamGreen) {
+                        Color.White.copy(alpha = 0.08f)
+                    } else {
+                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)
+                    }
                     Surface(
-                        shape = RoundedCornerShape(28.dp),
+                        shape = RoundedCornerShape(if (isStreamGreen) 26.dp else 28.dp),
                         color = pillSurface,
                         border = BorderStroke(0.75.dp, pillBorder),
                         modifier = Modifier
@@ -3550,8 +3600,8 @@ private fun SonoraBottomChrome(
                             ) {
                                 visibleNavDestinations.forEach { dest ->
                                     val selected = isTopDestinationSelected(currentDestination, dest.route)
-                                    val activeColor = if (designPreset == UiDesignPreset.DARK_TUBE) {
-                                        MaterialTheme.colorScheme.onSurface
+                                    val activeColor = if (isDarkTube) {
+                                        Color(0xFFFF0033)
                                     } else {
                                         MaterialTheme.colorScheme.primary
                                     }

@@ -57,11 +57,13 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lyrics
+import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -97,6 +99,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -383,7 +386,8 @@ fun TrackRow(
     isSelectionMode: Boolean = false,
     isSelected: Boolean = false,
     isDragged: Boolean = false,
-    onLongClick: (() -> Unit)? = null
+    onLongClick: (() -> Unit)? = null,
+    showBottomDivider: Boolean = false
 ) {
     val context = LocalContext.current
     var menuExpanded by remember { mutableStateOf(false) }
@@ -421,22 +425,31 @@ fun TrackRow(
     val cornerStyle = uiCustomization.cornerStyle
     val iconStyle = uiCustomization.iconStyle
     val metaVis = uiCustomization.libraryMetadata
+    val designPreset = uiCustomization.designPreset
+    val isMinimalistPreset = designPreset != UiDesignPreset.DAVOO_ORIGINAL
+    val isLiquidGlass = designPreset == UiDesignPreset.LIQUID_GLASS
     val isDensePreset = designTokens.denseRows
     val isCompactMode = compactPlaylistLayout || uiCustomization.libraryViewMode == LibraryViewMode.COMPACT_LIST || isDensePreset
     val rowCornerShape = RoundedCornerShape(
-        if (uiCustomization.designPreset == UiDesignPreset.DAVOO_ORIGINAL) cornerStyle.controlRadiusDp.dp
+        if (designPreset == UiDesignPreset.DAVOO_ORIGINAL) cornerStyle.controlRadiusDp.dp
         else designTokens.cardCornerDp.coerceAtMost(14).dp
     )
-    val artCornerRadius = if (uiCustomization.designPreset == UiDesignPreset.DAVOO_ORIGINAL) {
-        cornerStyle.smallRadiusDp.dp
-    } else {
-        designTokens.artCornerDp.dp
+    val artCornerRadius = when (designPreset) {
+        UiDesignPreset.DAVOO_ORIGINAL -> cornerStyle.smallRadiusDp.dp
+        UiDesignPreset.LIQUID_GLASS -> 8.dp
+        UiDesignPreset.STREAM_GREEN -> 6.dp
+        UiDesignPreset.DARK_TUBE -> 4.dp
     }
-    val artSize = if (isCompactMode && !compactPlaylistLayout) 44.dp else 50.dp
-    val verticalPad = if (isCompactMode && !compactPlaylistLayout) 6.dp else 10.dp
+    val artSize = if (isCompactMode && !compactPlaylistLayout) 46.dp else 50.dp
+    val verticalPad = when {
+        isLiquidGlass -> 8.dp
+        isCompactMode && !compactPlaylistLayout -> 6.dp
+        else -> 10.dp
+    }
 
+    Column(modifier = modifier.fillMaxWidth()) {
     Row(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxWidth()
             .clip(rowCornerShape)
             .background(rowBackground)
@@ -451,7 +464,7 @@ fun TrackRow(
                 }
             }
             .testTag("track_row_$rowTagId")
-            .padding(horizontal = 12.dp, vertical = verticalPad),
+            .padding(horizontal = if (isMinimalistPreset) 4.dp else 12.dp, vertical = verticalPad),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (isSelectionMode) {
@@ -586,7 +599,7 @@ fun TrackRow(
         } else {
             trailingExtraContent?.invoke()
 
-            if (onToggleFavorite != null) {
+            if (onToggleFavorite != null && !isMinimalistPreset) {
                 IconButton(
                     onClick = onToggleFavorite,
                     modifier = Modifier
@@ -612,7 +625,7 @@ fun TrackRow(
                         .testTag("track_menu_${track.id}")
                 ) {
                     Icon(
-                        imageVector = UiIconProvider.moreVert(iconStyle),
+                        imageVector = if (isLiquidGlass) Icons.Rounded.MoreHoriz else UiIconProvider.moreVert(iconStyle),
                         contentDescription = stringResource(R.string.label_song_options, track.title),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -623,6 +636,28 @@ fun TrackRow(
                 expanded = menuExpanded,
                 onDismissRequest = { menuExpanded = false }
             ) {
+                if (onToggleFavorite != null && isMinimalistPreset) {
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                stringResource(
+                                    if (track.isFavorite) R.string.action_remove_favorite else R.string.action_add_favorite
+                                )
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = UiIconProvider.favorite(iconStyle, track.isFavorite),
+                                contentDescription = null,
+                                tint = if (track.isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            onToggleFavorite()
+                        }
+                    )
+                }
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.action_play_next)) },
                     leadingIcon = {
@@ -717,6 +752,14 @@ fun TrackRow(
         }
         }
     }
+    if (showBottomDivider) {
+        HorizontalDivider(
+            thickness = 0.5.dp,
+            color = Color.White.copy(alpha = 0.08f),
+            modifier = Modifier.padding(start = artSize + 16.dp)
+        )
+    }
+    }
 }
 
 @Composable
@@ -748,25 +791,33 @@ fun MiniPlayerBar(
     val isDarkTube = uiCustomization.designPreset == UiDesignPreset.DARK_TUBE
     val miniShape = RoundedCornerShape(
         when {
-            chromeStyle == BottomChromeStyle.CLASSIC_DOCKED -> 0.dp
+            isDarkTube || chromeStyle == BottomChromeStyle.CLASSIC_DOCKED -> 0.dp
             isGlass -> 26.dp
             isStreamGreen -> 10.dp
-            isDarkTube -> 6.dp
             else -> cornerStyle.cardRadiusDp.dp
         }
     )
     val customMiniBg = uiCustomization.miniPlayerBgArgb?.let { Color(it.toInt()) }
     val customTrackColor = uiCustomization.sliderTrackArgb?.let { Color(it.toInt()) }
     val miniBg = when {
-        isGlass -> (customMiniBg ?: MaterialTheme.colorScheme.surfaceContainerHigh).copy(alpha = 0.72f)
-        customMiniBg != null -> customMiniBg
+        isGlass -> Color(0xFF1C1C1E).copy(alpha = 0.85f)
         isDarkTube -> Color(0xFF181818)
+        isStreamGreen -> Color(0xFF242424)
+        customMiniBg != null -> customMiniBg
         else -> MaterialTheme.colorScheme.surfaceContainerHigh
     }
     val miniBorder = when {
-        isGlass -> BorderStroke(0.9.dp, Color.White.copy(alpha = 0.24f))
-        chromeStyle == BottomChromeStyle.CLASSIC_DOCKED -> null
-        isStreamGreen || isDarkTube -> BorderStroke(0.6.dp, Color.White.copy(alpha = 0.09f))
+        isGlass -> BorderStroke(
+            0.85.dp,
+            Brush.verticalGradient(
+                listOf(
+                    Color.White.copy(alpha = 0.30f),
+                    Color.White.copy(alpha = 0.08f)
+                )
+            )
+        )
+        isDarkTube || chromeStyle == BottomChromeStyle.CLASSIC_DOCKED -> null
+        isStreamGreen -> BorderStroke(0.6.dp, Color.White.copy(alpha = 0.09f))
         else -> BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f))
     }
 
@@ -840,7 +891,7 @@ fun MiniPlayerBar(
                                     } else Modifier
                                 )
                         )
-                        if (!isStreamGreen && !isDarkTube) {
+                        if (!isStreamGreen && !isDarkTube && !isGlass) {
                             FormatBadge(format = track.format)
                         }
                     }
@@ -869,7 +920,11 @@ fun MiniPlayerBar(
                         contentDescription = stringResource(
                             if (playbackState.isPlaying) R.string.action_pause else R.string.action_play
                         ),
-                        tint = MaterialTheme.colorScheme.primary
+                        tint = if (isGlass || isStreamGreen || isDarkTube) {
+                            Color.White
+                        } else {
+                            MaterialTheme.colorScheme.primary
+                        }
                     )
                 }
                 IconButton(
@@ -879,28 +934,31 @@ fun MiniPlayerBar(
                         .testTag("mini_player_next")
                 ) {
                     Icon(
-                        imageVector = UiIconProvider.skipNext(iconStyle),
+                        imageVector = if (isGlass) Icons.Rounded.FastForward else UiIconProvider.skipNext(iconStyle),
                         contentDescription = stringResource(R.string.widget_next_desc),
-                        tint = MaterialTheme.colorScheme.onSurface
+                        tint = if (isGlass) Color.White else MaterialTheme.colorScheme.onSurface
                     )
                 }
             }
 
-            LinearProgressIndicator(
-                progress = { progress },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(if (isStreamGreen || isDarkTube) 2.dp else 2.5.dp),
-                color = when {
-                    isStreamGreen -> Color(0xFF1DB954)
-                    track.format == AudioFormat.FLAC -> MaterialTheme.colorScheme.secondary
-                    else -> MaterialTheme.colorScheme.primary
-                },
-                trackColor = customTrackColor ?: MaterialTheme.colorScheme.outline.copy(alpha = 0.25f),
-                strokeCap = StrokeCap.Butt,
-                gapSize = 0.dp,
-                drawStopIndicator = {}
-            )
+            if (!isGlass) {
+                LinearProgressIndicator(
+                    progress = { progress },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(if (isStreamGreen || isDarkTube) 2.dp else 2.5.dp),
+                    color = when {
+                        isStreamGreen -> Color(0xFF1DB954)
+                        isDarkTube -> Color(0xFFFF0033)
+                        track.format == AudioFormat.FLAC -> MaterialTheme.colorScheme.secondary
+                        else -> MaterialTheme.colorScheme.primary
+                    },
+                    trackColor = customTrackColor ?: MaterialTheme.colorScheme.outline.copy(alpha = 0.25f),
+                    strokeCap = StrokeCap.Butt,
+                    gapSize = 0.dp,
+                    drawStopIndicator = {}
+                )
+            }
         }
     }
 }
