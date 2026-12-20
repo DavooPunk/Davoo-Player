@@ -4,15 +4,7 @@ Historial completo de versiones, nuevas funciones, optimizaciones y correcciones
 
 ---
 
-## v2.3.2 (Actual — Compilación 21)
-
-- **Vista previa y exportación de video con letras**: se eliminaron los límites artificiales de líneas y truncado de texto tanto en la vista previa de Compose como en el exportador Canvas/MP4, y se corrigió la medición y reactividad del contenedor para que el scroll automático y el resaltado de verso activo avancen fluidamente por todas las líneas seleccionadas de principio a fin.
-- **Soporte completo para álbumes multi-CD**: lectura tolerante de etiquetas de disco fraccionarias (`1/2`, `2/2`, `Disc 2`) desde MediaStore y metadatos del archivo, ordenamiento estricto por `(discNumber, trackNumber)` y encabezados visuales claros separando cada disco (`Disco 1`, `Disco 2` / `Disc 1`, `Disc 2`) con ajuste del índice de desplazamiento rápido.
-- **Agrupación inteligente de recopilatorios (Varios Artistas)**: unificación de soundtracks y álbumes con múltiples intérpretes usando `albumArtist` o el `albumId` de MediaStore, mostrando *Varios Artistas* / *Various Artists* cuando hay varios artistas distintos sin un `albumArtist` común, conviviendo sin conflictos con `ArtistSplitter` en la pestaña de Artistas.
-
----
-
-## v2.3.1 (Compilación 20)
+## v2.3.1 (Actual — Compilación 20)
 
 - **Reproducción por categorías y salto inteligente**: contextos de álbum, artista, género, carpeta y lista, con avance automático y salto manual entre categorías.
 - **Cinco modos de aleatorio**: desactivado, todas las canciones, solo canciones, categorías, o canciones y categorías, con planificación de cola mejorada.

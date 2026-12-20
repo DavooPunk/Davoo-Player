@@ -147,8 +147,7 @@ data class AlbumGroup(
     val totalDurationMs: Long,
     val hasFlac: Boolean,
     val year: Int? = null,
-    val genre: String? = null,
-    val albumId: Long = 0L
+    val genre: String? = null
 )
 
 @Immutable

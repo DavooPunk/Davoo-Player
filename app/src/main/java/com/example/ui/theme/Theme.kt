@@ -100,15 +100,7 @@ fun SonoraTheme(
         }
     }
 
-    val designTokens = remember(cleanConfig.designPreset, isAmoled) {
-        val base = ThemePalette.designPresetTokens(cleanConfig.designPreset)
-        if (isAmoled) base.copy(isAmoledSurface = true) else base
-    }
-
-    CompositionLocalProvider(
-        LocalUiCustomization provides cleanConfig,
-        LocalDesignTokens provides designTokens
-    ) {
+    CompositionLocalProvider(LocalUiCustomization provides cleanConfig) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = typography,

@@ -29,8 +29,8 @@ android {
     applicationId = "com.aistudio.sonoramusic.vfkcrq"
     minSdk = 24
     targetSdk = 36
-    versionCode = 21
-    versionName = "2.3.2"
+    versionCode = 20
+    versionName = "2.3.1"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

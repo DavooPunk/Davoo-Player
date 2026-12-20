@@ -100,20 +100,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.text.style.TextOverflow
 import com.example.model.AppearancePreferences
-import com.example.model.BottomChromeStyle
 import com.example.model.CustomizableColorSlot
 import com.example.model.LibraryViewMode
 import com.example.model.NowPlayingArtworkStyle
 import com.example.model.NowPlayingProgressStyle
 import com.example.model.ThemePreset
-import com.example.model.TransportButtonShape
 import com.example.model.UiConfigImportResult
 import com.example.model.UiCornerStyle
 import com.example.model.UiCustomizationConfig
 import com.example.model.UiCustomizationJson
-import com.example.model.UiFastScrollStyle
 import com.example.model.UiFontFamily
 import com.example.model.UiIconStyle
 import com.example.model.UiThemeMode
@@ -376,7 +372,8 @@ fun AppearanceCustomizationSheet(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            softWrap = false,
+                            modifier = Modifier.basicMarquee()
                         )
                     }
                     IconButton(
@@ -468,13 +465,8 @@ fun AppearanceCustomizationSheet(
                                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
                                     val previewArtShape = when (effectiveConfig.artworkStyle) {
-                                        NowPlayingArtworkStyle.SQUARE,
-                                        NowPlayingArtworkStyle.FRAMED_SQUARE,
-                                        NowPlayingArtworkStyle.FULL_BLEED -> RoundedCornerShape(0.dp)
-                                        NowPlayingArtworkStyle.ROUNDED,
-                                        NowPlayingArtworkStyle.COMPACT_ELEVATED -> previewSmallShape
-                                        NowPlayingArtworkStyle.SQUIRCLE -> RoundedCornerShape(14.dp)
-                                        NowPlayingArtworkStyle.FIXED_CIRCLE,
+                                        NowPlayingArtworkStyle.SQUARE -> RoundedCornerShape(0.dp)
+                                        NowPlayingArtworkStyle.ROUNDED -> previewSmallShape
                                         NowPlayingArtworkStyle.SPINNING_VINYL -> CircleShape
                                     }
                                     Box(
@@ -500,7 +492,8 @@ fun AppearanceCustomizationSheet(
                                                 4.5f
                                             ),
                                             maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                            softWrap = false,
+                                            modifier = Modifier.basicMarquee()
                                         )
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
@@ -530,70 +523,35 @@ fun AppearanceCustomizationSheet(
                                                     3.5f
                                                 ),
                                                 maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
+                                                softWrap = false,
+                                                modifier = Modifier.basicMarquee()
                                             )
                                         }
-                                    }
-                                    val previewPlayShape = when (effectiveConfig.transportButtonShape) {
-                                        TransportButtonShape.CIRCLE -> CircleShape
-                                        TransportButtonShape.SQUIRCLE -> RoundedCornerShape(12.dp)
-                                        TransportButtonShape.OUTLINED -> CircleShape
-                                        TransportButtonShape.PLAIN -> CircleShape
-                                    }
-                                    val previewPlayBg = when (effectiveConfig.transportButtonShape) {
-                                        TransportButtonShape.CIRCLE,
-                                        TransportButtonShape.SQUIRCLE -> MaterialTheme.colorScheme.primary
-                                        TransportButtonShape.OUTLINED,
-                                        TransportButtonShape.PLAIN -> Color.Transparent
-                                    }
-                                    val previewPlayFg = when (effectiveConfig.transportButtonShape) {
-                                        TransportButtonShape.CIRCLE,
-                                        TransportButtonShape.SQUIRCLE -> MaterialTheme.colorScheme.onPrimary
-                                        TransportButtonShape.OUTLINED,
-                                        TransportButtonShape.PLAIN -> MaterialTheme.colorScheme.primary
                                     }
                                     Box(
                                         modifier = Modifier
                                             .size(40.dp)
-                                            .clip(previewPlayShape)
-                                            .background(previewPlayBg)
-                                            .then(
-                                                if (effectiveConfig.transportButtonShape == TransportButtonShape.OUTLINED) {
-                                                    Modifier.border(1.5.dp, MaterialTheme.colorScheme.primary, previewPlayShape)
-                                                } else {
-                                                    Modifier
-                                                }
-                                            ),
+                                            .clip(RoundedCornerShape(effectiveConfig.cornerStyle.pillRadiusDp.dp))
+                                            .background(MaterialTheme.colorScheme.primary),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Icon(
                                             imageVector = UiIconProvider.play(effectiveConfig.iconStyle),
                                             contentDescription = null,
-                                            tint = previewPlayFg
+                                            tint = MaterialTheme.colorScheme.onPrimary
                                         )
                                     }
                                 }
                             }
 
                             // Mini slider track preview
-                            val previewTrackHeight = when (effectiveConfig.progressStyle) {
-                                NowPlayingProgressStyle.THICK_NO_THUMB -> 10.dp
-                                NowPlayingProgressStyle.THIN_MINIMAL -> 3.dp
-                                NowPlayingProgressStyle.PILL -> 8.dp
-                                NowPlayingProgressStyle.RECTANGULAR_EXPAND -> 6.dp
-                                else -> 5.dp
-                            }
                             Canvas(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(previewTrackHeight)
+                                    .height(8.dp)
                             ) {
                                 val h = size.height
-                                val radius = if (effectiveConfig.progressStyle == NowPlayingProgressStyle.RECTANGULAR_EXPAND) {
-                                    CornerRadius(2.dp.toPx(), 2.dp.toPx())
-                                } else {
-                                    CornerRadius(h / 2f, h / 2f)
-                                }
+                                val radius = CornerRadius(h / 2f, h / 2f)
                                 drawRoundRect(
                                     color = previewSliderTrack,
                                     topLeft = Offset.Zero,
@@ -1294,52 +1252,6 @@ fun AppearanceCustomizationSheet(
                                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
 
                                 Text(
-                                    text = stringResource(R.string.ui_bottom_chrome_title),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                                    modifier = Modifier.testTag("bottom_chrome_style_row")
-                                ) {
-                                    BottomChromeStyle.entries.forEach { style ->
-                                        val selected = effectiveConfig.bottomChromeStyle == style
-                                        FilterChip(
-                                            selected = selected,
-                                            onClick = { commitConfig(effectiveConfig.copy(bottomChromeStyle = style)) },
-                                            label = { Text(stringResource(style.labelRes)) },
-                                            modifier = Modifier.testTag("bottom_chrome_${style.name.lowercase()}")
-                                        )
-                                    }
-                                }
-
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-
-                                Text(
-                                    text = stringResource(R.string.ui_fast_scroll_title),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                                    modifier = Modifier.testTag("fast_scroll_style_row")
-                                ) {
-                                    UiFastScrollStyle.entries.forEach { style ->
-                                        val selected = effectiveConfig.fastScrollStyle == style
-                                        FilterChip(
-                                            selected = selected,
-                                            onClick = { commitConfig(effectiveConfig.copy(fastScrollStyle = style)) },
-                                            label = { Text(stringResource(style.labelRes)) },
-                                            modifier = Modifier.testTag("fast_scroll_style_${style.name.lowercase()}")
-                                        )
-                                    }
-                                }
-
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-
-                                Text(
                                     text = stringResource(R.string.label_visible_metadata),
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.SemiBold
@@ -1553,65 +1465,6 @@ fun AppearanceCustomizationSheet(
                                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
 
                                 Text(
-                                    text = stringResource(R.string.ui_transport_shape_title),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                                    modifier = Modifier.testTag("transport_shape_row")
-                                ) {
-                                    TransportButtonShape.entries.forEach { shape ->
-                                        val selected = effectiveConfig.transportButtonShape == shape
-                                        FilterChip(
-                                            selected = selected,
-                                            onClick = { commitConfig(effectiveConfig.copy(transportButtonShape = shape)) },
-                                            label = { Text(stringResource(shape.labelRes)) },
-                                            modifier = Modifier.testTag("transport_shape_${shape.name.lowercase()}")
-                                        )
-                                    }
-                                }
-
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-
-                                Text(
-                                    text = stringResource(R.string.ui_gestures_title),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                StudioInlineToggle(
-                                    label = stringResource(R.string.ui_gesture_swipe_track),
-                                    checked = effectiveConfig.nowPlayingGestures.swipeLeftRightTrack,
-                                    onCheckedChange = { v ->
-                                        commitConfig(
-                                            effectiveConfig.copy(
-                                                nowPlayingGestures = effectiveConfig.nowPlayingGestures.copy(
-                                                    swipeLeftRightTrack = v
-                                                )
-                                            )
-                                        )
-                                    },
-                                    testTag = "np_gesture_swipe_track_switch"
-                                )
-                                StudioInlineToggle(
-                                    label = stringResource(R.string.ui_gesture_swipe_lyrics),
-                                    checked = effectiveConfig.nowPlayingGestures.swipeUpLyrics,
-                                    onCheckedChange = { v ->
-                                        commitConfig(
-                                            effectiveConfig.copy(
-                                                nowPlayingGestures = effectiveConfig.nowPlayingGestures.copy(
-                                                    swipeUpLyrics = v
-                                                )
-                                            )
-                                        )
-                                    },
-                                    testTag = "np_gesture_swipe_lyrics_switch"
-                                )
-
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-
-                                Text(
                                     text = stringResource(R.string.label_secondary_controls),
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.SemiBold
@@ -1766,11 +1619,7 @@ fun AppearanceCustomizationSheet(
                         ) {
                             Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                stringResource(R.string.label_reset_theme),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            Text(stringResource(R.string.label_reset_theme), maxLines = 1, softWrap = false, modifier = Modifier.basicMarquee())
                         }
                         Button(
                             onClick = onDismiss,

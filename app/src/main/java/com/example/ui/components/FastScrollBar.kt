@@ -1,4 +1,8 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+
 package com.example.ui.components
+
+import androidx.compose.foundation.basicMarquee
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -8,11 +12,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -37,11 +39,8 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.example.model.UiFastScrollStyle
-import com.example.ui.theme.LocalUiCustomization
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import java.text.Normalizer
@@ -65,12 +64,8 @@ fun LazyColumnFastScroller(
     topPadding: Dp = 8.dp,
     bottomPadding: Dp = 12.dp,
     bubbleLabelForTrackIndex: ((Int) -> String?)? = null,
-    lazyIndexForTrackIndex: ((Int) -> Int)? = null,
-    styleOverride: UiFastScrollStyle? = null
+    lazyIndexForTrackIndex: ((Int) -> Int)? = null
 ) {
-    val style = styleOverride ?: LocalUiCustomization.current.fastScrollStyle
-    if (style == UiFastScrollStyle.HIDDEN) return
-
     val isScrollable by remember(listState, itemCount) {
         derivedStateOf { itemCount > 0 && (listState.canScrollForward || listState.canScrollBackward) }
     }
@@ -87,7 +82,6 @@ fun LazyColumnFastScroller(
         itemCount = itemCount,
         isScrollable = isScrollable,
         scrollFraction = scrollFraction,
-        style = style,
         modifier = modifier,
         topPadding = topPadding,
         bottomPadding = bottomPadding,
@@ -105,12 +99,8 @@ fun LazyGridFastScroller(
     itemCount: Int,
     modifier: Modifier = Modifier,
     bottomPadding: Dp = 12.dp,
-    bubbleLabelForTrackIndex: ((Int) -> String?)? = null,
-    styleOverride: UiFastScrollStyle? = null
+    bubbleLabelForTrackIndex: ((Int) -> String?)? = null
 ) {
-    val style = styleOverride ?: LocalUiCustomization.current.fastScrollStyle
-    if (style == UiFastScrollStyle.HIDDEN) return
-
     val isScrollable by remember(gridState, itemCount) {
         derivedStateOf { itemCount > 0 && (gridState.canScrollForward || gridState.canScrollBackward) }
     }
@@ -125,7 +115,6 @@ fun LazyGridFastScroller(
         itemCount = itemCount,
         isScrollable = isScrollable,
         scrollFraction = scrollFraction,
-        style = style,
         modifier = modifier,
         topPadding = 8.dp,
         bottomPadding = bottomPadding,
@@ -139,23 +128,17 @@ private fun FastScroller(
     itemCount: Int,
     isScrollable: Boolean,
     scrollFraction: State<Float>,
-    style: UiFastScrollStyle,
     modifier: Modifier,
     topPadding: Dp,
     bottomPadding: Dp,
     bubbleLabelForTrackIndex: ((Int) -> String?)?,
     scrollToIndex: suspend (Int) -> Unit
 ) {
-    if (!isScrollable || style == UiFastScrollStyle.HIDDEN) return
+    if (!isScrollable) return
 
     val density = LocalDensity.current
-    val thumbHeightDp = when (style) {
-        UiFastScrollStyle.MODERN_PILL -> 46.dp
-        UiFastScrollStyle.MINIMAL_LINE -> 42.dp
-        UiFastScrollStyle.CLASSIC_BUBBLE -> 52.dp
-        UiFastScrollStyle.HIDDEN -> 0.dp
-    }
-    val thumbHeightPx = remember(density, thumbHeightDp) { with(density) { thumbHeightDp.toPx() } }
+    val thumbHeightDp = 48.dp
+    val thumbHeightPx = remember(density) { with(density) { thumbHeightDp.toPx() } }
     var trackHeightPx by remember { mutableFloatStateOf(1f) }
     var isDragging by remember { mutableStateOf(false) }
     var dragFraction by remember { mutableFloatStateOf(0f) }
@@ -172,13 +155,8 @@ private fun FastScroller(
     val primaryColor = MaterialTheme.colorScheme.primary
     val onPrimaryColor = MaterialTheme.colorScheme.onPrimary
     val idleThumbColor = MaterialTheme.colorScheme.surfaceContainerHighest
-    val railColor = MaterialTheme.colorScheme.outline.copy(
-        alpha = if (style == UiFastScrollStyle.MINIMAL_LINE) 0.16f else 0.28f
-    )
-    val pillShape = remember { RoundedCornerShape(100.dp) }
-    val classicBubbleShape = remember {
-        RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp, bottomStart = 28.dp, bottomEnd = 6.dp)
-    }
+    val railColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.28f)
+    val thumbShape = remember { RoundedCornerShape(100.dp) }
 
     Box(
         modifier = modifier
@@ -188,49 +166,31 @@ private fun FastScroller(
             .testTag("fast_scroll_bar")
     ) {
         if (isDragging) {
-            val rawLabel = currentBubbleProvider?.invoke(activeItemIndex)
-            val displayLabel = rawLabel?.takeIf { it.isNotBlank() } ?: "${activeItemIndex + 1} / $itemCount"
-            val isClassic = style == UiFastScrollStyle.CLASSIC_BUBBLE
+            val label = currentBubbleProvider?.invoke(activeItemIndex)
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(end = if (isClassic) 38.dp else 32.dp)
+                    .padding(end = 34.dp)
                     .graphicsLayer {
                         val travel = (trackHeightPx - thumbHeightPx).coerceAtLeast(1f)
                         translationY = (dragFraction * travel).coerceIn(0f, travel)
                     }
-                    .then(
-                        if (isClassic && displayLabel.length <= 2) {
-                            Modifier.size(48.dp)
-                        } else {
-                            Modifier
-                        }
-                    )
-                    .clip(if (isClassic) classicBubbleShape else pillShape)
+                    .clip(thumbShape)
                     .background(primaryColor)
-                    .padding(
-                        horizontal = if (style == UiFastScrollStyle.MINIMAL_LINE) 10.dp else 12.dp,
-                        vertical = if (style == UiFastScrollStyle.MINIMAL_LINE) 4.dp else 6.dp
-                    )
-                    .testTag("fast_scroll_bubble"),
-                contentAlignment = Alignment.Center
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                    .testTag("fast_scroll_bubble")
             ) {
                 Text(
-                    text = displayLabel,
-                    style = if (isClassic && displayLabel.length <= 2) {
-                        MaterialTheme.typography.titleMedium
-                    } else {
-                        MaterialTheme.typography.labelLarge
-                    },
+                    text = label?.takeIf { it.isNotBlank() } ?: "${activeItemIndex + 1} / $itemCount",
+                    style = MaterialTheme.typography.labelLarge,
                     color = onPrimaryColor,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     softWrap = false,
-                    overflow = TextOverflow.Ellipsis
+                    modifier = Modifier.basicMarquee()
                 )
             }
         }
-
         Box(
             modifier = Modifier
                 .align(Alignment.TopEnd)
@@ -270,99 +230,43 @@ private fun FastScroller(
                 },
             contentAlignment = Alignment.TopEnd
         ) {
-            if (style != UiFastScrollStyle.MINIMAL_LINE || isDragging) {
-                Box(
-                    modifier = Modifier
-                        .padding(end = if (style == UiFastScrollStyle.MINIMAL_LINE) 5.dp else 6.dp)
-                        .width(if (style == UiFastScrollStyle.MINIMAL_LINE) 2.dp else 3.dp)
-                        .fillMaxHeight()
-                        .clip(CircleShape)
-                        .background(railColor)
-                )
-            }
-
-            when (style) {
-                UiFastScrollStyle.MINIMAL_LINE -> {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(end = if (isDragging) 3.dp else 4.dp)
-                            .graphicsLayer {
-                                val travel = (trackHeightPx - thumbHeightPx).coerceAtLeast(1f)
-                                translationY = ((if (isDragging) dragFraction else scrollFraction.value) * travel)
-                                    .coerceIn(0f, travel)
-                                alpha = if (isDragging) 1f else 0.62f
-                            }
-                            .width(if (isDragging) 6.dp else 3.5.dp)
-                            .height(thumbHeightDp)
-                            .clip(CircleShape)
-                            .background(if (isDragging) primaryColor else primaryColor.copy(alpha = 0.72f))
-                            .testTag("fast_scroll_thumb")
-                    )
-                }
-
-                UiFastScrollStyle.MODERN_PILL -> {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(end = 2.dp)
-                            .graphicsLayer {
-                                val travel = (trackHeightPx - thumbHeightPx).coerceAtLeast(1f)
-                                translationY = ((if (isDragging) dragFraction else scrollFraction.value) * travel)
-                                    .coerceIn(0f, travel)
-                                alpha = if (isDragging) 1f else 0.80f
-                            }
-                            .width(if (isDragging) 12.dp else 9.dp)
-                            .height(thumbHeightDp)
-                            .clip(pillShape)
-                            .background(if (isDragging) primaryColor else idleThumbColor)
-                            .testTag("fast_scroll_thumb"),
-                        contentAlignment = Alignment.Center
-                    ) {
+            Box(
+                modifier = Modifier
+                    .padding(end = 6.dp)
+                    .width(3.dp)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(50))
+                    .background(railColor)
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(end = 1.dp)
+                    .graphicsLayer {
+                        val travel = (trackHeightPx - thumbHeightPx).coerceAtLeast(1f)
+                        translationY = ((if (isDragging) dragFraction else scrollFraction.value) * travel)
+                            .coerceIn(0f, travel)
+                        alpha = if (isDragging) 1f else 0.78f
+                    }
+                    .width(if (isDragging) 14.dp else 11.dp)
+                    .height(thumbHeightDp)
+                    .clip(thumbShape)
+                    .background(if (isDragging) primaryColor else idleThumbColor)
+                    .testTag("fast_scroll_thumb"),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    repeat(3) {
                         Box(
                             modifier = Modifier
-                                .width(2.5.dp)
-                                .height(16.dp)
-                                .clip(CircleShape)
-                                .background(if (isDragging) onPrimaryColor.copy(alpha = 0.9f) else primaryColor)
+                                .padding(vertical = 1.dp)
+                                .width(5.dp)
+                                .height(2.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(if (isDragging) onPrimaryColor else primaryColor)
                         )
                     }
                 }
-
-                UiFastScrollStyle.CLASSIC_BUBBLE -> {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(end = 1.dp)
-                            .graphicsLayer {
-                                val travel = (trackHeightPx - thumbHeightPx).coerceAtLeast(1f)
-                                translationY = ((if (isDragging) dragFraction else scrollFraction.value) * travel)
-                                    .coerceIn(0f, travel)
-                                alpha = if (isDragging) 1f else 0.82f
-                            }
-                            .width(if (isDragging) 16.dp else 13.dp)
-                            .height(thumbHeightDp)
-                            .clip(pillShape)
-                            .background(if (isDragging) primaryColor else idleThumbColor)
-                            .testTag("fast_scroll_thumb"),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            repeat(3) {
-                                Box(
-                                    modifier = Modifier
-                                        .padding(vertical = 1.5.dp)
-                                        .width(6.dp)
-                                        .height(2.dp)
-                                        .clip(CircleShape)
-                                        .background(if (isDragging) onPrimaryColor else primaryColor)
-                                )
-                            }
-                        }
-                    }
-                }
-
-                UiFastScrollStyle.HIDDEN -> Unit
             }
         }
     }

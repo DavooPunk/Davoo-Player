@@ -2,7 +2,6 @@ package com.example
 
 import com.example.model.AppThemeMode
 import com.example.model.AppearancePreferences
-import com.example.model.BottomChromeStyle
 import com.example.model.CustomThemeColors
 import com.example.model.LibraryMetadataVisibility
 import com.example.model.LibraryViewMode
@@ -16,11 +15,9 @@ import com.example.model.UiConfigImportResult
 import com.example.model.UiCornerStyle
 import com.example.model.UiCustomizationConfig
 import com.example.model.UiCustomizationJson
-import com.example.model.UiDesignPreset
 import com.example.model.UiFontFamily
 import com.example.model.UiIconStyle
 import com.example.model.UiThemeMode
-import com.example.ui.screens.uniqueCollectionKey
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -196,75 +193,5 @@ class UiCustomizationConfigTest {
 
         val switchedLight = merged.mergedWithAppearance(updatedAppearance.copy(themeMode = AppThemeMode.LIGHT))
         assertEquals(UiThemeMode.LIGHT, switchedLight.themeMode)
-    }
-
-    @Test
-    fun `uniqueCollectionKey produces 100 percent unique keys even when names collide`() {
-        val duplicateAlbumNames = listOf(
-            0L to "Greatest Hits",
-            0L to "Greatest Hits",
-            42L to "Greatest Hits",
-            42L to "Greatest Hits",
-            0L to "",
-            0L to ""
-        )
-        val albumKeys = duplicateAlbumNames.mapIndexed { idx, (id, name) ->
-            uniqueCollectionKey("album", "${id}_$name", idx)
-        }
-        assertEquals(albumKeys.size, albumKeys.distinct().size)
-
-        val duplicateArtists = listOf("Various Artists", "Various Artists", "")
-        val artistKeys = duplicateArtists.mapIndexed { idx, name ->
-            uniqueCollectionKey("artist", name, idx)
-        }
-        assertEquals(artistKeys.size, artistKeys.distinct().size)
-
-        val duplicateFolders = listOf("Music/CD1", "Music/CD1", "Download")
-        val folderKeys = duplicateFolders.mapIndexed { idx, path ->
-            uniqueCollectionKey("dir", path, idx)
-        }
-        assertEquals(folderKeys.size, folderKeys.distinct().size)
-
-        val duplicateTrackIds = listOf("track-1", "track-1", "track-2", "track-1")
-        val trackKeys = duplicateTrackIds.mapIndexed { idx, id ->
-            uniqueCollectionKey("album_track_d1", id, idx)
-        }
-        assertEquals(trackKeys.size, trackKeys.distinct().size)
-    }
-
-    @Test
-    fun `reference design presets disable dynamic artwork bleed and use exact brand accents`() {
-        val base = UiCustomizationConfig(
-            dynamicArtworkColors = true,
-            libraryViewMode = LibraryViewMode.GRID_2
-        )
-
-        val liquidGlass = UiDesignPreset.LIQUID_GLASS.applyTo(base)
-        assertEquals(UiThemeMode.AMOLED, liquidGlass.themeMode)
-        assertFalse(liquidGlass.dynamicArtworkColors)
-        assertEquals(0xFFFA243CL, liquidGlass.customColors.primaryArgb)
-        assertEquals(0xFF000000L, liquidGlass.customColors.backgroundArgb)
-        assertEquals(0xFF1C1C1EL, liquidGlass.customColors.surfaceArgb)
-        assertEquals(BottomChromeStyle.LIQUID_GLASS_FLOATING, liquidGlass.bottomChromeStyle)
-        assertEquals(LibraryViewMode.COMPACT_LIST, liquidGlass.libraryViewMode)
-        assertEquals(NowPlayingProgressStyle.THIN_MINIMAL, liquidGlass.progressStyle)
-        assertFalse(liquidGlass.nowPlayingControls.showShuffle)
-        assertFalse(liquidGlass.nowPlayingControls.showRepeat)
-        assertFalse(liquidGlass.nowPlayingControls.showFavorite)
-
-        val streamGreen = UiDesignPreset.STREAM_GREEN.applyTo(base)
-        assertFalse(streamGreen.dynamicArtworkColors)
-        assertEquals(0xFF1DB954L, streamGreen.customColors.primaryArgb)
-        assertEquals(0xFF121212L, streamGreen.customColors.backgroundArgb)
-        assertEquals(0xFF242424L, streamGreen.miniPlayerBgArgb)
-        assertEquals(BottomChromeStyle.CLASSIC_DOCKED, streamGreen.bottomChromeStyle)
-        assertEquals(LibraryViewMode.COMPACT_LIST, streamGreen.libraryViewMode)
-
-        val darkTube = UiDesignPreset.DARK_TUBE.applyTo(base)
-        assertFalse(darkTube.dynamicArtworkColors)
-        assertEquals(0xFFFF0033L, darkTube.customColors.primaryArgb)
-        assertEquals(0xFF000000L, darkTube.customColors.backgroundArgb)
-        assertEquals(BottomChromeStyle.COMPACT, darkTube.bottomChromeStyle)
-        assertEquals(LibraryViewMode.COMPACT_LIST, darkTube.libraryViewMode)
     }
 }

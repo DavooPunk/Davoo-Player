@@ -22,17 +22,13 @@ import kotlin.math.abs
 @Immutable
 data class ArtworkDynamicColors(
     val accentColor: Color,
-    val backdropBaseColor: Color,
-    val vibrantCardColor: Color = backdropBaseColor,
-    val gradientTopColor: Color = backdropBaseColor,
-    val gradientMidColor: Color = backdropBaseColor,
-    val gradientBottomColor: Color = Color(0xFF0A0B10)
+    val backdropBaseColor: Color
 )
 
 /**
  * Artwork color extractor using Android Palette + perimeter-weighted sampling to pick the
- * visually dominant cover color while keeping dark backdrops (luminance 0.10..0.18),
- * vibrant lyrics cards, multi-stop cached gradients, and accent controls contrast-safe.
+ * visually dominant cover color while keeping dark backdrops (luminance 0.10..0.18) and
+ * accent controls (saturation >= 0.45) contrast-safe.
  *
  * Caches are unified by album (`albumId` or normalized `album` + `albumArtist`/`artist`) so
  * every track in the same album shares identical adaptive accent & backdrop colors unless a
@@ -40,94 +36,39 @@ data class ArtworkDynamicColors(
  */
 object ArtworkColorExtractor {
 
-    private val WHITESPACE_REGEX = Regex("\\s+")
-
     private data class CachedPalette(
         val dominantRgb: Int,
         val accentColor: Color,
         val backdropBaseColor: Color,
-        val vibrantCardColor: Color,
-        val gradientTopColor: Color,
-        val gradientMidColor: Color,
-        val gradientBottomColor: Color,
-        val usesFallbackHue: Boolean,
-        val monochromeTone: MonochromeTone = MonochromeTone.BALANCED
+        val usesFallbackHue: Boolean
     ) {
         fun resolveForFallback(fallbackColor: Color): ArtworkDynamicColors {
             return if (!usesFallbackHue) {
-                asDynamicColors()
+                ArtworkDynamicColors(accentColor = accentColor, backdropBaseColor = backdropBaseColor)
             } else {
-                // Monochrome/B&W artwork always produces neutral tone-matched charcoal/slate
-                // backdrop and gradient stops — never tinted with a previous preset's accent.
+                val hsl = FloatArray(3)
+                ColorUtils.colorToHSL(dominantRgb, hsl)
                 val fbHsl = FloatArray(3)
                 ColorUtils.colorToHSL(colorToArgbInt(fallbackColor), fbHsl)
-                val accentColor = Color(
-                    ColorUtils.HSLToColor(
-                        floatArrayOf(
-                            fbHsl[0],
-                            fbHsl[1].coerceIn(0.45f, 0.90f),
-                            fbHsl[2].coerceIn(0.50f, 0.72f)
-                        )
-                    )
+                val accentHsl = hsl.copyOf()
+                accentHsl[0] = fbHsl[0]
+                accentHsl[1] = accentHsl[1].coerceIn(0.45f, 0.90f)
+                accentHsl[2] = accentHsl[2].coerceIn(0.50f, 0.72f)
+                ArtworkDynamicColors(
+                    accentColor = Color(ColorUtils.HSLToColor(accentHsl)),
+                    backdropBaseColor = backdropBaseColor
                 )
-                monochromeDynamicColors(monochromeTone, accentColor)
             }
         }
 
-        fun asDynamicColors(): ArtworkDynamicColors = ArtworkDynamicColors(
-            accentColor = accentColor,
-            backdropBaseColor = backdropBaseColor,
-            vibrantCardColor = vibrantCardColor,
-            gradientTopColor = gradientTopColor,
-            gradientMidColor = gradientMidColor,
-            gradientBottomColor = gradientBottomColor
-        )
+        fun asDynamicColors(): ArtworkDynamicColors =
+            ArtworkDynamicColors(accentColor = accentColor, backdropBaseColor = backdropBaseColor)
 
         fun withFallback(fallbackColor: Color): CachedPalette {
             val colors = resolveForFallback(fallbackColor)
-            return copy(
-                accentColor = colors.accentColor,
-                vibrantCardColor = colors.vibrantCardColor,
-                gradientTopColor = colors.gradientTopColor,
-                gradientMidColor = colors.gradientMidColor,
-                gradientBottomColor = colors.gradientBottomColor
-            )
+            return copy(accentColor = colors.accentColor)
         }
     }
-
-    private enum class MonochromeTone {
-        DARK,
-        LIGHT,
-        BALANCED
-    }
-
-    private fun monochromeDynamicColors(tone: MonochromeTone, accentColor: Color): ArtworkDynamicColors =
-        when (tone) {
-            MonochromeTone.DARK -> ArtworkDynamicColors(
-                accentColor = accentColor,
-                backdropBaseColor = Color(0xFF0B0B0E),
-                vibrantCardColor = Color(0xFF222226),
-                gradientTopColor = Color(0xFF16161A),
-                gradientMidColor = Color(0xFF0B0B0E),
-                gradientBottomColor = Color(0xFF050507)
-            )
-            MonochromeTone.LIGHT -> ArtworkDynamicColors(
-                accentColor = accentColor,
-                backdropBaseColor = Color(0xFF2E3137),
-                vibrantCardColor = Color(0xFF3A3E45),
-                gradientTopColor = Color(0xFF4C5057),
-                gradientMidColor = Color(0xFF2E3137),
-                gradientBottomColor = Color(0xFF1B1D21)
-            )
-            MonochromeTone.BALANCED -> ArtworkDynamicColors(
-                accentColor = accentColor,
-                backdropBaseColor = Color(0xFF18181C),
-                vibrantCardColor = Color(0xFF2C2C31),
-                gradientTopColor = Color(0xFF2A2A30),
-                gradientMidColor = Color(0xFF18181C),
-                gradientBottomColor = Color(0xFF0D0D10)
-            )
-        }
 
     private val albumColorCache = LruCache<String, CachedPalette>(64)
     private val trackOverrideCache = LruCache<String, CachedPalette>(128)
@@ -213,7 +154,7 @@ object ArtworkColorExtractor {
     private fun normalizeLabel(raw: String): String {
         return raw.trim()
             .lowercase()
-            .replace(WHITESPACE_REGEX, " ")
+            .replace(Regex("\\s+"), " ")
     }
 
     /**
@@ -232,7 +173,7 @@ object ArtworkColorExtractor {
         val trackKey = buildTrackKey(audioUri, albumArtUri)
         val albumKey = buildAlbumKey(albumId, album, albumArtist, artist)
         if (albumKey != null) {
-            albumColorCache.get(albumKey)?.let { return it.resolveForFallback(fallbackColor) }
+            albumColorCache.get(albumKey)?.let { return it.asDynamicColors() }
         }
         if (albumKey == null) {
             trackOverrideCache.get(trackKey)?.let {
@@ -277,7 +218,7 @@ object ArtworkColorExtractor {
         val trackKey = buildTrackKey(audioUri, albumArtUri)
         val albumKey = buildAlbumKey(albumId, album, albumArtist, artist)
         if (albumKey != null) {
-            albumColorCache.get(albumKey)?.let { return it.resolveForFallback(fallbackColor) }
+            albumColorCache.get(albumKey)?.let { return it.asDynamicColors() }
         }
         if (albumKey == null) {
             trackOverrideCache.get(trackKey)?.let {
@@ -292,7 +233,7 @@ object ArtworkColorExtractor {
 
         return withContext(Dispatchers.IO) {
             if (albumKey != null) {
-                albumColorCache.get(albumKey)?.let { return@withContext it.resolveForFallback(fallbackColor) }
+                albumColorCache.get(albumKey)?.let { return@withContext it.asDynamicColors() }
             }
             if (albumKey == null) {
                 trackOverrideCache.get(trackKey)?.let {
@@ -303,7 +244,7 @@ object ArtworkColorExtractor {
             extractionSemaphore.withPermit {
                 ensureActive()
                 if (albumKey != null) {
-                    albumColorCache.get(albumKey)?.let { return@withPermit it.resolveForFallback(fallbackColor) }
+                    albumColorCache.get(albumKey)?.let { return@withPermit it.asDynamicColors() }
                 }
                 if (albumKey == null) {
                     trackOverrideCache.get(trackKey)?.let {
@@ -321,11 +262,11 @@ object ArtworkColorExtractor {
                 if (albumKey != null) {
                     val concurrentAlbum = albumColorCache.get(albumKey)
                     if (concurrentAlbum != null) {
-                        return@withPermit concurrentAlbum.resolveForFallback(fallbackColor)
+                        return@withPermit concurrentAlbum.asDynamicColors()
                     }
-                    // Store the raw un-tinted palette so switching presets never inherits a stale accent.
-                    albumColorCache.put(albumKey, extracted)
-                    extracted.resolveForFallback(fallbackColor)
+                    val albumPalette = extracted.withFallback(fallbackColor)
+                    albumColorCache.put(albumKey, albumPalette)
+                    albumPalette.asDynamicColors()
                 } else {
                     trackOverrideCache.put(trackKey, extracted)
                     extracted.resolveForFallback(fallbackColor)
@@ -495,93 +436,40 @@ object ArtworkColorExtractor {
         bitmap: Bitmap,
         fallbackAccent: Color
     ): CachedPalette {
+        val palette = Palette.from(bitmap)
+            .maximumColorCount(24)
+            .clearFilters()
+            .generate()
+
+        val validSwatches = palette.swatches.filter { swatch ->
+            val hsl = FloatArray(3)
+            ColorUtils.colorToHSL(swatch.rgb, hsl)
+            val lightness = hsl[2]
+            lightness in 0.08f..0.90f
+        }
+
+        if (validSwatches.isEmpty()) {
+            val fallbackSwatch = palette.vibrantSwatch ?: palette.dominantSwatch
+            return if (fallbackSwatch != null) {
+                deriveColorsFromSeed(fallbackSwatch.rgb, fallbackAccent)
+            } else {
+                deriveColorsFromSeed(colorToArgbInt(fallbackAccent), fallbackAccent)
+            }
+        }
+
+        // Weighted outer-perimeter / border sampling (~18% edge ring) so large background colors
+        // win cleanly over small contrasting focal details inside the cover art.
+        val perimeterHits = IntArray(validSwatches.size)
         val width = bitmap.width
         val height = bitmap.height
         val stepX = (width / 24).coerceAtLeast(1)
         val stepY = (height / 24).coerceAtLeast(1)
         val borderX = (width * 0.18f).toInt().coerceAtLeast(1)
         val borderY = (height * 0.18f).toInt().coerceAtLeast(1)
-
-        // Single pass over sampled pixels reusing FloatArray(3) — zero extra bitmap reads.
         val sampleHsl = FloatArray(3)
-        var totalSampled = 0
-        var nonBlackPixels = 0
-        var chromaticPixels = 0
-        var luminanceSum = 0.0
+        var totalPerimeterSamples = 0
 
         var y = 0
-        while (y < height) {
-            var x = 0
-            while (x < width) {
-                val pixel = bitmap.getPixel(x, y)
-                ColorUtils.colorToHSL(pixel, sampleHsl)
-                val sat = sampleHsl[1]
-                val lum = sampleHsl[2]
-                totalSampled++
-                luminanceSum += lum
-                if (lum >= 0.08f) {
-                    nonBlackPixels++
-                    if (sat >= 0.16f && lum <= 0.92f) {
-                        chromaticPixels++
-                    }
-                }
-                x += stepX
-            }
-            y += stepY
-        }
-
-        val avgLuminance = if (totalSampled > 0) (luminanceSum / totalSampled).toFloat() else 0f
-        val chromaticRatio = chromaticPixels.toFloat() / nonBlackPixels.coerceAtLeast(1)
-        val isMonochrome = totalSampled == 0 ||
-            nonBlackPixels < (totalSampled * 0.05f) ||
-            chromaticRatio < 0.12f
-
-        if (isMonochrome) {
-            val tone = when {
-                avgLuminance < 0.28f -> MonochromeTone.DARK
-                avgLuminance > 0.72f -> MonochromeTone.LIGHT
-                else -> MonochromeTone.BALANCED
-            }
-            return monochromeCachedPalette(tone, fallbackAccent)
-        }
-
-        val palette = Palette.from(bitmap)
-            .maximumColorCount(24)
-            .clearFilters()
-            .generate()
-
-        val swatchHsl = FloatArray(3)
-        val validSwatches = palette.swatches.filter { swatch ->
-            ColorUtils.colorToHSL(swatch.rgb, swatchHsl)
-            swatchHsl[2] in 0.08f..0.90f
-        }
-        // Prefer chromatic swatches so colorful subjects on black backgrounds (e.g. Paramore)
-        // never lose their vivid color to a huge neutral/black background swatch.
-        val chromaticSwatches = validSwatches.filter { swatch ->
-            ColorUtils.colorToHSL(swatch.rgb, swatchHsl)
-            swatchHsl[1] >= 0.16f && swatchHsl[2] in 0.08f..0.92f
-        }
-        val candidateSwatches = if (chromaticSwatches.isNotEmpty()) chromaticSwatches else validSwatches
-
-        if (candidateSwatches.isEmpty()) {
-            val fallbackSwatch = palette.vibrantSwatch ?: palette.dominantSwatch
-            return if (fallbackSwatch != null) {
-                deriveColorsFromSeed(fallbackSwatch.rgb, fallbackAccent)
-            } else {
-                val tone = when {
-                    avgLuminance < 0.28f -> MonochromeTone.DARK
-                    avgLuminance > 0.72f -> MonochromeTone.LIGHT
-                    else -> MonochromeTone.BALANCED
-                }
-                monochromeCachedPalette(tone, fallbackAccent)
-            }
-        }
-
-        // Weighted outer-perimeter / border sampling (~18% edge ring) so large colorful
-        // backgrounds win cleanly over small contrasting center details.
-        val perimeterHits = IntArray(candidateSwatches.size)
-        var totalPerimeterSamples = 0
-        y = 0
         while (y < height) {
             var x = 0
             while (x < width) {
@@ -590,20 +478,15 @@ object ArtworkColorExtractor {
                 if (isBorder) {
                     val pixel = bitmap.getPixel(x, y)
                     ColorUtils.colorToHSL(pixel, sampleHsl)
-                    val matchesChromaticPool = if (chromaticSwatches.isNotEmpty()) {
-                        sampleHsl[1] >= 0.16f && sampleHsl[2] in 0.08f..0.92f
-                    } else {
-                        sampleHsl[2] in 0.08f..0.90f
-                    }
-                    if (matchesChromaticPool) {
+                    if (sampleHsl[2] in 0.08f..0.90f) {
                         totalPerimeterSamples++
                         val pr = (pixel shr 16) and 0xFF
                         val pg = (pixel shr 8) and 0xFF
                         val pb = pixel and 0xFF
                         var bestIdx = -1
                         var bestDist = Int.MAX_VALUE
-                        for (i in candidateSwatches.indices) {
-                            val rgb = candidateSwatches[i].rgb
+                        for (i in validSwatches.indices) {
+                            val rgb = validSwatches[i].rgb
                             val dr = pr - ((rgb shr 16) and 0xFF)
                             val dg = pg - ((rgb shr 8) and 0xFF)
                             val db = pb - (rgb and 0xFF)
@@ -624,24 +507,17 @@ object ArtworkColorExtractor {
         }
 
         val vibrantRgb = palette.vibrantSwatch?.rgb
-        var chosenSwatch = candidateSwatches.first()
+        var chosenSwatch = validSwatches.first()
         var bestScore = -1.0
 
-        for (i in candidateSwatches.indices) {
-            val swatch = candidateSwatches[i]
-            ColorUtils.colorToHSL(swatch.rgb, swatchHsl)
+        for (i in validSwatches.indices) {
+            val swatch = validSwatches[i]
             val perimeterFraction = if (totalPerimeterSamples > 0) {
                 perimeterHits[i].toDouble() / totalPerimeterSamples.toDouble()
             } else {
                 0.0
             }
-            val saturationBoost = if (chromaticSwatches.isNotEmpty()) {
-                1.0 + (swatchHsl[1].toDouble() * 0.45)
-            } else {
-                1.0
-            }
-            val weightedPopulation = swatch.population.toDouble() *
-                (1.0 + perimeterFraction * 1.5) * saturationBoost
+            val weightedPopulation = swatch.population.toDouble() * (1.0 + perimeterFraction * 1.5)
             val isTieWithCurrent = bestScore > 0.0 &&
                 abs(weightedPopulation - bestScore) <= (bestScore * 0.02)
 
@@ -657,93 +533,33 @@ object ArtworkColorExtractor {
         return deriveColorsFromSeed(chosenSwatch.rgb, fallbackAccent)
     }
 
-    private fun monochromeCachedPalette(tone: MonochromeTone, fallbackAccent: Color): CachedPalette {
-        val fbHsl = FloatArray(3)
-        ColorUtils.colorToHSL(colorToArgbInt(fallbackAccent), fbHsl)
-        val accentColor = Color(
-            ColorUtils.HSLToColor(
-                floatArrayOf(
-                    fbHsl[0],
-                    fbHsl[1].coerceIn(0.45f, 0.90f),
-                    fbHsl[2].coerceIn(0.50f, 0.72f)
-                )
-            )
-        )
-        val colors = monochromeDynamicColors(tone, accentColor)
-        return CachedPalette(
-            dominantRgb = colorToArgbInt(colors.backdropBaseColor),
-            accentColor = colors.accentColor,
-            backdropBaseColor = colors.backdropBaseColor,
-            vibrantCardColor = colors.vibrantCardColor,
-            gradientTopColor = colors.gradientTopColor,
-            gradientMidColor = colors.gradientMidColor,
-            gradientBottomColor = colors.gradientBottomColor,
-            usesFallbackHue = true,
-            monochromeTone = tone
-        )
-    }
-
     private fun deriveColorsFromSeed(rgb: Int, fallbackAccent: Color): CachedPalette {
         val hsl = FloatArray(3)
         ColorUtils.colorToHSL(rgb, hsl)
 
-        val usesFallbackHue = hsl[1] < 0.16f
-        if (usesFallbackHue) {
-            val tone = when {
-                hsl[2] < 0.28f -> MonochromeTone.DARK
-                hsl[2] > 0.72f -> MonochromeTone.LIGHT
-                else -> MonochromeTone.BALANCED
-            }
-            return monochromeCachedPalette(tone, fallbackAccent)
-        }
-
+        // If dominant cover color is near-achromatic grayscale, retain its luminance for backdrop
+        // while borrowing the theme's accent hue so controls stay lively and visible.
         val accentHsl = hsl.copyOf()
-        val baseHue = accentHsl[0]
+        val usesFallbackHue = accentHsl[1] < 0.14f
+        if (usesFallbackHue) {
+            val fbHsl = FloatArray(3)
+            ColorUtils.colorToHSL(colorToArgbInt(fallbackAccent), fbHsl)
+            accentHsl[0] = fbHsl[0]
+        }
         accentHsl[1] = accentHsl[1].coerceIn(0.45f, 0.90f)
         accentHsl[2] = accentHsl[2].coerceIn(0.50f, 0.72f)
         val accentColor = Color(ColorUtils.HSLToColor(accentHsl))
 
-        val backdropHsl = floatArrayOf(
-            baseHue,
-            hsl[1].coerceIn(0.22f, 0.75f),
-            hsl[2].coerceIn(0.10f, 0.18f)
-        )
+        val backdropHsl = hsl.copyOf()
+        backdropHsl[1] = backdropHsl[1].coerceIn(0.18f, 0.72f)
+        backdropHsl[2] = backdropHsl[2].coerceIn(0.10f, 0.18f)
         val backdropColor = Color(ColorUtils.HSLToColor(backdropHsl))
-
-        // Vibrant solid card color for Stream Green lyrics view / pill (keeps white bold text legible).
-        val vibrantHsl = floatArrayOf(
-            baseHue,
-            hsl[1].coerceIn(0.52f, 0.84f),
-            hsl[2].coerceIn(0.30f, 0.40f)
-        )
-        val vibrantCardColor = Color(ColorUtils.HSLToColor(vibrantHsl))
-
-        // Rich 3-stop cached ambient gradient stops for Liquid Glass (vivid top -> deep mid -> harmonized dark).
-        val topHsl = floatArrayOf(
-            baseHue,
-            hsl[1].coerceIn(0.48f, 0.84f),
-            hsl[2].coerceIn(0.34f, 0.46f)
-        )
-        val midHsl = floatArrayOf(
-            (baseHue + 22f) % 360f,
-            hsl[1].coerceIn(0.36f, 0.72f),
-            hsl[2].coerceIn(0.20f, 0.30f)
-        )
-        val bottomHsl = floatArrayOf(
-            (baseHue + 36f) % 360f,
-            hsl[1].coerceIn(0.24f, 0.48f),
-            0.11f
-        )
 
         return CachedPalette(
             dominantRgb = rgb,
             accentColor = accentColor,
             backdropBaseColor = backdropColor,
-            vibrantCardColor = vibrantCardColor,
-            gradientTopColor = Color(ColorUtils.HSLToColor(topHsl)),
-            gradientMidColor = Color(ColorUtils.HSLToColor(midHsl)),
-            gradientBottomColor = Color(ColorUtils.HSLToColor(bottomHsl)),
-            usesFallbackHue = false
+            usesFallbackHue = usesFallbackHue
         )
     }
 

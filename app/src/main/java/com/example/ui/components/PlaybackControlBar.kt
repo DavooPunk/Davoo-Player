@@ -1,5 +1,7 @@
 package com.example.ui.components
 
+import com.example.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -19,7 +21,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.Forward10
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -50,49 +51,36 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
-import com.example.R
 import com.example.model.AudioFormat
-import com.example.model.BottomChromeStyle
-import com.example.model.UiDesignPreset
 import com.example.playback.PlaybackController
-import com.example.playback.PlaybackPositionState
-import com.example.ui.theme.LocalDesignTokens
 import com.example.ui.theme.LocalUiCustomization
 import com.example.ui.theme.ThemePalette
 import com.example.ui.theme.UiIconProvider
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
 
 /**
- * Floating/docked bottom playback bar bound to a Media3 [Player].
- * Adapts to all 5 [BottomChromeStyle] options and the active [UiDesignPreset].
- * Reuses [livePositionFlow] when provided to eliminate duplicate polling loops.
+ * Floating bottom playback bar bound directly to a Media3 [Player] ([androidx.media3.exoplayer.ExoPlayer]
+ * or [androidx.media3.session.MediaController]). Displays the currently selected track's embedded artwork,
+ * title, artist, album metadata, playback progress, and Play / Pause / Skip Previous / Skip Next controls.
  */
 @Composable
 fun Media3FloatingBottomBar(
     player: Player,
     modifier: Modifier = Modifier,
     accentOverride: Color? = null,
-    livePositionFlow: StateFlow<PlaybackPositionState>? = null,
     onOpenNowPlaying: (() -> Unit)? = null,
     onSkipNext: (() -> Unit)? = null,
     onSkipPrevious: (() -> Unit)? = null
@@ -100,6 +88,7 @@ fun Media3FloatingBottomBar(
     val noTrackSelectedLabel = stringResource(R.string.label_no_track_selected)
     var hasCurrentTrack by remember(player) { mutableStateOf(player.currentMediaItem != null) }
     var isPlaying by remember(player) { mutableStateOf(player.isPlaying || player.playWhenReady) }
+    var positionMs by remember(player) { mutableLongStateOf(player.currentPosition.coerceAtLeast(0L)) }
     var durationMs by remember(player) { mutableLongStateOf(player.duration.coerceAtLeast(0L)) }
     var title by remember(player) { mutableStateOf("") }
     var artist by remember(player) { mutableStateOf("") }
@@ -173,28 +162,14 @@ fun Media3FloatingBottomBar(
 
     if (!hasCurrentTrack) return
 
-    val uiCustomization = LocalUiCustomization.current
-    val designTokens = LocalDesignTokens.current
-    val chromeStyle = uiCustomization.bottomChromeStyle
-    val designPreset = uiCustomization.designPreset
-    val cornerStyle = uiCustomization.cornerStyle
-    val iconStyle = uiCustomization.iconStyle
-
     val defaultAccent = if (format == AudioFormat.FLAC || format == AudioFormat.WAV) {
         MaterialTheme.colorScheme.secondary
     } else {
         MaterialTheme.colorScheme.primary
     }
     val accentColor = accentOverride ?: defaultAccent
-    val subtitle = remember(artist, album, chromeStyle, designPreset) {
-        when {
-            designPreset == UiDesignPreset.STREAM_GREEN ||
-                designPreset == UiDesignPreset.LIQUID_GLASS ||
-                designPreset == UiDesignPreset.DARK_TUBE ||
-                chromeStyle == BottomChromeStyle.MINIMAL_ICONS ||
-                chromeStyle == BottomChromeStyle.COMPACT -> artist
-            else -> listOf(artist, album).filter { it.isNotBlank() }.joinToString(" · ")
-        }
+    val subtitle = remember(artist, album) {
+        listOf(artist, album).filter { it.isNotBlank() }.joinToString(" · ")
     }
 
     var swipeOffsetX by remember { mutableFloatStateOf(0f) }
@@ -202,58 +177,13 @@ fun Media3FloatingBottomBar(
     val currentOnSkipNext by rememberUpdatedState(onSkipNext)
     val currentOnSkipPrevious by rememberUpdatedState(onSkipPrevious)
 
+    val uiCustomization = LocalUiCustomization.current
+    val cornerStyle = uiCustomization.cornerStyle
+    val iconStyle = uiCustomization.iconStyle
+    val barCornerDp = cornerStyle.pillRadiusDp.dp
+    val barShape = RoundedCornerShape(barCornerDp)
     val customMiniBg = uiCustomization.miniPlayerBgArgb?.let { Color(it.toInt()) }
     val customTrackColor = uiCustomization.sliderTrackArgb?.let { Color(it.toInt()) }
-
-    val isGlass = chromeStyle == BottomChromeStyle.LIQUID_GLASS_FLOATING ||
-        designPreset == UiDesignPreset.LIQUID_GLASS
-    val isStreamGreen = designPreset == UiDesignPreset.STREAM_GREEN
-    val isDarkTube = designPreset == UiDesignPreset.DARK_TUBE
-    val isMinimal = chromeStyle == BottomChromeStyle.MINIMAL_ICONS
-    val isCompact = chromeStyle == BottomChromeStyle.COMPACT
-    val isDocked = !isStreamGreen && (chromeStyle == BottomChromeStyle.CLASSIC_DOCKED || isDarkTube)
-
-    val barShape = when {
-        isDarkTube || (!isStreamGreen && chromeStyle == BottomChromeStyle.CLASSIC_DOCKED) -> RectangleShape
-        isGlass -> RoundedCornerShape(24.dp)
-        chromeStyle == BottomChromeStyle.PILL_FLOATING || isStreamGreen -> RoundedCornerShape(
-            if (isStreamGreen) 10.dp else cornerStyle.pillRadiusDp.dp
-        )
-        chromeStyle == BottomChromeStyle.MINIMAL_ICONS -> RoundedCornerShape(22.dp)
-        chromeStyle == BottomChromeStyle.COMPACT -> RoundedCornerShape(10.dp)
-        else -> RoundedCornerShape(16.dp)
-    }
-
-    val containerColor = when {
-        isGlass -> Color.Transparent
-        isDarkTube -> Color(0xFF181818)
-        isStreamGreen -> Color(0xFF242424)
-        customMiniBg != null -> customMiniBg
-        isDocked -> MaterialTheme.colorScheme.surfaceContainer
-        else -> MaterialTheme.colorScheme.surfaceContainerHigh
-    }
-    val borderStroke = when {
-        isGlass || isDocked -> null
-        isStreamGreen -> BorderStroke(0.6.dp, Color.White.copy(alpha = 0.08f))
-        else -> BorderStroke(0.8.dp, accentColor.copy(alpha = 0.30f))
-    }
-
-    val artSize = when {
-        isMinimal -> 38.dp
-        isCompact -> 40.dp
-        else -> 44.dp
-    }
-    val artCorner = when {
-        isGlass -> 10.dp
-        isDarkTube -> 4.dp
-        isStreamGreen -> 6.dp
-        else -> cornerStyle.smallRadiusDp.dp
-    }
-    val verticalPad = when {
-        isMinimal || isCompact -> 6.dp
-        isStreamGreen -> 7.dp
-        else -> 8.dp
-    }
 
     Surface(
         modifier = modifier
@@ -285,199 +215,123 @@ fun Media3FloatingBottomBar(
                     onDragCancel = { swipeOffsetX = 0f }
                 )
             }
-            .then(
-                if (isGlass) {
-                    Modifier.liquidGlassSurface(
-                        shape = barShape,
-                        tintColor = Color(0xFF1D1D22),
-                        baseAlpha = 0.88f,
-                        topSheenAlpha = 0.22f
-                    )
-                } else {
-                    Modifier.clip(barShape)
-                }
+            .shadow(
+                elevation = 8.dp,
+                shape = barShape,
+                ambientColor = accentColor.copy(alpha = 0.35f),
+                spotColor = accentColor.copy(alpha = 0.35f)
             )
+            .clip(barShape)
             .let { if (onOpenNowPlaying != null) it.clickable(onClick = onOpenNowPlaying) else it }
             .testTag("floating_bottom_bar"),
         shape = barShape,
-        color = containerColor,
-        border = borderStroke,
-        tonalElevation = if (isGlass || isDocked) 0.dp else 4.dp
+        color = customMiniBg ?: MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.38f)),
+        tonalElevation = 8.dp
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            if (isDocked) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(0.8.dp)
-                        .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                )
-            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 10.dp, end = 6.dp, top = verticalPad, bottom = verticalPad),
+                    .padding(start = 10.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 AudioAlbumArtThumbnail(
                     audioUri = audioUri.ifBlank { artworkUri.orEmpty() },
                     albumArtUri = artworkUri,
                     contentDescription = title,
-                    cornerRadius = artCorner,
-                    thumbnailSizePx = 144,
+                    cornerRadius = cornerStyle.smallRadiusDp.dp,
                     modifier = Modifier
-                        .size(artSize)
+                        .size(46.dp)
                         .testTag("floating_bar_artwork")
                 )
 
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(horizontal = 10.dp)
-                ) {
-                    if (!isMinimal && !isStreamGreen && !isDarkTube && !isGlass) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Text(
-                                text = title,
-                                style = if (isCompact) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier
-                                    .weight(1f, fill = false)
-                                    .then(
-                                        if (isPlaying) {
-                                            Modifier.basicMarquee(
-                                                iterations = Int.MAX_VALUE,
-                                                repeatDelayMillis = 2200,
-                                                velocity = 28.dp
-                                            )
-                                        } else Modifier
-                                    )
-                            )
-                            format?.let { currentFormat ->
-                                FormatBadge(format = currentFormat)
-                            }
-                        }
-                    } else {
+                Spacer(modifier = Modifier.width(10.dp))
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
                         Text(
                             text = title,
-                            style = if (isMinimal || isCompact) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color.White,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
                             softWrap = false,
-                            overflow = TextOverflow.Ellipsis
+                            modifier = Modifier
+                                .weight(1f, fill = false)
+                                .basicMarquee(
+                                    iterations = Int.MAX_VALUE,
+                                    repeatDelayMillis = 1500,
+                                    velocity = 30.dp
+                                )
                         )
+                        format?.let { currentFormat ->
+                            FormatBadge(format = currentFormat)
+                        }
                     }
-                    if (!isMinimal && subtitle.isNotBlank()) {
+                    if (subtitle.isNotBlank()) {
                         Text(
                             text = subtitle,
                             style = MaterialTheme.typography.bodySmall,
-                            color = if (isGlass || isStreamGreen || isDarkTube) {
-                                Color.White.copy(alpha = 0.72f)
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             softWrap = false,
-                            overflow = TextOverflow.Ellipsis
+                            modifier = Modifier.basicMarquee()
                         )
                     }
                 }
 
-                if (!isStreamGreen && !isMinimal && !isCompact && !isGlass) {
-                    IconButton(
-                        onClick = {
-                            if (player.currentPosition > 3500L) {
-                                player.seekTo(0L)
-                            } else if (player.hasPreviousMediaItem()) {
-                                player.seekToPreviousMediaItem()
-                            } else {
-                                player.seekTo(0L)
-                            }
-                        },
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("floating_bar_prev_button")
-                    ) {
-                        Icon(
-                            imageVector = UiIconProvider.skipPrevious(iconStyle),
-                            contentDescription = stringResource(R.string.action_previous_track),
-                            tint = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
+                IconButton(
+                    onClick = {
+                        if (player.currentPosition > 3500L) {
+                            player.seekTo(0L)
+                        } else if (player.hasPreviousMediaItem()) {
+                            player.seekToPreviousMediaItem()
+                        } else {
+                            player.seekTo(0L)
+                        }
+                    },
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("floating_bar_prev_button")
+                ) {
+                    Icon(
+                        imageVector = UiIconProvider.skipPrevious(iconStyle),
+                        contentDescription = stringResource(R.string.action_previous_track),
+                        tint = MaterialTheme.colorScheme.onSurface
+                    )
                 }
 
-                if (isStreamGreen || isGlass || isDarkTube || isMinimal || isCompact) {
-                    IconButton(
-                        onClick = {
-                            if (player.isPlaying || player.playWhenReady) {
-                                player.pause()
-                                isPlaying = false
-                            } else {
-                                if (player.playbackState == Player.STATE_IDLE && player.mediaItemCount > 0) {
-                                    player.prepare()
-                                }
-                                player.play()
-                                isPlaying = true
+                FilledIconButton(
+                    onClick = {
+                        if (player.isPlaying || player.playWhenReady) {
+                            player.pause()
+                            isPlaying = false
+                        } else {
+                            if (player.playbackState == Player.STATE_IDLE && player.mediaItemCount > 0) {
+                                player.prepare()
                             }
-                        },
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("floating_bar_play_pause_button")
-                    ) {
-                        Icon(
-                            imageVector = if (isPlaying) UiIconProvider.pause(iconStyle) else UiIconProvider.play(iconStyle),
-                            contentDescription = stringResource(
-                                if (isPlaying) R.string.action_pause else R.string.action_play
-                            ),
-                            tint = if (isStreamGreen || isDarkTube || isGlass) {
-                                MaterialTheme.colorScheme.onSurface
-                            } else {
-                                accentColor
-                            },
-                            modifier = Modifier.size(if (isMinimal) 24.dp else 28.dp)
+                            player.play()
+                            isPlaying = true
+                        }
+                    },
+                    shape = CircleShape,
+                    colors = IconButtonDefaults.filledIconButtonColors(
+                        containerColor = accentColor,
+                        contentColor = ThemePalette.bestContrastingTextColor(accentColor)
+                    ),
+                    modifier = Modifier
+                        .size(44.dp)
+                        .testTag("floating_bar_play_pause_button")
+                ) {
+                    Icon(
+                        imageVector = if (isPlaying) UiIconProvider.pause(iconStyle) else UiIconProvider.play(iconStyle),
+                        contentDescription = stringResource(
+                            if (isPlaying) R.string.action_pause else R.string.action_play
                         )
-                    }
-                } else {
-                    FilledIconButton(
-                        onClick = {
-                            if (player.isPlaying || player.playWhenReady) {
-                                player.pause()
-                                isPlaying = false
-                            } else {
-                                if (player.playbackState == Player.STATE_IDLE && player.mediaItemCount > 0) {
-                                    player.prepare()
-                                }
-                                player.play()
-                                isPlaying = true
-                            }
-                        },
-                        shape = UiIconProvider.transportButtonShape(uiCustomization.transportButtonShape)
-                            .takeIf { uiCustomization.transportButtonShape != com.example.model.TransportButtonShape.PLAIN }
-                            ?: CircleShape,
-                        colors = IconButtonDefaults.filledIconButtonColors(
-                            containerColor = accentColor,
-                            contentColor = ThemePalette.bestContrastingTextColor(accentColor)
-                        ),
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .size(44.dp)
-                            .testTag("floating_bar_play_pause_button")
-                    ) {
-                        Icon(
-                            imageVector = if (isPlaying) UiIconProvider.pause(iconStyle) else UiIconProvider.play(iconStyle),
-                            contentDescription = stringResource(
-                                if (isPlaying) R.string.action_pause else R.string.action_play
-                            )
-                        )
-                    }
+                    )
                 }
 
                 IconButton(
@@ -491,33 +345,20 @@ fun Media3FloatingBottomBar(
                         .testTag("floating_bar_next_button")
                 ) {
                     Icon(
-                        imageVector = if (isGlass) Icons.Rounded.FastForward else UiIconProvider.skipNext(iconStyle),
+                        imageVector = UiIconProvider.skipNext(iconStyle),
                         contentDescription = stringResource(R.string.action_next_track),
-                        tint = if (isGlass) Color.White else MaterialTheme.colorScheme.onSurface
+                        tint = MaterialTheme.colorScheme.onSurface
                     )
                 }
             }
 
-            if (!isGlass) {
-                Media3BottomBarProgressIndicator(
-                    player = player,
-                    isPlaying = isPlaying,
-                    fallbackDurationMs = durationMs,
-                    accentColor = when {
-                        isStreamGreen -> Color(0xFF1DB954)
-                        isDarkTube -> Color(0xFFFF0033)
-                        else -> accentColor
-                    },
-                    trackColorOverride = when {
-                        isStreamGreen -> Color.White.copy(alpha = 0.16f)
-                        isDarkTube -> Color.White.copy(alpha = 0.16f)
-                        else -> customTrackColor
-                    },
-                    livePositionFlow = livePositionFlow,
-                    heightDp = if (isStreamGreen) 2.5.dp else if (isDarkTube || isMinimal) 2.dp else 2.5.dp,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
+            Media3BottomBarProgressIndicator(
+                player = player,
+                isPlaying = isPlaying,
+                fallbackDurationMs = durationMs,
+                accentColor = accentColor,
+                trackColorOverride = customTrackColor
+            )
         }
     }
 }
@@ -528,59 +369,56 @@ private fun Media3BottomBarProgressIndicator(
     isPlaying: Boolean,
     fallbackDurationMs: Long,
     accentColor: Color,
-    trackColorOverride: Color? = null,
-    livePositionFlow: StateFlow<PlaybackPositionState>? = null,
-    heightDp: androidx.compose.ui.unit.Dp = 2.5.dp,
-    modifier: Modifier = Modifier
+    trackColorOverride: Color? = null
 ) {
-    val progress: Float = if (livePositionFlow != null) {
-        val posState by livePositionFlow.collectAsStateWithLifecycle()
-        val dur = posState.durationMs.takeIf { it > 0L } ?: fallbackDurationMs
-        if (dur > 0L) (posState.positionMs.toFloat() / dur.toFloat()).coerceIn(0f, 1f) else 0f
-    } else {
-        var positionMs by remember(player) { mutableLongStateOf(player.currentPosition.coerceAtLeast(0L)) }
-        var durationMs by remember(player, fallbackDurationMs) {
-            mutableLongStateOf(player.duration.takeIf { it > 0L } ?: fallbackDurationMs.coerceAtLeast(0L))
-        }
-        val lifecycleOwner = LocalLifecycleOwner.current
-        LaunchedEffect(player, isPlaying, fallbackDurationMs, lifecycleOwner) {
+    var positionMs by remember(player) { mutableLongStateOf(player.currentPosition.coerceAtLeast(0L)) }
+    var durationMs by remember(player, fallbackDurationMs) {
+        mutableLongStateOf(player.duration.takeIf { it > 0L } ?: fallbackDurationMs.coerceAtLeast(0L))
+    }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(player, isPlaying, fallbackDurationMs, lifecycleOwner) {
+        positionMs = player.currentPosition.coerceAtLeast(0L)
+        val initialDur = player.duration
+        if (initialDur > 0L) durationMs = initialDur
+        if (!isPlaying) return@LaunchedEffect
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             positionMs = player.currentPosition.coerceAtLeast(0L)
-            val initialDur = player.duration
-            if (initialDur > 0L) durationMs = initialDur
-            if (!isPlaying) return@LaunchedEffect
-            lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                while (isActive) {
-                    delay(500L)
-                    positionMs = player.currentPosition.coerceAtLeast(0L)
-                    val pDur = player.duration
-                    if (pDur > 0L) durationMs = pDur
-                }
+            val startDur = player.duration
+            if (startDur > 0L) durationMs = startDur
+            while (isActive) {
+                delay(500L)
+                positionMs = player.currentPosition.coerceAtLeast(0L)
+                val pDur = player.duration
+                if (pDur > 0L) durationMs = pDur
             }
         }
-        if (durationMs > 0L) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
     }
+
+    val progress = if (durationMs > 0L) {
+        (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+    } else 0f
 
     LinearProgressIndicator(
         progress = { progress },
-        modifier = modifier.height(heightDp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(2.5.dp),
         color = accentColor,
-        trackColor = trackColorOverride ?: MaterialTheme.colorScheme.outline.copy(alpha = 0.25f),
-        strokeCap = StrokeCap.Butt,
-        gapSize = 0.dp,
-        drawStopIndicator = {}
+        trackColor = trackColorOverride ?: MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
     )
 }
 
 /**
- * Self-contained playback control bar bound directly to a Media3 [Player].
- * Reuses [livePositionFlow] when provided to avoid duplicate polling.
+ * Self-contained playback control bar bound directly to a Media3 [Player] / [androidx.media3.exoplayer.ExoPlayer]
+ * instance. Observes player state via [Player.Listener] and invokes `play()`, `pause()`, `seekTo()`,
+ * and track skip commands directly on the player.
  */
 @Composable
 fun ExoPlayerControlBar(
     player: Player,
     modifier: Modifier = Modifier,
     seekIncrementMs: Long = 10_000L,
-    livePositionFlow: StateFlow<PlaybackPositionState>? = null,
     onOpenNowPlaying: (() -> Unit)? = null
 ) {
     var isPlaying by remember(player) { mutableStateOf(player.isPlaying || player.playWhenReady) }
@@ -632,28 +470,20 @@ fun ExoPlayerControlBar(
         onDispose { player.removeListener(listener) }
     }
 
-    val resolvedPositionMs: Long
-    val resolvedDurationMs: Long
-    if (livePositionFlow != null) {
-        val posState by livePositionFlow.collectAsStateWithLifecycle()
-        resolvedPositionMs = posState.positionMs
-        resolvedDurationMs = posState.durationMs.takeIf { it > 0L } ?: durationMs
-    } else {
-        val lifecycleOwner = LocalLifecycleOwner.current
-        LaunchedEffect(player, isPlaying, lifecycleOwner) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(player, isPlaying, lifecycleOwner) {
+        positionMs = player.currentPosition.coerceAtLeast(0L)
+        durationMs = player.duration.coerceAtLeast(0L)
+        if (!isPlaying) return@LaunchedEffect
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             positionMs = player.currentPosition.coerceAtLeast(0L)
             durationMs = player.duration.coerceAtLeast(0L)
-            if (!isPlaying) return@LaunchedEffect
-            lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                while (isActive) {
-                    delay(350L)
-                    positionMs = player.currentPosition.coerceAtLeast(0L)
-                    durationMs = player.duration.coerceAtLeast(0L)
-                }
+            while (isActive) {
+                delay(350L)
+                positionMs = player.currentPosition.coerceAtLeast(0L)
+                durationMs = player.duration.coerceAtLeast(0L)
             }
         }
-        resolvedPositionMs = positionMs
-        resolvedDurationMs = durationMs
     }
 
     PlaybackControlBar(
@@ -662,8 +492,8 @@ fun ExoPlayerControlBar(
         artworkUri = artworkUri,
         format = null,
         isPlaying = isPlaying,
-        positionMs = resolvedPositionMs,
-        durationMs = resolvedDurationMs,
+        positionMs = positionMs,
+        durationMs = durationMs,
         onPlay = {
             if (player.playbackState == Player.STATE_IDLE && player.mediaItemCount > 0) {
                 player.prepare()
@@ -763,6 +593,7 @@ fun PlaybackControlBar(
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 10.dp)
         ) {
+            // Track Header Row
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -789,8 +620,13 @@ fun PlaybackControlBar(
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
                             softWrap = false,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
+                            modifier = Modifier
+                                .weight(1f, fill = false)
+                                .basicMarquee(
+                                    iterations = Int.MAX_VALUE,
+                                    repeatDelayMillis = 1500,
+                                    velocity = 30.dp
+                                )
                         )
                         if (format != null) {
                             FormatBadge(format = format)
@@ -803,7 +639,7 @@ fun PlaybackControlBar(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             softWrap = false,
-                            overflow = TextOverflow.Ellipsis
+                            modifier = Modifier.basicMarquee()
                         )
                     }
                 }
@@ -818,6 +654,7 @@ fun PlaybackControlBar(
                 )
             }
 
+            // Interactive Seek Bar
             Slider(
                 value = sliderFraction,
                 onValueChange = { fraction ->
@@ -839,6 +676,7 @@ fun PlaybackControlBar(
                     .testTag("control_bar_seek_slider")
             )
 
+            // Transport Buttons: Prev, Seek -10s, Play, Pause, Seek +10s, Next
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceEvenly,

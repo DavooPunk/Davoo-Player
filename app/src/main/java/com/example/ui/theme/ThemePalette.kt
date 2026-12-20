@@ -14,29 +14,9 @@ import com.example.model.CustomThemeColors
 import com.example.model.CustomizableColorSlot
 import com.example.model.ThemePreset
 import com.example.model.UiCustomizationConfig
-import com.example.model.UiDesignPreset
 import com.example.model.UiThemeMode
 import kotlin.math.max
 import kotlin.math.min
-
-@Immutable
-data class DesignPresetVisualTokens(
-    val isGlassChrome: Boolean = false,
-    val isAmoledSurface: Boolean = false,
-    val glassSurfaceAlpha: Float = 0.74f,
-    val glassBorderAlpha: Float = 0.22f,
-    val cardCornerDp: Int = 18,
-    val artCornerDp: Int = 10,
-    val artistCircular: Boolean = false,
-    val denseRows: Boolean = false,
-    val flushMiniProgress: Boolean = true,
-    val lyricsUseVibrantCard: Boolean = false,
-    val lyricsUseCachedGradient: Boolean = false,
-    val lyricsBottomControls: Boolean = false,
-    val nowPlayingCenterHeader: Boolean = false,
-    val nowPlayingInlineActions: Boolean = false,
-    val nowPlayingPullUpQueue: Boolean = false
-)
 
 @Immutable
 data class ResolvedThemePalette(
@@ -50,70 +30,6 @@ data class ResolvedThemePalette(
 )
 
 object ThemePalette {
-
-    private val davooTokens = DesignPresetVisualTokens()
-    private val streamGreenTokens = DesignPresetVisualTokens(
-        isGlassChrome = false,
-        isAmoledSurface = false,
-        cardCornerDp = 10,
-        artCornerDp = 6,
-        artistCircular = true,
-        denseRows = true,
-        flushMiniProgress = true,
-        lyricsUseVibrantCard = true,
-        lyricsUseCachedGradient = false,
-        lyricsBottomControls = false,
-        nowPlayingCenterHeader = false,
-        nowPlayingInlineActions = false,
-        nowPlayingPullUpQueue = false
-    )
-    private val liquidGlassTokens = DesignPresetVisualTokens(
-        isGlassChrome = true,
-        isAmoledSurface = true,
-        glassSurfaceAlpha = 0.85f,
-        glassBorderAlpha = 0.24f,
-        cardCornerDp = 24,
-        artCornerDp = 16,
-        artistCircular = true,
-        denseRows = false,
-        flushMiniProgress = false,
-        lyricsUseVibrantCard = false,
-        lyricsUseCachedGradient = true,
-        lyricsBottomControls = false,
-        nowPlayingCenterHeader = true,
-        nowPlayingInlineActions = false,
-        nowPlayingPullUpQueue = false
-    )
-    private val darkTubeTokens = DesignPresetVisualTokens(
-        isGlassChrome = false,
-        isAmoledSurface = true,
-        cardCornerDp = 10,
-        artCornerDp = 4,
-        artistCircular = false,
-        denseRows = true,
-        flushMiniProgress = true,
-        lyricsUseVibrantCard = false,
-        lyricsUseCachedGradient = false,
-        lyricsBottomControls = true,
-        nowPlayingCenterHeader = false,
-        nowPlayingInlineActions = true,
-        nowPlayingPullUpQueue = true
-    )
-
-    fun designPresetTokens(preset: UiDesignPreset): DesignPresetVisualTokens = when (preset) {
-        UiDesignPreset.DAVOO_ORIGINAL -> davooTokens
-        UiDesignPreset.STREAM_GREEN -> streamGreenTokens
-        UiDesignPreset.LIQUID_GLASS -> liquidGlassTokens
-        UiDesignPreset.DARK_TUBE -> darkTubeTokens
-    }
-
-    /** Returns [primary, secondary, background, surface] preview swatches for Settings preset cards. */
-    fun designPresetPreviewColors(preset: UiDesignPreset): List<Color> = when (preset) {
-        UiDesignPreset.DAVOO_ORIGINAL -> listOf(CopperAmber, LosslessCyan, ObsidianBg, ObsidianSurface)
-        UiDesignPreset.STREAM_GREEN -> listOf(Color(0xFF1DB954), Color(0xFF1ED760), Color(0xFF121212), Color(0xFF242424))
-        UiDesignPreset.LIQUID_GLASS -> listOf(Color(0xFFFA243C), Color(0xFFFF5C72), Color(0xFF000000), Color(0xFF1C1C1E))
-        UiDesignPreset.DARK_TUBE -> listOf(Color(0xFFFF0033), Color(0xFFFFFFFF), Color(0xFF000000), Color(0xFF181818))
-    }
 
     fun wcagContrastRatio(foreground: Color, background: Color): Float {
         val l1 = foreground.luminance()

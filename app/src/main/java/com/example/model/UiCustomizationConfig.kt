@@ -36,184 +36,6 @@ enum class UiThemeMode(val labelRes: Int, val descriptionRes: Int) {
     }
 }
 
-enum class UiDesignPreset(val labelRes: Int, val descriptionRes: Int) {
-    DAVOO_ORIGINAL(R.string.design_preset_davoo_original, R.string.design_preset_davoo_original_desc),
-    STREAM_GREEN(R.string.design_preset_stream_green, R.string.design_preset_stream_green_desc),
-    LIQUID_GLASS(R.string.design_preset_liquid_glass, R.string.design_preset_liquid_glass_desc),
-    DARK_TUBE(R.string.design_preset_dark_tube, R.string.design_preset_dark_tube_desc);
-
-    fun applyTo(base: UiCustomizationConfig): UiCustomizationConfig {
-        val preservedScale = base.textScale
-        val threeTabReferenceNav = listOf(
-            NavTabConfig(NavTabId.LIBRARY, visible = true),
-            NavTabConfig(NavTabId.ALBUMS, visible = true),
-            NavTabConfig(NavTabId.STATISTICS, visible = true),
-            NavTabConfig(NavTabId.PLAYLISTS, visible = false)
-        )
-        val fullFourTabNav = UiCustomizationConfig.defaultNavTabs()
-        val next = when (this) {
-            DAVOO_ORIGINAL -> UiCustomizationConfig(
-                designPreset = DAVOO_ORIGINAL,
-                themeMode = UiThemeMode.DARK,
-                materialYouEnabled = false,
-                dynamicArtworkColors = true,
-                preset = ThemePreset.COPPER_AMBER,
-                customColors = CustomThemeColors(),
-                miniPlayerBgArgb = null,
-                sliderTrackArgb = null,
-                fontFamily = UiFontFamily.SYSTEM,
-                textScale = preservedScale,
-                cornerStyle = UiCornerStyle.ROUNDED,
-                iconStyle = UiIconStyle.ROUNDED,
-                libraryViewMode = LibraryViewMode.DETAILED_LIST,
-                libraryMetadata = LibraryMetadataVisibility(
-                    showDuration = true,
-                    showFormatBitrate = true,
-                    showAlbum = false
-                ),
-                navTabs = fullFourTabNav,
-                artworkStyle = NowPlayingArtworkStyle.ROUNDED,
-                progressStyle = NowPlayingProgressStyle.LINE,
-                bottomChromeStyle = BottomChromeStyle.PILL_FLOATING,
-                fastScrollStyle = UiFastScrollStyle.MODERN_PILL,
-                transportButtonShape = TransportButtonShape.SQUIRCLE,
-                nowPlayingGestures = NowPlayingGestures(),
-                nowPlayingControls = NowPlayingSecondaryControls()
-            )
-
-            STREAM_GREEN -> UiCustomizationConfig(
-                designPreset = STREAM_GREEN,
-                themeMode = UiThemeMode.DARK,
-                materialYouEnabled = false,
-                dynamicArtworkColors = false,
-                preset = ThemePreset.CUSTOM,
-                customColors = CustomThemeColors(
-                    primaryArgb = 0xFF1DB954L,
-                    secondaryArgb = 0xFF1ED760L,
-                    backgroundArgb = 0xFF121212L,
-                    surfaceArgb = 0xFF1A1A1AL,
-                    textArgb = 0xFFFFFFFFL
-                ),
-                miniPlayerBgArgb = 0xFF242424L,
-                sliderTrackArgb = 0xFF4D4D4DL,
-                fontFamily = UiFontFamily.ROUNDED_SANS,
-                textScale = preservedScale,
-                cornerStyle = UiCornerStyle.SOFT,
-                iconStyle = UiIconStyle.ROUNDED,
-                libraryViewMode = LibraryViewMode.COMPACT_LIST,
-                libraryMetadata = LibraryMetadataVisibility(
-                    showDuration = false,
-                    showFormatBitrate = false,
-                    showAlbum = false
-                ),
-                navTabs = threeTabReferenceNav,
-                artworkStyle = NowPlayingArtworkStyle.ROUNDED,
-                progressStyle = NowPlayingProgressStyle.THIN_MINIMAL,
-                bottomChromeStyle = BottomChromeStyle.CLASSIC_DOCKED,
-                fastScrollStyle = UiFastScrollStyle.MODERN_PILL,
-                transportButtonShape = TransportButtonShape.CIRCLE,
-                nowPlayingGestures = NowPlayingGestures(
-                    swipeLeftRightTrack = true,
-                    swipeUpLyrics = true
-                ),
-                nowPlayingControls = NowPlayingSecondaryControls(
-                    showShuffle = true,
-                    showRepeat = true,
-                    showFavorite = true,
-                    showBottomTabs = true
-                )
-            )
-
-            LIQUID_GLASS -> UiCustomizationConfig(
-                designPreset = LIQUID_GLASS,
-                themeMode = UiThemeMode.AMOLED,
-                materialYouEnabled = false,
-                dynamicArtworkColors = false,
-                preset = ThemePreset.CUSTOM,
-                customColors = CustomThemeColors(
-                    primaryArgb = 0xFFFA243CL,
-                    secondaryArgb = 0xFFFF5C72L,
-                    backgroundArgb = 0xFF000000L,
-                    surfaceArgb = 0xFF1C1C1EL,
-                    textArgb = 0xFFFFFFFFL
-                ),
-                miniPlayerBgArgb = 0xFF1C1C1EL,
-                sliderTrackArgb = 0xFF48484AL,
-                fontFamily = UiFontFamily.SYSTEM,
-                textScale = preservedScale,
-                cornerStyle = UiCornerStyle.PILL,
-                iconStyle = UiIconStyle.ROUNDED,
-                libraryViewMode = LibraryViewMode.COMPACT_LIST,
-                libraryMetadata = LibraryMetadataVisibility(
-                    showDuration = false,
-                    showFormatBitrate = false,
-                    showAlbum = false
-                ),
-                navTabs = threeTabReferenceNav,
-                artworkStyle = NowPlayingArtworkStyle.SQUIRCLE,
-                progressStyle = NowPlayingProgressStyle.THIN_MINIMAL,
-                bottomChromeStyle = BottomChromeStyle.LIQUID_GLASS_FLOATING,
-                fastScrollStyle = UiFastScrollStyle.MINIMAL_LINE,
-                transportButtonShape = TransportButtonShape.PLAIN,
-                nowPlayingGestures = NowPlayingGestures(
-                    swipeLeftRightTrack = true,
-                    swipeUpLyrics = true
-                ),
-                nowPlayingControls = NowPlayingSecondaryControls(
-                    showShuffle = false,
-                    showRepeat = false,
-                    showFavorite = false,
-                    showBottomTabs = true
-                )
-            )
-
-            DARK_TUBE -> UiCustomizationConfig(
-                designPreset = DARK_TUBE,
-                themeMode = UiThemeMode.AMOLED,
-                materialYouEnabled = false,
-                dynamicArtworkColors = false,
-                preset = ThemePreset.CUSTOM,
-                customColors = CustomThemeColors(
-                    primaryArgb = 0xFFFF0033L,
-                    secondaryArgb = 0xFFFFFFFFL,
-                    backgroundArgb = 0xFF000000L,
-                    surfaceArgb = 0xFF121212L,
-                    textArgb = 0xFFFFFFFFL
-                ),
-                miniPlayerBgArgb = 0xFF181818L,
-                sliderTrackArgb = 0xFF3D3D3DL,
-                fontFamily = UiFontFamily.SYSTEM,
-                textScale = preservedScale,
-                cornerStyle = UiCornerStyle.SOFT,
-                iconStyle = UiIconStyle.OUTLINED,
-                libraryViewMode = LibraryViewMode.COMPACT_LIST,
-                libraryMetadata = LibraryMetadataVisibility(
-                    showDuration = false,
-                    showFormatBitrate = false,
-                    showAlbum = false
-                ),
-                navTabs = threeTabReferenceNav,
-                artworkStyle = NowPlayingArtworkStyle.SQUARE,
-                progressStyle = NowPlayingProgressStyle.RECTANGULAR_EXPAND,
-                bottomChromeStyle = BottomChromeStyle.COMPACT,
-                fastScrollStyle = UiFastScrollStyle.MINIMAL_LINE,
-                transportButtonShape = TransportButtonShape.CIRCLE,
-                nowPlayingGestures = NowPlayingGestures(
-                    swipeLeftRightTrack = true,
-                    swipeUpLyrics = true
-                ),
-                nowPlayingControls = NowPlayingSecondaryControls(
-                    showShuffle = true,
-                    showRepeat = true,
-                    showFavorite = true,
-                    showBottomTabs = true
-                )
-            )
-        }
-        return next.sanitized()
-    }
-}
-
 enum class UiFontFamily(val labelRes: Int, val descriptionRes: Int) {
     SYSTEM(R.string.ui_font_system, R.string.ui_font_system_description),
     ROUNDED_SANS(R.string.ui_font_rounded_sans, R.string.ui_font_rounded_sans_description),
@@ -267,50 +89,14 @@ data class NavTabConfig(
 enum class NowPlayingArtworkStyle(val labelRes: Int) {
     SQUARE(R.string.ui_artwork_square),
     ROUNDED(R.string.ui_artwork_rounded),
-    FIXED_CIRCLE(R.string.ui_artwork_fixed_circle),
-    SPINNING_VINYL(R.string.ui_artwork_spinning_vinyl),
-    SQUIRCLE(R.string.ui_artwork_squircle),
-    FRAMED_SQUARE(R.string.ui_artwork_framed_square),
-    FULL_BLEED(R.string.ui_artwork_full_bleed),
-    COMPACT_ELEVATED(R.string.ui_artwork_compact_elevated)
+    SPINNING_VINYL(R.string.ui_artwork_spinning_vinyl)
 }
 
 enum class NowPlayingProgressStyle(val labelRes: Int) {
     LINE(R.string.ui_progress_line),
     PILL(R.string.ui_progress_pill),
-    ANIMATED_WAVE(R.string.ui_progress_animated_wave),
-    THICK_NO_THUMB(R.string.ui_progress_thick_no_thumb),
-    RECTANGULAR_EXPAND(R.string.ui_progress_rectangular_expand),
-    THIN_MINIMAL(R.string.ui_progress_thin_minimal)
+    ANIMATED_WAVE(R.string.ui_progress_animated_wave)
 }
-
-enum class BottomChromeStyle(val labelRes: Int) {
-    LIQUID_GLASS_FLOATING(R.string.ui_bottom_chrome_liquid_glass),
-    PILL_FLOATING(R.string.ui_bottom_chrome_pill_floating),
-    CLASSIC_DOCKED(R.string.ui_bottom_chrome_classic_docked),
-    MINIMAL_ICONS(R.string.ui_bottom_chrome_minimal_icons),
-    COMPACT(R.string.ui_bottom_chrome_compact)
-}
-
-enum class UiFastScrollStyle(val labelRes: Int) {
-    MODERN_PILL(R.string.ui_fast_scroll_modern_pill),
-    MINIMAL_LINE(R.string.ui_fast_scroll_minimal_line),
-    CLASSIC_BUBBLE(R.string.ui_fast_scroll_classic_bubble),
-    HIDDEN(R.string.ui_fast_scroll_hidden)
-}
-
-enum class TransportButtonShape(val labelRes: Int) {
-    CIRCLE(R.string.ui_transport_shape_circle),
-    SQUIRCLE(R.string.ui_transport_shape_squircle),
-    OUTLINED(R.string.ui_transport_shape_outlined),
-    PLAIN(R.string.ui_transport_shape_plain)
-}
-
-@Immutable
-data class NowPlayingGestures(
-    val swipeLeftRightTrack: Boolean = true,
-    val swipeUpLyrics: Boolean = true
-)
 
 @Immutable
 data class LibraryMetadataVisibility(
@@ -329,7 +115,6 @@ data class NowPlayingSecondaryControls(
 
 @Immutable
 data class UiCustomizationConfig(
-    val designPreset: UiDesignPreset = UiDesignPreset.DAVOO_ORIGINAL,
     val themeMode: UiThemeMode = UiThemeMode.DARK,
     val materialYouEnabled: Boolean = false,
     val dynamicArtworkColors: Boolean = true,
@@ -346,10 +131,6 @@ data class UiCustomizationConfig(
     val navTabs: List<NavTabConfig> = defaultNavTabs(),
     val artworkStyle: NowPlayingArtworkStyle = NowPlayingArtworkStyle.ROUNDED,
     val progressStyle: NowPlayingProgressStyle = NowPlayingProgressStyle.LINE,
-    val bottomChromeStyle: BottomChromeStyle = BottomChromeStyle.PILL_FLOATING,
-    val fastScrollStyle: UiFastScrollStyle = UiFastScrollStyle.MODERN_PILL,
-    val transportButtonShape: TransportButtonShape = TransportButtonShape.CIRCLE,
-    val nowPlayingGestures: NowPlayingGestures = NowPlayingGestures(),
     val nowPlayingControls: NowPlayingSecondaryControls = NowPlayingSecondaryControls()
 ) {
     fun sanitized(): UiCustomizationConfig {
@@ -478,15 +259,8 @@ private data class NowPlayingControlsDto(
 )
 
 @Serializable
-private data class NowPlayingGesturesDto(
-    val swipeLeftRightTrack: Boolean = true,
-    val swipeUpLyrics: Boolean = true
-)
-
-@Serializable
 private data class UiCustomizationExportDto(
-    val schemaVersion: Int = 2,
-    val designPreset: String = UiDesignPreset.DAVOO_ORIGINAL.name,
+    val schemaVersion: Int = 1,
     val themeMode: String = UiThemeMode.DARK.name,
     val materialYouEnabled: Boolean = false,
     val dynamicArtworkColors: Boolean = true,
@@ -509,10 +283,6 @@ private data class UiCustomizationExportDto(
     },
     val artworkStyle: String = NowPlayingArtworkStyle.ROUNDED.name,
     val progressStyle: String = NowPlayingProgressStyle.LINE.name,
-    val bottomChromeStyle: String = BottomChromeStyle.PILL_FLOATING.name,
-    val fastScrollStyle: String = UiFastScrollStyle.MODERN_PILL.name,
-    val transportButtonShape: String = TransportButtonShape.CIRCLE.name,
-    val nowPlayingGestures: NowPlayingGesturesDto = NowPlayingGesturesDto(),
     @SerialName("nowPlayingControls")
     val nowPlayingControls: NowPlayingControlsDto = NowPlayingControlsDto()
 )
@@ -527,7 +297,6 @@ object UiCustomizationJson {
 
     private val recognizedKeys = setOf(
         "schemaVersion",
-        "designPreset",
         "themeMode",
         "materialYouEnabled",
         "dynamicArtworkColors",
@@ -548,18 +317,13 @@ object UiCustomizationJson {
         "navTabs",
         "artworkStyle",
         "progressStyle",
-        "bottomChromeStyle",
-        "fastScrollStyle",
-        "transportButtonShape",
-        "nowPlayingGestures",
         "nowPlayingControls"
     )
 
     fun exportJson(config: UiCustomizationConfig): String {
         val clean = config.sanitized()
         val dto = UiCustomizationExportDto(
-            schemaVersion = 2,
-            designPreset = clean.designPreset.name,
+            schemaVersion = 1,
             themeMode = clean.themeMode.name,
             materialYouEnabled = clean.materialYouEnabled,
             dynamicArtworkColors = clean.dynamicArtworkColors,
@@ -584,13 +348,6 @@ object UiCustomizationJson {
             navTabs = clean.navTabs.map { NavTabDto(id = it.id.name, visible = it.visible) },
             artworkStyle = clean.artworkStyle.name,
             progressStyle = clean.progressStyle.name,
-            bottomChromeStyle = clean.bottomChromeStyle.name,
-            fastScrollStyle = clean.fastScrollStyle.name,
-            transportButtonShape = clean.transportButtonShape.name,
-            nowPlayingGestures = NowPlayingGesturesDto(
-                swipeLeftRightTrack = clean.nowPlayingGestures.swipeLeftRightTrack,
-                swipeUpLyrics = clean.nowPlayingGestures.swipeUpLyrics
-            ),
             nowPlayingControls = NowPlayingControlsDto(
                 showShuffle = clean.nowPlayingControls.showShuffle,
                 showRepeat = clean.nowPlayingControls.showRepeat,
@@ -667,7 +424,6 @@ object UiCustomizationJson {
             return fallback
         }
 
-        val designPreset = readEnum("designPreset", UiDesignPreset.entries, defaults.designPreset)
         val themeMode = readEnum("themeMode", UiThemeMode.entries, defaults.themeMode)
         val materialYou = readBool("materialYouEnabled", defaults.materialYouEnabled)
         val dynamicArt = readBool("dynamicArtworkColors", defaults.dynamicArtworkColors)
@@ -718,21 +474,6 @@ object UiCustomizationJson {
         val navTabs = parseNavTabs(obj["navTabs"], defaults.navTabs)
         val artworkStyle = readEnum("artworkStyle", NowPlayingArtworkStyle.entries, defaults.artworkStyle)
         val progressStyle = readEnum("progressStyle", NowPlayingProgressStyle.entries, defaults.progressStyle)
-        val bottomChromeStyle = readEnum("bottomChromeStyle", BottomChromeStyle.entries, defaults.bottomChromeStyle)
-        val fastScrollStyle = readEnum("fastScrollStyle", UiFastScrollStyle.entries, defaults.fastScrollStyle)
-        val transportButtonShape = readEnum("transportButtonShape", TransportButtonShape.entries, defaults.transportButtonShape)
-
-        val gesturesObj = obj["nowPlayingGestures"] as? JsonObject
-        val nowPlayingGestures = if (gesturesObj != null) {
-            NowPlayingGestures(
-                swipeLeftRightTrack = (gesturesObj["swipeLeftRightTrack"] as? JsonPrimitive)?.booleanOrNull
-                    ?: defaults.nowPlayingGestures.swipeLeftRightTrack,
-                swipeUpLyrics = (gesturesObj["swipeUpLyrics"] as? JsonPrimitive)?.booleanOrNull
-                    ?: defaults.nowPlayingGestures.swipeUpLyrics
-            )
-        } else {
-            defaults.nowPlayingGestures
-        }
 
         val controlsObj = obj["nowPlayingControls"] as? JsonObject
         val nowPlayingControls = if (controlsObj != null) {
@@ -751,7 +492,6 @@ object UiCustomizationJson {
         }
 
         val resolved = UiCustomizationConfig(
-            designPreset = designPreset,
             themeMode = themeMode,
             materialYouEnabled = materialYou,
             dynamicArtworkColors = dynamicArt,
@@ -768,10 +508,6 @@ object UiCustomizationJson {
             navTabs = navTabs,
             artworkStyle = artworkStyle,
             progressStyle = progressStyle,
-            bottomChromeStyle = bottomChromeStyle,
-            fastScrollStyle = fastScrollStyle,
-            transportButtonShape = transportButtonShape,
-            nowPlayingGestures = nowPlayingGestures,
             nowPlayingControls = nowPlayingControls
         ).sanitized()
 

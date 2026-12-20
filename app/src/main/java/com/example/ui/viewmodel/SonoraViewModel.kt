@@ -471,71 +471,24 @@ class SonoraViewModel(application: Application) : AndroidViewModel(application) 
             it.format == AudioFormat.WAV || it.format == AudioFormat.AAC || it.format == AudioFormat.OGG
         }
 
-        val unknownArtistLabel = localizedString(R.string.label_unknown_artist)
-        val variousArtistsLabel = localizedString(R.string.label_various_artists)
         val albums = tracks
-            .groupBy { track ->
-                val normAlbum = track.album.trim().lowercase()
-                val normAlbumArtist = track.albumArtist.trim().lowercase()
-                    .takeIf { it.isNotEmpty() && it != "<unknown>" }
-                when {
-                    track.albumId > 0L -> "id:${track.albumId}:$normAlbum"
-                    normAlbumArtist != null -> "aa:$normAlbumArtist:$normAlbum"
-                    else -> "name:$normAlbum"
-                }
-            }
-            .map { (_, albumTracks) ->
+            .groupBy { it.album }
+            .map { (albumName, albumTracks) ->
                 val sortedAlbumTracks = albumTracks.sortedWith(
                     compareBy<AudioTrack> { it.discNumber.coerceAtLeast(1) }
                         .thenBy { if (it.trackNumber > 0) it.trackNumber else Int.MAX_VALUE }
                         .thenBy { it.title.lowercase() }
                 )
-                val albumArtistsByNorm = LinkedHashMap<String, Pair<String, Int>>()
-                albumTracks.forEach { track ->
-                    val rawAa = track.albumArtist.trim()
-                    if (rawAa.isNotEmpty() && !rawAa.equals("<unknown>", ignoreCase = true)) {
-                        val key = rawAa.lowercase()
-                        val existing = albumArtistsByNorm[key]
-                        albumArtistsByNorm[key] = (existing?.first ?: rawAa) to ((existing?.second ?: 0) + 1)
-                    }
-                }
-                val commonAlbumArtist = if (albumArtistsByNorm.size == 1) {
-                    albumArtistsByNorm.values.first().first
-                } else {
-                    albumArtistsByNorm.values.maxByOrNull { it.second }?.takeIf {
-                        it.second > albumTracks.size / 2
-                    }?.first
-                }
-                val distinctTrackArtists = albumTracks
-                    .map { it.artist.trim() }
-                    .filter {
-                        it.isNotEmpty() &&
-                            !it.equals("<unknown>", ignoreCase = true) &&
-                            !it.equals(unknownArtistLabel, ignoreCase = true)
-                    }
-                    .distinctBy { it.lowercase() }
-                val resolvedArtist = when {
-                    !commonAlbumArtist.isNullOrBlank() -> commonAlbumArtist
-                    distinctTrackArtists.size > 1 -> variousArtistsLabel
-                    distinctTrackArtists.size == 1 -> distinctTrackArtists.first()
-                    albumArtistsByNorm.isNotEmpty() -> albumArtistsByNorm.values.first().first
-                    else -> albumTracks.firstOrNull()?.artist.orEmpty()
-                }
-                val resolvedAlbumName = albumTracks
-                    .firstOrNull { it.album.isNotBlank() }
-                    ?.album
-                    ?.trim()
-                    .orEmpty()
                 AlbumGroup(
-                    albumName = resolvedAlbumName,
-                    artist = resolvedArtist,
+                    albumName = albumName,
+                    artist = albumTracks.firstNotNullOfOrNull { it.albumArtist.takeIf(String::isNotBlank) }
+                        ?: albumTracks.firstOrNull()?.artist.orEmpty(),
                     albumArtUri = albumTracks.firstNotNullOfOrNull { it.albumArtUri },
                     tracks = sortedAlbumTracks,
                     totalDurationMs = albumTracks.sumOf { it.durationMs },
                     hasFlac = albumTracks.any { it.format == AudioFormat.FLAC },
                     year = albumTracks.firstNotNullOfOrNull { it.year.takeIf { y -> y > 0 } },
-                    genre = albumTracks.firstNotNullOfOrNull { it.genre.takeIf(String::isNotBlank) },
-                    albumId = albumTracks.firstNotNullOfOrNull { it.albumId.takeIf { id -> id > 0L } } ?: 0L
+                    genre = albumTracks.firstNotNullOfOrNull { it.genre.takeIf(String::isNotBlank) }
                 )
             }
             .sortedBy { it.albumName.lowercase() }

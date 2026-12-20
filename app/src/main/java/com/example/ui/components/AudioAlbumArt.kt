@@ -11,7 +11,6 @@ import android.os.Build
 import android.util.Size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,7 +49,6 @@ import java.util.concurrent.ConcurrentHashMap
  * audio file URI (MP3 ID3 APIC / FLAC METADATA_BLOCK_PICTURE), falling back to a
  * MediaStore album art URI if present.
  */
-@Immutable
 data class EmbeddedAudioArtRequest(
     val audioUri: String,
     val fallbackAlbumArtUri: String? = null
@@ -406,7 +404,6 @@ object RemoteArtImageLoaderProvider {
                 .build()
             val isLowRam = (appContext.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)
                 ?.isLowRamDevice == true
-            val maxDiskBytes = if (isLowRam) 24L * 1024L * 1024L else 48L * 1024L * 1024L
             instance ?: ImageLoader.Builder(appContext)
                 .okHttpClient(okHttp)
                 .memoryCache {
@@ -414,15 +411,10 @@ object RemoteArtImageLoaderProvider {
                         .maxSizePercent(if (isLowRam) 0.04 else 0.08)
                         .build()
                 }
-                .diskCache {
-                    DiskCache.Builder()
-                        .directory(File(appContext.cacheDir, "remote_art_cache"))
-                        .maxSizeBytes(maxDiskBytes)
-                        .build()
-                }
                 .fetcherDispatcher(Dispatchers.IO.limitedParallelism(3))
                 .decoderDispatcher(Dispatchers.IO.limitedParallelism(2))
-                .diskCachePolicy(coil.request.CachePolicy.ENABLED)
+                .diskCache(null)
+                .diskCachePolicy(coil.request.CachePolicy.DISABLED)
                 .networkCachePolicy(coil.request.CachePolicy.ENABLED)
                 .crossfade(true)
                 .build()
@@ -466,8 +458,7 @@ fun AudioAlbumArtThumbnail(
         if (useRemoteLoader) RemoteArtImageLoaderProvider.get(context)
         else AudioArtImageLoaderProvider.get(context)
     }
-    val boundedSizePx = remember(thumbnailSizePx) { thumbnailSizePx.coerceIn(48, 960) }
-    val request = remember(audioUri, albumArtUri, boundedSizePx, crossfade, context, useRemoteLoader) {
+    val request = remember(audioUri, albumArtUri, thumbnailSizePx, crossfade, context, useRemoteLoader) {
         ImageRequest.Builder(context)
             .data(
                 if (useRemoteLoader) {
@@ -476,7 +467,7 @@ fun AudioAlbumArtThumbnail(
                     EmbeddedAudioArtRequest(audioUri = audioUri, fallbackAlbumArtUri = albumArtUri)
                 }
             )
-            .size(boundedSizePx)
+            .size(thumbnailSizePx)
             .crossfade(crossfade || useRemoteLoader)
             .build()
     }

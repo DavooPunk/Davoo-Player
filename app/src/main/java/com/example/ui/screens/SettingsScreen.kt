@@ -12,6 +12,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -126,15 +127,11 @@ import com.example.model.AudioSettings
 import com.example.model.CollectionLayoutPreferences
 import com.example.model.CollectionViewStyle
 import com.example.model.FastScrollStyle
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.ui.graphics.Brush
 import com.example.model.ThemePreset
-import com.example.model.UiDesignPreset
 import com.example.model.VisualizerColorMode
 import com.example.model.VisualizerDensity
 import com.example.model.VisualizerPreferences
 import com.example.model.VisualizerStyle
-import com.example.ui.theme.ThemePalette
 import com.example.ui.viewmodel.ArtistInfoScanState
 
 private enum class SettingsCategory(
@@ -242,9 +239,7 @@ fun SettingsScreen(
     onRemoveArtistSplitException: (String) -> Unit = {},
     autoScanInterval: AutoScanInterval = AutoScanInterval.EVERY_6_HOURS,
     lastLibraryScanAtMs: Long = 0L,
-    onSelectAutoScanInterval: (AutoScanInterval) -> Unit = {},
-    selectedDesignPreset: UiDesignPreset = UiDesignPreset.DAVOO_ORIGINAL,
-    onSelectDesignPreset: (UiDesignPreset) -> Unit = {}
+    onSelectAutoScanInterval: (AutoScanInterval) -> Unit = {}
 ) {
     val primaryColor = MaterialTheme.colorScheme.primary
     val secondaryColor = MaterialTheme.colorScheme.secondary
@@ -933,43 +928,7 @@ fun SettingsScreen(
                 }
             }
 
-            // 3. Preajustes de Diseño Completo (1 toque)
-            if (selectedCategory == SettingsCategory.APPEARANCE) item(key = "section_design_presets") {
-                SettingsSectionCard(title = stringResource(R.string.settings_design_presets_title)) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Text(
-                            text = stringResource(R.string.settings_design_presets_desc),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        UiDesignPreset.entries.chunked(2).forEach { rowPresets ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                rowPresets.forEach { preset ->
-                                    DesignPresetPreviewCard(
-                                        preset = preset,
-                                        isSelected = selectedDesignPreset == preset,
-                                        onClick = { onSelectDesignPreset(preset) },
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                }
-                                if (rowPresets.size == 1) {
-                                    Spacer(modifier = Modifier.weight(1f))
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // 3a. Apariencia (Tema Oscuro / Claro / Sistema + Personalización manual + Colores dinámicos)
+            // 3. Apariencia (Tema Oscuro / Claro / Sistema + Personalización manual + Colores dinámicos)
             if (selectedCategory == SettingsCategory.APPEARANCE) item(key = "section_personalization") {
                 SettingsSectionCard(title = stringResource(R.string.label_appearance)) {
                     Column(
@@ -1018,7 +977,8 @@ fun SettingsScreen(
                                         Text(
                                             text = stringResource(mode.labelRes),
                                             maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
+                                            softWrap = false,
+                                            modifier = Modifier.basicMarquee(),
                                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
                                         )
                                     },
@@ -1129,7 +1089,8 @@ fun SettingsScreen(
                                         Text(
                                             stringResource(style.labelRes),
                                             maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                            softWrap = false,
+                                            modifier = Modifier.basicMarquee(),
                                         )
                                     },
                                     modifier = Modifier
@@ -1190,7 +1151,8 @@ fun SettingsScreen(
                                                 Text(
                                                     text = stringResource(style.labelRes),
                                                     maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
+                                                    softWrap = false,
+                                                    modifier = Modifier.basicMarquee(),
                                                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
                                                 )
                                             },
@@ -1228,7 +1190,8 @@ fun SettingsScreen(
                                             Text(
                                                 text = stringResource(density.labelRes),
                                                 maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
+                                                softWrap = false,
+                                                modifier = Modifier.basicMarquee(),
                                                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
                                             )
                                         },
@@ -1263,7 +1226,8 @@ fun SettingsScreen(
                                             Text(
                                                 text = label,
                                                 maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
+                                                softWrap = false,
+                                                modifier = Modifier.basicMarquee(),
                                                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
                                             )
                                         },
@@ -1313,7 +1277,8 @@ fun SettingsScreen(
                                         Text(
                                             text = stringResource(viewStyle.labelRes),
                                             maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
+                                            softWrap = false,
+                                            modifier = Modifier.basicMarquee(),
                                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
                                         )
                                     },
@@ -1350,8 +1315,8 @@ fun SettingsScreen(
                                             Text(
                                                 text = stringResource(R.string.settings_column_count, cols),
                                                 maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                                modifier = Modifier.basicMarquee()
                                             )
                                         },
                                         colors = FilterChipDefaults.filterChipColors(
@@ -1881,7 +1846,8 @@ fun SettingsScreen(
                                     Text(
                                         text = stringResource(R.string.artist_info_scan_start),
                                         maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                        softWrap = false,
+                                        modifier = Modifier.basicMarquee()
                                     )
                                 }
                                 if (artistInfoScan.total > 0) {
@@ -2085,7 +2051,8 @@ private fun SettingsQuickAccess(
                             Text(
                                 text = stringResource(mode.labelRes),
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                                softWrap = false,
+                                modifier = Modifier.basicMarquee(),
                                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
                             )
                         },
@@ -2279,408 +2246,3 @@ private fun SettingsToggleRow(
         )
     }
 }
-
-@Composable
-private fun DesignPresetPreviewCard(
-    preset: UiDesignPreset,
-    isSelected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val swatches = remember(preset) { ThemePalette.designPresetPreviewColors(preset) }
-    val accent = swatches.getOrElse(0) { MaterialTheme.colorScheme.primary }
-    val secondary = swatches.getOrElse(1) { MaterialTheme.colorScheme.secondary }
-    val bgColor = swatches.getOrElse(2) { Color(0xFF121212) }
-    val surfaceColor = swatches.getOrElse(3) { Color(0xFF1E1E1E) }
-    val borderColor = if (isSelected) {
-        MaterialTheme.colorScheme.primary
-    } else {
-        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
-    }
-
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = BorderStroke(if (isSelected) 2.dp else 1.dp, borderColor),
-        modifier = modifier
-            .minimumInteractiveComponentSize()
-            .testTag("design_preset_card_${preset.name.lowercase()}")
-    ) {
-        Column(
-            modifier = Modifier.padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            // Miniature player preview representing each preset's layout & palette
-            val previewModifier = Modifier
-                .fillMaxWidth()
-                .height(92.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .then(
-                    if (preset == UiDesignPreset.LIQUID_GLASS) {
-                        Modifier.background(
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    Color(0xFF34343A),
-                                    Color(0xFF1E1E22),
-                                    Color(0xFF0D0D10)
-                                )
-                            )
-                        )
-                    } else {
-                        Modifier.background(bgColor)
-                    }
-                )
-                .border(0.75.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(12.dp))
-
-            Box(modifier = previewModifier) {
-                when (preset) {
-                    UiDesignPreset.DAVOO_ORIGINAL -> {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(7.dp),
-                            verticalArrangement = Arrangement.SpaceBetween,
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(30.dp)
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(
-                                        Brush.linearGradient(listOf(accent.copy(alpha = 0.85f), secondary.copy(alpha = 0.7f)))
-                                    )
-                            )
-                            Column(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalArrangement = Arrangement.spacedBy(3.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth(0.55f)
-                                        .height(3.5.dp)
-                                        .clip(RoundedCornerShape(4.dp))
-                                        .background(Color.White.copy(alpha = 0.9f))
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(3.dp)
-                                        .clip(RoundedCornerShape(4.dp))
-                                        .background(Color.White.copy(alpha = 0.2f))
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth(0.55f)
-                                            .height(3.dp)
-                                            .clip(RoundedCornerShape(4.dp))
-                                            .background(accent)
-                                    )
-                                }
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceEvenly,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(width = 16.dp, height = 14.dp)
-                                        .clip(RoundedCornerShape(5.dp))
-                                        .background(accent)
-                                )
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(9.dp)
-                                    .clip(RoundedCornerShape(4.dp))
-                                    .background(surfaceColor)
-                            )
-                        }
-                    }
-
-                    UiDesignPreset.STREAM_GREEN -> {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(7.dp),
-                            verticalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(30.dp)
-                                    .align(Alignment.CenterHorizontally)
-                                    .clip(RoundedCornerShape(5.dp))
-                                    .background(
-                                        Brush.linearGradient(listOf(accent, Color(0xFF0E6B32)))
-                                    )
-                            )
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth(0.5f)
-                                        .height(4.dp)
-                                        .clip(RoundedCornerShape(4.dp))
-                                        .background(Color.White)
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .size(6.dp)
-                                        .clip(CircleShape)
-                                        .background(accent)
-                                )
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(3.dp)
-                                    .clip(RoundedCornerShape(4.dp))
-                                    .background(Color.White.copy(alpha = 0.2f))
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth(0.6f)
-                                        .height(3.dp)
-                                        .clip(RoundedCornerShape(4.dp))
-                                        .background(accent)
-                                )
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .size(16.dp)
-                                    .align(Alignment.CenterHorizontally)
-                                    .clip(CircleShape)
-                                    .background(accent)
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(9.dp)
-                                    .clip(RoundedCornerShape(4.dp))
-                                    .background(surfaceColor)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.BottomStart)
-                                        .fillMaxWidth(0.45f)
-                                        .height(2.dp)
-                                        .background(accent)
-                                )
-                            }
-                        }
-                    }
-
-                    UiDesignPreset.LIQUID_GLASS -> {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(7.dp),
-                            verticalArrangement = Arrangement.SpaceBetween,
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(
-                                        Brush.linearGradient(listOf(accent.copy(alpha = 0.85f), secondary.copy(alpha = 0.85f)))
-                                    )
-                                    .border(0.75.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(8.dp))
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth(0.48f)
-                                    .height(4.dp)
-                                    .clip(RoundedCornerShape(4.dp))
-                                    .background(Color.White.copy(alpha = 0.92f))
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth(0.9f)
-                                    .height(5.dp)
-                                    .clip(RoundedCornerShape(100.dp))
-                                    .background(Color.White.copy(alpha = 0.25f))
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth(0.5f)
-                                        .height(5.dp)
-                                        .clip(RoundedCornerShape(100.dp))
-                                        .background(Color.White.copy(alpha = 0.9f))
-                                )
-                            }
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(width = 6.dp, height = 8.dp)
-                                        .clip(RoundedCornerShape(2.dp))
-                                        .background(Color.White.copy(alpha = 0.7f))
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .size(width = 8.dp, height = 10.dp)
-                                        .clip(RoundedCornerShape(2.dp))
-                                        .background(Color.White)
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .size(width = 6.dp, height = 8.dp)
-                                        .clip(RoundedCornerShape(2.dp))
-                                        .background(Color.White.copy(alpha = 0.7f))
-                                )
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth(0.92f)
-                                    .height(10.dp)
-                                    .clip(RoundedCornerShape(100.dp))
-                                    .background(Color.White.copy(alpha = 0.22f))
-                                    .border(0.6.dp, Color.White.copy(alpha = 0.4f), RoundedCornerShape(100.dp))
-                            )
-                        }
-                    }
-
-                    UiDesignPreset.DARK_TUBE -> {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(7.dp),
-                            verticalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(28.dp)
-                                    .align(Alignment.CenterHorizontally)
-                                    .clip(RoundedCornerShape(3.dp))
-                                    .background(
-                                        Brush.linearGradient(listOf(accent, Color(0xFF5A0012)))
-                                    )
-                            )
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                repeat(3) {
-                                    Box(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .height(6.dp)
-                                            .clip(RoundedCornerShape(100.dp))
-                                            .background(Color.White.copy(alpha = 0.16f))
-                                    )
-                                }
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(3.dp)
-                                    .background(Color.White.copy(alpha = 0.22f))
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth(0.45f)
-                                        .height(3.dp)
-                                        .background(accent)
-                                )
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .size(16.dp)
-                                    .align(Alignment.CenterHorizontally)
-                                    .clip(CircleShape)
-                                    .background(Color.White),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(6.dp)
-                                        .clip(CircleShape)
-                                        .background(accent)
-                                )
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(9.dp)
-                                    .clip(RoundedCornerShape(topStart = 5.dp, topEnd = 5.dp))
-                                    .background(surfaceColor)
-                            )
-                        }
-                    }
-                }
-
-                if (isSelected) {
-                    Surface(
-                        shape = RoundedCornerShape(100.dp),
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(5.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(2.dp),
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Check,
-                                contentDescription = stringResource(R.string.design_preset_active_badge),
-                                tint = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.size(10.dp)
-                            )
-                            Text(
-                                text = stringResource(R.string.design_preset_active_badge),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onPrimary,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-                }
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = stringResource(preset.labelRes),
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = stringResource(preset.descriptionRes),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            // Palette swatch dots
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                swatches.forEach { swatch ->
-                    Box(
-                        modifier = Modifier
-                            .size(10.dp)
-                            .clip(CircleShape)
-                            .background(swatch)
-                            .border(0.6.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f), CircleShape)
-                    )
-                }
-            }
-        }
-    }
-}
-

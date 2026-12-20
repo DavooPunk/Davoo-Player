@@ -2,10 +2,7 @@ package com.example.ui.screens
 
 import com.example.R
 import androidx.compose.ui.res.stringResource
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.ui.graphics.Color
-import com.example.ui.components.liquidGlassSurface
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,7 +32,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -52,15 +48,10 @@ import com.example.data.local.LocalStatistics
 import com.example.data.local.PlayHistoryEntity
 import com.example.data.local.StatisticsPeriod
 import com.example.data.local.StatisticsSection
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FilterChipDefaults
 import com.example.model.AudioTrack
-import com.example.model.UiDesignPreset
 import com.example.playback.PlaybackUiState
 import com.example.ui.components.TrackRow
 import com.example.ui.components.formatDuration
-import com.example.ui.theme.LocalDesignTokens
-import com.example.ui.theme.LocalUiCustomization
 
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
@@ -111,30 +102,6 @@ fun StatisticsScreen(
         }
     }
 
-    val designPreset = LocalUiCustomization.current.designPreset
-    val designTokens = LocalDesignTokens.current
-    val isPillChrome = designPreset == UiDesignPreset.STREAM_GREEN ||
-        designPreset == UiDesignPreset.DARK_TUBE ||
-        designPreset == UiDesignPreset.LIQUID_GLASS
-    val chipColors = when (designPreset) {
-        UiDesignPreset.STREAM_GREEN -> FilterChipDefaults.filterChipColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            labelColor = MaterialTheme.colorScheme.onSurface,
-            selectedContainerColor = MaterialTheme.colorScheme.primary,
-            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
-        )
-        UiDesignPreset.DARK_TUBE -> FilterChipDefaults.filterChipColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            labelColor = MaterialTheme.colorScheme.onSurface,
-            selectedContainerColor = MaterialTheme.colorScheme.onSurface,
-            selectedLabelColor = MaterialTheme.colorScheme.background
-        )
-        else -> FilterChipDefaults.filterChipColors(
-            selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
-            selectedLabelColor = MaterialTheme.colorScheme.primary
-        )
-    }
-
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -143,22 +110,12 @@ fun StatisticsScreen(
         TopAppBar(
             title = {
                 Column {
+                    Text(stringResource(R.string.label_statistics), fontWeight = FontWeight.Bold)
                     Text(
-                        text = stringResource(R.string.label_statistics),
-                        style = when (designPreset) {
-                            UiDesignPreset.LIQUID_GLASS -> MaterialTheme.typography.headlineMedium
-                            UiDesignPreset.DARK_TUBE -> MaterialTheme.typography.titleLarge
-                            else -> MaterialTheme.typography.titleLarge
-                        },
-                        fontWeight = FontWeight.Bold
+                        text = stringResource(R.string.label_local_plays),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    if (designPreset != UiDesignPreset.DARK_TUBE) {
-                        Text(
-                            text = stringResource(R.string.label_local_plays),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
                 }
             },
             navigationIcon = {
@@ -181,41 +138,12 @@ fun StatisticsScreen(
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             StatisticsPeriod.entries.forEach { period ->
-                val isSelected = selectedPeriod == period
-                if (designPreset == UiDesignPreset.LIQUID_GLASS) {
-                    Box(
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .liquidGlassSurface(
-                                shape = RoundedCornerShape(100.dp),
-                                tintColor = if (isSelected) Color(0xFFFA243C) else Color(0xFF1C1C20),
-                                baseAlpha = if (isSelected) 0.28f else 0.72f,
-                                topSheenAlpha = if (isSelected) 0.28f else 0.22f,
-                                borderTopAlpha = if (isSelected) 0.58f else 0.44f
-                            )
-                            .clickable { selectedPeriodName = period.name }
-                            .padding(horizontal = 14.dp, vertical = 8.dp)
-                            .testTag("statistics_period_${period.name.lowercase()}"),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = stringResource(period.labelRes),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = if (isSelected) Color(0xFFFA243C) else Color.White,
-                            maxLines = 1
-                        )
-                    }
-                } else {
-                    FilterChip(
-                        selected = isSelected,
-                        onClick = { selectedPeriodName = period.name },
-                        label = { Text(stringResource(period.labelRes)) },
-                        shape = if (isPillChrome) RoundedCornerShape(100.dp) else FilterChipDefaults.shape,
-                        colors = chipColors,
-                        border = if (designPreset == UiDesignPreset.STREAM_GREEN || designPreset == UiDesignPreset.DARK_TUBE) null else FilterChipDefaults.filterChipBorder(enabled = true, selected = isSelected),
-                        modifier = Modifier.testTag("statistics_period_${period.name.lowercase()}")
-                    )
-                }
+                FilterChip(
+                    selected = selectedPeriod == period,
+                    onClick = { selectedPeriodName = period.name },
+                    label = { Text(stringResource(period.labelRes)) },
+                    modifier = Modifier.testTag("statistics_period_${period.name.lowercase()}")
+                )
             }
         }
 
@@ -223,45 +151,16 @@ fun StatisticsScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = if (designTokens.denseRows) 2.dp else 4.dp),
+                .padding(horizontal = 16.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             StatisticsSection.entries.forEach { section ->
-                val isSelected = selectedSection == section
-                if (designPreset == UiDesignPreset.LIQUID_GLASS) {
-                    Box(
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .liquidGlassSurface(
-                                shape = RoundedCornerShape(100.dp),
-                                tintColor = if (isSelected) Color(0xFFFA243C) else Color(0xFF1C1C20),
-                                baseAlpha = if (isSelected) 0.28f else 0.72f,
-                                topSheenAlpha = if (isSelected) 0.28f else 0.22f,
-                                borderTopAlpha = if (isSelected) 0.58f else 0.44f
-                            )
-                            .clickable { selectedSectionName = section.name }
-                            .padding(horizontal = 14.dp, vertical = 8.dp)
-                            .testTag("statistics_section_${section.name.lowercase()}"),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = stringResource(section.labelRes),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = if (isSelected) Color(0xFFFA243C) else Color.White,
-                            maxLines = 1
-                        )
-                    }
-                } else {
-                    FilterChip(
-                        selected = isSelected,
-                        onClick = { selectedSectionName = section.name },
-                        label = { Text(stringResource(section.labelRes)) },
-                        shape = if (isPillChrome) RoundedCornerShape(100.dp) else FilterChipDefaults.shape,
-                        colors = chipColors,
-                        border = if (designPreset == UiDesignPreset.STREAM_GREEN || designPreset == UiDesignPreset.DARK_TUBE) null else FilterChipDefaults.filterChipBorder(enabled = true, selected = isSelected),
-                        modifier = Modifier.testTag("statistics_section_${section.name.lowercase()}")
-                    )
-                }
+                FilterChip(
+                    selected = selectedSection == section,
+                    onClick = { selectedSectionName = section.name },
+                    label = { Text(stringResource(section.labelRes)) },
+                    modifier = Modifier.testTag("statistics_section_${section.name.lowercase()}")
+                )
             }
         }
 
@@ -323,7 +222,7 @@ fun StatisticsScreen(
                     top = 8.dp,
                     bottom = bottomContentPadding.calculateBottomPadding() + 16.dp
                 ),
-                verticalArrangement = Arrangement.spacedBy(if (designTokens.denseRows) 6.dp else 8.dp)
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 when (selectedSection) {
                     StatisticsSection.TOP_TRACKS -> itemsIndexed(

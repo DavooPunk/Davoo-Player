@@ -39,7 +39,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -99,7 +98,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -326,7 +324,7 @@ fun LyricsShareSheet(
     val plainLyricsExcerpt = remember(lyrics, translatedLyrics, syncedLinesExist, contentMode, hasTranslationAvailable) {
         if (!syncedLinesExist && lyrics != null && lyrics.lines.isNotEmpty()) {
             val transLines = translatedLyrics?.lines
-            val linesSlice = lyrics.lines.filter { it.text.isNotBlank() }
+            val linesSlice = lyrics.lines.take(4)
             when {
                 hasTranslationAvailable && contentMode == ShareLyricsContentMode.TRANSLATION_ONLY -> {
                     linesSlice.mapIndexedNotNull { idx, line ->
@@ -2478,7 +2476,8 @@ private fun PreviewLyricsBody(
                             fontWeight = FontWeight.Bold,
                             color = Color.White,
                             textAlign = textAlign,
-                            softWrap = true,
+                            maxLines = fit.maxLinesPerVerse,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(vertical = fit.verticalPaddingDp.dp)
@@ -2495,8 +2494,9 @@ private fun PreviewLyricsBody(
                                 fontWeight = FontWeight.SemiBold,
                                 color = brightAccentText,
                                 textAlign = textAlign,
-                                softWrap = true,
-                                modifier = Modifier.fillMaxWidth()
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.fillMaxWidth().basicMarquee()
                             )
                         }
                     }
@@ -2517,7 +2517,7 @@ private fun PreviewLyricsBody(
             val scaledSecondarySp = (scaledPrimarySp.value * 0.74f).coerceAtLeast(5.8f).sp
 
             val itemHeightsPx = remember(spec.verses, scaledPrimarySp, showTranslationLine) {
-                mutableStateListOf<Int>().apply { repeat(spec.verses.size) { add(0) } }
+                IntArray(spec.verses.size)
             }
             var viewportHeightPx by remember { mutableIntStateOf(0) }
 
@@ -2527,6 +2527,30 @@ private fun PreviewLyricsBody(
                 label = "preview_scroll_idx"
             )
 
+            val scrollOffsetPx = remember(animatedIndex, viewportHeightPx, spec.verses.size) {
+                if (viewportHeightPx <= 0 || spec.verses.isEmpty()) 0f
+                else {
+                    val safeCount = spec.verses.size
+                    val floorIdx = animatedIndex.toInt().coerceIn(0, safeCount - 1)
+                    val ceilIdx = (floorIdx + 1).coerceIn(0, safeCount - 1)
+                    val frac = (animatedIndex - floorIdx).coerceIn(0f, 1f)
+
+                    fun centerYOf(idx: Int): Float {
+                        var top = 0f
+                        for (i in 0 until idx) {
+                            top += (itemHeightsPx.getOrNull(i)?.takeIf { it > 0 } ?: 34).toFloat()
+                        }
+                        val h = (itemHeightsPx.getOrNull(idx)?.takeIf { it > 0 } ?: 34).toFloat()
+                        return top + h / 2f
+                    }
+
+                    val y0 = centerYOf(floorIdx)
+                    val y1 = centerYOf(ceilIdx)
+                    val activeCenterY = y0 + (y1 - y0) * frac
+                    (viewportHeightPx * 0.42f) - activeCenterY
+                }
+            }
+
             Box(
                 modifier = modifier
                     .clipToBounds()
@@ -2535,26 +2559,22 @@ private fun PreviewLyricsBody(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .wrapContentHeight(align = Alignment.Top, unbounded = true)
                         .graphicsLayer {
                             translationY = if (viewportHeightPx <= 0 || spec.verses.isEmpty()) {
-                                0f
+                                scrollOffsetPx
                             } else {
                                 val safeCount = spec.verses.size
-                                val clampedAnim = animatedIndex.coerceIn(0f, (safeCount - 1).toFloat())
-                                val floorIdx = clampedAnim.toInt().coerceIn(0, safeCount - 1)
+                                val floorIdx = animatedIndex.toInt().coerceIn(0, safeCount - 1)
                                 val ceilIdx = (floorIdx + 1).coerceIn(0, safeCount - 1)
-                                val frac = (clampedAnim - floorIdx).coerceIn(0f, 1f)
-                                val fallbackH = 38f
+                                val frac = (animatedIndex - floorIdx).coerceIn(0f, 1f)
                                 var top0 = 0f
                                 for (i in 0 until floorIdx) {
-                                    top0 += (itemHeightsPx.getOrNull(i)?.takeIf { it > 0 } ?: fallbackH.toInt()).toFloat()
+                                    top0 += (itemHeightsPx.getOrNull(i)?.takeIf { it > 0 } ?: 34).toFloat()
                                 }
-                                val h0 = (itemHeightsPx.getOrNull(floorIdx)?.takeIf { it > 0 } ?: fallbackH.toInt()).toFloat()
+                                val h0 = (itemHeightsPx.getOrNull(floorIdx)?.takeIf { it > 0 } ?: 34).toFloat()
                                 val y0 = top0 + h0 / 2f
                                 val y1 = if (ceilIdx == floorIdx) y0 else {
-                                    val h1 = (itemHeightsPx.getOrNull(ceilIdx)?.takeIf { it > 0 } ?: fallbackH.toInt()).toFloat()
-                                    top0 + h0 + h1 / 2f
+                                    top0 + h0 + (itemHeightsPx.getOrNull(ceilIdx)?.takeIf { it > 0 } ?: 34).toFloat() / 2f
                                 }
                                 (viewportHeightPx * 0.42f) - (y0 + (y1 - y0) * frac)
                             }
@@ -2577,7 +2597,7 @@ private fun PreviewLyricsBody(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .onSizeChanged { sz ->
-                                    if (idx in itemHeightsPx.indices && itemHeightsPx[idx] != sz.height) {
+                                    if (idx in itemHeightsPx.indices) {
                                         itemHeightsPx[idx] = sz.height
                                     }
                                 }
@@ -2632,7 +2652,7 @@ private fun PreviewLyricsBody(
             ?: "${spec.track.title}\n${spec.track.artist}"
         val excerptPreviewSp = (9.5f * spec.textSize.multiplier).coerceAtMost(14.5f).sp
         Box(
-            modifier = modifier.clipToBounds(),
+            modifier = modifier,
             contentAlignment = Alignment.Center
         ) {
             Text(
@@ -2646,10 +2666,9 @@ private fun PreviewLyricsBody(
                 fontWeight = FontWeight.Bold,
                 color = Color.White,
                 textAlign = textAlign,
-                softWrap = true,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
+                maxLines = 8,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth()
             )
         }
     } else {
@@ -2685,11 +2704,9 @@ private fun PreviewLyricsBody(
                     ),
                     color = Color.White.copy(alpha = 0.88f),
                     textAlign = if (spec.alignment == ShareLyricsAlignment.LEFT) TextAlign.Start else TextAlign.Center,
-                    softWrap = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f, fill = false)
-                        .verticalScroll(rememberScrollState())
+                    maxLines = 4,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
         }

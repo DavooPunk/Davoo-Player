@@ -29,7 +29,6 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.grid.itemsIndexed as gridItemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -58,7 +57,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -108,15 +106,12 @@ import com.example.model.ArtistAlbumSortOrder
 import com.example.model.FastScrollStyle
 import com.example.model.FolderGroup
 import com.example.model.GenreGroup
-import com.example.model.UiDesignPreset
 import com.example.playback.PlaybackCategory
 import com.example.playback.PlaybackCategoryContext
 import com.example.playback.PlaybackCategoryType
 import com.example.playback.PlaybackUiState
 import com.example.playback.createPlaybackCategoryContext
 import com.example.playback.orderTracksByDiscAndTrack
-import com.example.ui.theme.LocalDesignTokens
-import com.example.ui.theme.LocalUiCustomization
 import com.example.ui.viewmodel.ArtistInfoUiState
 import com.example.ui.components.AudioAlbumArtThumbnail
 import com.example.ui.components.FormatBadge
@@ -125,11 +120,7 @@ import com.example.ui.components.LazyGridFastScroller
 import com.example.ui.components.alphabeticalFastScrollLabel
 import com.example.ui.components.TrackRow
 import com.example.ui.components.formatDuration
-import com.example.ui.components.liquidGlassSurface
 import coil.compose.AsyncImage
-
-internal fun uniqueCollectionKey(prefix: String, primaryId: String, index: Int): String =
-    "${prefix}_${primaryId}_$index"
 
 private enum class DrilldownSource { ARTIST, GENRE, FOLDER }
 
@@ -308,7 +299,7 @@ fun AlbumsScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxSize()
                 ) {
-                    item(key = "drilldown_actions", contentType = "actions") {
+                    item(key = "drilldown_actions") {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -331,11 +322,7 @@ fun AlbumsScreen(
                             }
                         }
                     }
-                    itemsIndexed(
-                        items = detail.tracks,
-                        key = { index, t -> uniqueCollectionKey("drilldown_track", t.id, index) },
-                        contentType = { _, _ -> "track" }
-                    ) { index, track ->
+                    itemsIndexed(detail.tracks, key = { _, t -> t.id }, contentType = { _, _ -> "track" }) { index, track ->
                         val isCurrent = playbackState.currentTrack?.id == track.id
                         TrackRow(
                             track = track,
@@ -366,26 +353,6 @@ fun AlbumsScreen(
         return
     }
 
-    val designPreset = LocalUiCustomization.current.designPreset
-    val designTokens = LocalDesignTokens.current
-    val cardCorner = designTokens.cardCornerDp.dp
-    val artCorner = designTokens.artCornerDp.dp
-    val rowSpacing = if (designTokens.denseRows) 6.dp else 8.dp
-    val isPillChrome = designPreset == UiDesignPreset.STREAM_GREEN ||
-        designPreset == UiDesignPreset.DARK_TUBE ||
-        designPreset == UiDesignPreset.LIQUID_GLASS
-    val headerVerticalPad = when (designPreset) {
-        UiDesignPreset.LIQUID_GLASS -> 16.dp
-        UiDesignPreset.DARK_TUBE -> 8.dp
-        UiDesignPreset.STREAM_GREEN -> 10.dp
-        UiDesignPreset.DAVOO_ORIGINAL -> 12.dp
-    }
-    val headerTitleStyle = when (designPreset) {
-        UiDesignPreset.LIQUID_GLASS -> MaterialTheme.typography.headlineLarge
-        UiDesignPreset.DARK_TUBE -> MaterialTheme.typography.headlineSmall
-        else -> MaterialTheme.typography.headlineMedium
-    }
-
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -394,20 +361,16 @@ fun AlbumsScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = headerVerticalPad),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                if (designPreset != UiDesignPreset.DARK_TUBE) {
-                    Text(
-                        text = stringResource(R.string.label_collection_header),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+                Text(
+                    text = stringResource(R.string.label_collection_header),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
                 val count = when (selectedTab) {
                     CollectionTab.ALBUMS -> albums.size
                     CollectionTab.ARTISTS -> artists.size
@@ -420,97 +383,51 @@ fun AlbumsScreen(
                         stringResource(selectedTab.labelRes),
                         count
                     ),
-                    style = headerTitleStyle,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    style = MaterialTheme.typography.headlineMedium
                 )
             }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                if (designPreset == UiDesignPreset.LIQUID_GLASS) {
+                Surface(
+                    onClick = onOpenGlobalSearch,
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("header_search_button")
+                ) {
                     Box(
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .size(42.dp)
-                            .liquidGlassSurface(
-                                shape = CircleShape,
-                                tintColor = Color(0xFF1C1C20),
-                                baseAlpha = 0.72f,
-                                topSheenAlpha = 0.26f
-                            )
-                            .clickable(onClick = onOpenGlobalSearch)
-                            .testTag("header_search_button"),
+                        modifier = Modifier.size(44.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Search,
                             contentDescription = stringResource(R.string.action_global_search),
-                            tint = Color.White
+                            tint = MaterialTheme.colorScheme.onSurface
                         )
                     }
+                }
+                Surface(
+                    onClick = onOpenSettings,
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .testTag("albums_settings_button")
+                ) {
                     Box(
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .size(42.dp)
-                            .liquidGlassSurface(
-                                shape = CircleShape,
-                                tintColor = Color(0xFF1C1C20),
-                                baseAlpha = 0.72f,
-                                topSheenAlpha = 0.26f
-                            )
-                            .clickable(onClick = onOpenSettings)
-                            .testTag("albums_settings_button"),
+                        modifier = Modifier.size(44.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Settings,
                             contentDescription = stringResource(R.string.action_more_options),
-                            tint = Color.White
+                            tint = MaterialTheme.colorScheme.onSurface
                         )
-                    }
-                } else {
-                    Surface(
-                        onClick = onOpenGlobalSearch,
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("header_search_button")
-                    ) {
-                        Box(
-                            modifier = Modifier.size(44.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Search,
-                                contentDescription = stringResource(R.string.action_global_search),
-                                tint = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                    }
-                    Surface(
-                        onClick = onOpenSettings,
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("albums_settings_button")
-                    ) {
-                        Box(
-                            modifier = Modifier.size(44.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Settings,
-                                contentDescription = stringResource(R.string.action_more_options),
-                                tint = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
                     }
                 }
             }
@@ -523,60 +440,16 @@ fun AlbumsScreen(
         ) {
             items(CollectionTab.entries, key = { it.name }, contentType = { "collection_tab" }) { tab ->
                 val isSelected = selectedTab == tab
-                if (designPreset == UiDesignPreset.LIQUID_GLASS) {
-                    Box(
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .liquidGlassSurface(
-                                shape = RoundedCornerShape(100.dp),
-                                tintColor = if (isSelected) Color(0xFFFA243C) else Color(0xFF1C1C20),
-                                baseAlpha = if (isSelected) 0.28f else 0.72f,
-                                topSheenAlpha = if (isSelected) 0.28f else 0.22f,
-                                borderTopAlpha = if (isSelected) 0.58f else 0.44f
-                            )
-                            .clickable { selectedTab = tab }
-                            .padding(horizontal = 16.dp, vertical = 9.dp)
-                            .testTag("collection_tab_${tab.name.lowercase()}"),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = stringResource(tab.labelRes),
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                            color = if (isSelected) Color(0xFFFA243C) else Color.White,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                } else {
-                    val chipColors = when (designPreset) {
-                        UiDesignPreset.STREAM_GREEN -> FilterChipDefaults.filterChipColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            labelColor = MaterialTheme.colorScheme.onSurface,
-                            selectedContainerColor = MaterialTheme.colorScheme.primary,
-                            selectedLabelColor = MaterialTheme.colorScheme.onPrimary
-                        )
-                        UiDesignPreset.DARK_TUBE -> FilterChipDefaults.filterChipColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            labelColor = MaterialTheme.colorScheme.onSurface,
-                            selectedContainerColor = MaterialTheme.colorScheme.onSurface,
-                            selectedLabelColor = MaterialTheme.colorScheme.background
-                        )
-                        else -> FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
-                            selectedLabelColor = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                    FilterChip(
-                        selected = isSelected,
-                        onClick = { selectedTab = tab },
-                        label = { Text(stringResource(tab.labelRes)) },
-                        shape = if (isPillChrome) RoundedCornerShape(100.dp) else FilterChipDefaults.shape,
-                        colors = chipColors,
-                        border = if (isPillChrome) null else FilterChipDefaults.filterChipBorder(enabled = true, selected = isSelected),
-                        modifier = Modifier.testTag("collection_tab_${tab.name.lowercase()}")
-                    )
-                }
+                FilterChip(
+                    selected = isSelected,
+                    onClick = { selectedTab = tab },
+                    label = { Text(stringResource(tab.labelRes)) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
+                        selectedLabelColor = MaterialTheme.colorScheme.primary
+                    ),
+                    modifier = Modifier.testTag("collection_tab_${tab.name.lowercase()}")
+                )
             }
         }
 
@@ -599,42 +472,23 @@ fun AlbumsScreen(
                                 top = 4.dp,
                                 bottom = bottomContentPadding.calculateBottomPadding() + 16.dp
                             ),
-                            verticalArrangement = Arrangement.spacedBy(rowSpacing),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
                             modifier = Modifier
                                 .fillMaxSize()
                                 .testTag("albums_collection_list")
                         ) {
-                        itemsIndexed(
-                            items = albums,
-                            key = { index, album ->
-                                uniqueCollectionKey("album", "${album.albumId}_${album.albumName}", index)
-                            },
-                            contentType = { _, _ -> "album_list_row" }
-                        ) { _, album ->
-                            val albumRowShape = RoundedCornerShape(cardCorner)
+                        items(albums, key = { it.albumName }, contentType = { "album_list_row" }) { album ->
                             Surface(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .then(
-                                        if (designPreset == UiDesignPreset.LIQUID_GLASS) {
-                                            Modifier.liquidGlassSurface(
-                                                shape = albumRowShape,
-                                                tintColor = Color(0xFF1C1C20),
-                                                baseAlpha = 0.72f,
-                                                topSheenAlpha = 0.20f,
-                                                borderTopAlpha = 0.36f
-                                            )
-                                        } else {
-                                            Modifier.clip(albumRowShape)
-                                        }
-                                    )
+                                    .clip(RoundedCornerShape(16.dp))
                                     .clickable { onAlbumClick(album) }
                                     .testTag("album_card_${album.albumName}"),
-                                shape = albumRowShape,
-                                color = if (designPreset == UiDesignPreset.LIQUID_GLASS) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainer
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(if (designTokens.denseRows) 8.dp else 10.dp),
+                                    modifier = Modifier.padding(10.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     val representativeTrack = album.tracks.firstOrNull()
@@ -642,9 +496,9 @@ fun AlbumsScreen(
                                         audioUri = representativeTrack?.contentUri.orEmpty(),
                                         albumArtUri = album.albumArtUri,
                                         contentDescription = album.albumName,
-                                        cornerRadius = artCorner,
+                                        cornerRadius = 12.dp,
                                         thumbnailSizePx = 220,
-                                        modifier = Modifier.size(if (designTokens.denseRows) 52.dp else 54.dp)
+                                        modifier = Modifier.size(54.dp)
                                     )
                                     Spacer(modifier = Modifier.width(12.dp))
                                     Column(modifier = Modifier.weight(1f)) {
@@ -652,8 +506,14 @@ fun AlbumsScreen(
                                             text = album.albumName,
                                             style = MaterialTheme.typography.titleMedium,
                                             maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.fillMaxWidth()
+                                            softWrap = false,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .basicMarquee(
+                                                    iterations = Int.MAX_VALUE,
+                                                    repeatDelayMillis = 1500,
+                                                    velocity = 30.dp
+                                                )
                                         )
                                         val albumMetaParts = buildList {
                                             if (album.artist.isNotBlank()) add(album.artist)
@@ -665,7 +525,8 @@ fun AlbumsScreen(
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                            softWrap = false,
+                                            modifier = Modifier.basicMarquee()
                                         )
                                     }
                                     if (album.hasFlac) {
@@ -693,17 +554,15 @@ fun AlbumsScreen(
                     val gridSpacing = when (cols) {
                         4 -> 8.dp
                         3 -> 10.dp
-                        else -> if (designTokens.denseRows) 10.dp else 12.dp
+                        else -> 12.dp
                     }
                     val cardPad = when (cols) {
                         4 -> 6.dp
                         3 -> 8.dp
-                        else -> if (designTokens.denseRows) 8.dp else 10.dp
+                        else -> 10.dp
                     }
-                    val resolvedCardRadius = if (cols >= 4) (designTokens.cardCornerDp - 4).coerceAtLeast(8).dp else cardCorner
-                    val resolvedArtRadius = if (isCircles) 180.dp else if (cols >= 4) (designTokens.artCornerDp - 2).coerceAtLeast(4).dp else artCorner
-                    val cardShape = RoundedCornerShape(resolvedCardRadius)
-                    val artShape = if (isCircles) CircleShape else RoundedCornerShape(resolvedArtRadius)
+                    val cardShape = if (cols >= 4) RoundedCornerShape(14.dp) else RoundedCornerShape(18.dp)
+                    val artShape = if (isCircles) CircleShape else RoundedCornerShape(if (cols >= 4) 10.dp else 14.dp)
                     val titleStyle = when {
                         cols >= 4 -> MaterialTheme.typography.labelMedium
                         cols == 3 -> MaterialTheme.typography.labelLarge
@@ -728,33 +587,15 @@ fun AlbumsScreen(
                             .fillMaxSize()
                             .testTag("albums_collection_grid")
                     ) {
-                        gridItemsIndexed(
-                            items = albums,
-                            key = { index, album ->
-                                uniqueCollectionKey("album_grid", "${album.albumId}_${album.albumName}", index)
-                            },
-                            contentType = { _, _ -> "album_card" }
-                        ) { _, album ->
+                        items(albums, key = { it.albumName }, contentType = { "album_card" }) { album ->
                             Surface(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .then(
-                                        if (designPreset == UiDesignPreset.LIQUID_GLASS) {
-                                            Modifier.liquidGlassSurface(
-                                                shape = cardShape,
-                                                tintColor = Color(0xFF1C1C20),
-                                                baseAlpha = 0.72f,
-                                                topSheenAlpha = 0.20f,
-                                                borderTopAlpha = 0.36f
-                                            )
-                                        } else {
-                                            Modifier.clip(cardShape)
-                                        }
-                                    )
+                                    .clip(cardShape)
                                     .clickable { onAlbumClick(album) }
                                     .testTag("album_card_${album.albumName}"),
                                 shape = cardShape,
-                                color = if (designPreset == UiDesignPreset.LIQUID_GLASS) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer
+                                color = MaterialTheme.colorScheme.surfaceContainer
                             ) {
                                 Column(
                                     modifier = Modifier.padding(cardPad),
@@ -770,7 +611,7 @@ fun AlbumsScreen(
                                             audioUri = representativeTrack?.contentUri.orEmpty(),
                                             albumArtUri = album.albumArtUri,
                                             contentDescription = album.albumName,
-                                            cornerRadius = resolvedArtRadius,
+                                            cornerRadius = if (isCircles) 180.dp else if (cols >= 4) 10.dp else 14.dp,
                                             thumbnailSizePx = if (cols >= 3) 280 else 384,
                                             modifier = Modifier
                                                 .fillMaxSize()
@@ -798,8 +639,14 @@ fun AlbumsScreen(
                                         fontWeight = FontWeight.SemiBold,
                                         textAlign = if (isCircles) TextAlign.Center else TextAlign.Start,
                                         maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.fillMaxWidth()
+                                        softWrap = false,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .basicMarquee(
+                                                iterations = Int.MAX_VALUE,
+                                                repeatDelayMillis = 1500,
+                                                velocity = 30.dp
+                                            )
                                     )
                                     val albumMetaParts = if (cols >= 4) {
                                         listOf(stringResource(R.string.label_track_count_plain, album.tracks.size))
@@ -816,8 +663,8 @@ fun AlbumsScreen(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         textAlign = if (isCircles) TextAlign.Center else TextAlign.Start,
                                         maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.fillMaxWidth()
+                                        softWrap = false,
+                                        modifier = Modifier.fillMaxWidth().basicMarquee()
                                     )
                                 }
                             }
@@ -854,37 +701,16 @@ fun AlbumsScreen(
                                 top = 4.dp,
                                 bottom = bottomContentPadding.calculateBottomPadding() + 16.dp
                             ),
-                            verticalArrangement = Arrangement.spacedBy(rowSpacing),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
                             modifier = Modifier
                                 .fillMaxSize()
                                 .testTag("artists_collection_list")
                         ) {
-                            val artistListArtShape = if (designPreset == UiDesignPreset.DARK_TUBE) RoundedCornerShape(artCorner) else CircleShape
-                            val artistListArtCorner = if (designPreset == UiDesignPreset.DARK_TUBE) artCorner else 26.dp
-                            itemsIndexed(
-                                items = artists,
-                                key = { index, artist ->
-                                    uniqueCollectionKey("artist", artist.artistName, index)
-                                },
-                                contentType = { _, _ -> "artist_row" }
-                            ) { _, artist ->
-                                val artistRowShape = RoundedCornerShape(cardCorner)
+                            items(artists, key = { it.artistName }, contentType = { "artist_row" }) { artist ->
                                 Surface(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .then(
-                                            if (designPreset == UiDesignPreset.LIQUID_GLASS) {
-                                                Modifier.liquidGlassSurface(
-                                                    shape = artistRowShape,
-                                                    tintColor = Color(0xFF1C1C20),
-                                                    baseAlpha = 0.72f,
-                                                    topSheenAlpha = 0.20f,
-                                                    borderTopAlpha = 0.36f
-                                                )
-                                            } else {
-                                                Modifier.clip(artistRowShape)
-                                            }
-                                        )
+                                        .clip(RoundedCornerShape(16.dp))
                                         .clickable {
                                             if (onArtistClick != null) onArtistClick(artist)
                                             else activeDrilldownKey = CollectionDrilldownKey(
@@ -892,11 +718,11 @@ fun AlbumsScreen(
                                             )
                                         }
                                         .testTag("artist_row_${artist.artistName}"),
-                                    shape = artistRowShape,
-                                    color = if (designPreset == UiDesignPreset.LIQUID_GLASS) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainer
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(if (designTokens.denseRows) 8.dp else 12.dp),
+                                        modifier = Modifier.padding(12.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         val rep = artist.tracks.firstOrNull()
@@ -910,14 +736,14 @@ fun AlbumsScreen(
                                                 onError = { photoFailed = true },
                                                 modifier = Modifier
                                                     .size(52.dp)
-                                                    .clip(artistListArtShape)
+                                                    .clip(CircleShape)
                                             )
                                         } else AudioAlbumArtThumbnail(
                                             audioUri = rep?.contentUri.orEmpty(),
                                             albumArtUri = artist.albumArtUri,
                                             contentDescription = artist.artistName,
-                                            cornerRadius = artistListArtCorner,
-                                            modifier = Modifier.size(52.dp).clip(artistListArtShape)
+                                            cornerRadius = 26.dp,
+                                            modifier = Modifier.size(52.dp).clip(CircleShape)
                                         )
                                         Spacer(modifier = Modifier.width(12.dp))
                                         Column(modifier = Modifier.weight(1f)) {
@@ -925,8 +751,14 @@ fun AlbumsScreen(
                                                 text = artist.artistName,
                                                 style = MaterialTheme.typography.titleMedium,
                                                 maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.fillMaxWidth()
+                                                softWrap = false,
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .basicMarquee(
+                                                        iterations = Int.MAX_VALUE,
+                                                        repeatDelayMillis = 1500,
+                                                        velocity = 30.dp
+                                                    )
                                             )
                                             Text(
                                                 text = stringResource(
@@ -936,9 +768,7 @@ fun AlbumsScreen(
                                                     formatDuration(artist.totalDurationMs)
                                                 ),
                                                 style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                         }
                                     }
@@ -957,21 +787,19 @@ fun AlbumsScreen(
                     }
                 } else {
                     val cols = collectionLayout.safeColumns
-                    val isCircles = collectionLayout.viewStyle == CollectionViewStyle.CIRCLES || designTokens.artistCircular
+                    val isCircles = collectionLayout.viewStyle == CollectionViewStyle.CIRCLES
                     val gridSpacing = when (cols) {
                         4 -> 8.dp
                         3 -> 10.dp
-                        else -> if (designTokens.denseRows) 10.dp else 12.dp
+                        else -> 12.dp
                     }
                     val cardPad = when (cols) {
                         4 -> 6.dp
                         3 -> 8.dp
-                        else -> if (designTokens.denseRows) 8.dp else 10.dp
+                        else -> 10.dp
                     }
-                    val resolvedCardRadius = if (cols >= 4) (designTokens.cardCornerDp - 4).coerceAtLeast(8).dp else cardCorner
-                    val resolvedArtRadius = if (isCircles) 180.dp else if (cols >= 4) (designTokens.artCornerDp - 2).coerceAtLeast(4).dp else artCorner
-                    val cardShape = RoundedCornerShape(resolvedCardRadius)
-                    val artShape = if (isCircles) CircleShape else RoundedCornerShape(resolvedArtRadius)
+                    val cardShape = if (cols >= 4) RoundedCornerShape(14.dp) else RoundedCornerShape(18.dp)
+                    val artShape = if (isCircles) CircleShape else RoundedCornerShape(if (cols >= 4) 10.dp else 14.dp)
                     val titleStyle = when {
                         cols >= 4 -> MaterialTheme.typography.labelMedium
                         cols == 3 -> MaterialTheme.typography.labelLarge
@@ -996,29 +824,11 @@ fun AlbumsScreen(
                             .fillMaxSize()
                             .testTag("artists_collection_grid")
                     ) {
-                        gridItemsIndexed(
-                            items = artists,
-                            key = { index, artist ->
-                                uniqueCollectionKey("artist_grid", artist.artistName, index)
-                            },
-                            contentType = { _, _ -> "artist_card" }
-                        ) { _, artist ->
+                        items(artists, key = { it.artistName }, contentType = { "artist_card" }) { artist ->
                             Surface(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .then(
-                                        if (designPreset == UiDesignPreset.LIQUID_GLASS) {
-                                            Modifier.liquidGlassSurface(
-                                                shape = cardShape,
-                                                tintColor = Color(0xFF1C1C20),
-                                                baseAlpha = 0.72f,
-                                                topSheenAlpha = 0.20f,
-                                                borderTopAlpha = 0.36f
-                                            )
-                                        } else {
-                                            Modifier.clip(cardShape)
-                                        }
-                                    )
+                                    .clip(cardShape)
                                     .clickable {
                                         if (onArtistClick != null) onArtistClick(artist)
                                         else activeDrilldownKey = CollectionDrilldownKey(
@@ -1027,7 +837,7 @@ fun AlbumsScreen(
                                     }
                                     .testTag("artist_row_${artist.artistName}"),
                                 shape = cardShape,
-                                color = if (designPreset == UiDesignPreset.LIQUID_GLASS) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer
+                                color = MaterialTheme.colorScheme.surfaceContainer
                             ) {
                                 Column(
                                     modifier = Modifier.padding(cardPad),
@@ -1048,7 +858,7 @@ fun AlbumsScreen(
                                         audioUri = rep?.contentUri.orEmpty(),
                                         albumArtUri = artist.albumArtUri,
                                         contentDescription = artist.artistName,
-                                        cornerRadius = resolvedArtRadius,
+                                        cornerRadius = if (isCircles) 180.dp else if (cols >= 4) 10.dp else 14.dp,
                                         thumbnailSizePx = if (cols >= 3) 280 else 384,
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -1062,8 +872,14 @@ fun AlbumsScreen(
                                         fontWeight = FontWeight.SemiBold,
                                         textAlign = if (isCircles) TextAlign.Center else TextAlign.Start,
                                         maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.fillMaxWidth()
+                                        softWrap = false,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .basicMarquee(
+                                                iterations = Int.MAX_VALUE,
+                                                repeatDelayMillis = 1500,
+                                                velocity = 30.dp
+                                            )
                                     )
                                     Text(
                                         text = if (cols >= 4) {
@@ -1076,8 +892,8 @@ fun AlbumsScreen(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         textAlign = if (isCircles) TextAlign.Center else TextAlign.Start,
                                         maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.fillMaxWidth()
+                                        softWrap = false,
+                                        modifier = Modifier.fillMaxWidth().basicMarquee()
                                     )
                                 }
                             }
@@ -1114,33 +930,14 @@ fun AlbumsScreen(
                             top = 4.dp,
                             bottom = bottomContentPadding.calculateBottomPadding() + 16.dp
                         ),
-                        verticalArrangement = Arrangement.spacedBy(rowSpacing),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.fillMaxSize()
                     ) {
-                        itemsIndexed(
-                            items = genres,
-                            key = { index, genre ->
-                                uniqueCollectionKey("genre", genre.genreName, index)
-                            },
-                            contentType = { _, _ -> "genre_row" }
-                        ) { _, genre ->
-                            val genreRowShape = RoundedCornerShape(cardCorner)
+                        items(genres, key = { it.genreName }, contentType = { "genre_row" }) { genre ->
                             Surface(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .then(
-                                        if (designPreset == UiDesignPreset.LIQUID_GLASS) {
-                                            Modifier.liquidGlassSurface(
-                                                shape = genreRowShape,
-                                                tintColor = Color(0xFF1C1C20),
-                                                baseAlpha = 0.72f,
-                                                topSheenAlpha = 0.20f,
-                                                borderTopAlpha = 0.36f
-                                            )
-                                        } else {
-                                            Modifier.clip(genreRowShape)
-                                        }
-                                    )
+                                    .clip(RoundedCornerShape(16.dp))
                                     .clickable {
                                         activeDrilldownKey = CollectionDrilldownKey(
                                             source = DrilldownSource.GENRE,
@@ -1148,15 +945,15 @@ fun AlbumsScreen(
                                         )
                                     }
                                     .testTag("genre_row_${genre.genreName}"),
-                                shape = genreRowShape,
-                                color = if (designPreset == UiDesignPreset.LIQUID_GLASS) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer
+                                shape = RoundedCornerShape(16.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainer
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(if (designTokens.denseRows) 10.dp else 14.dp),
+                                    modifier = Modifier.padding(14.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Surface(
-                                        shape = RoundedCornerShape(artCorner),
+                                        shape = RoundedCornerShape(12.dp),
                                         color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.16f),
                                         modifier = Modifier.size(44.dp)
                                     ) {
@@ -1174,8 +971,14 @@ fun AlbumsScreen(
                                             text = genre.genreName,
                                             style = MaterialTheme.typography.titleMedium,
                                             maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.fillMaxWidth()
+                                            softWrap = false,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .basicMarquee(
+                                                    iterations = Int.MAX_VALUE,
+                                                    repeatDelayMillis = 1500,
+                                                    velocity = 30.dp
+                                                )
                                         )
                                         Text(
                                             text = stringResource(
@@ -1184,9 +987,7 @@ fun AlbumsScreen(
                                                 formatDuration(genre.totalDurationMs)
                                             ),
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
                                 }
@@ -1295,8 +1096,8 @@ fun AlbumsScreen(
                                                 MaterialTheme.colorScheme.onSurface
                                             },
                                             maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                            softWrap = false,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp).basicMarquee()
                                         )
                                     }
                                 }
@@ -1326,13 +1127,13 @@ fun AlbumsScreen(
                                     top = 4.dp,
                                     bottom = bottomContentPadding.calculateBottomPadding() + 16.dp
                                 ),
-                                verticalArrangement = Arrangement.spacedBy(rowSpacing),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .testTag("folders_browser_list")
                             ) {
                                 if (hasFolderActionHeader) {
-                                    item(key = "folder_subtree_actions", contentType = "actions") {
+                                    item(key = "folder_subtree_actions") {
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -1385,40 +1186,25 @@ fun AlbumsScreen(
                                     }
                                 }
 
-                                itemsIndexed(
+                                items(
                                     items = folderSnapshot.subfolders,
-                                    key = { index, node ->
-                                        uniqueCollectionKey("dir", node.nextPathSegments.joinToString("/"), index)
-                                    },
-                                    contentType = { _, _ -> "folder_row" }
-                                ) { _, node ->
+                                    key = { "dir_${it.nextPathSegments.joinToString("/")}" },
+                                    contentType = { "folder_row" }
+                                ) { node ->
                                     val rowTag = node.directFolderGroupName ?: node.name
-                                    val folderRowShape = RoundedCornerShape(cardCorner)
                                     Surface(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .then(
-                                                if (designPreset == UiDesignPreset.LIQUID_GLASS) {
-                                                    Modifier.liquidGlassSurface(
-                                                        shape = folderRowShape,
-                                                        tintColor = Color(0xFF1C1C20),
-                                                        baseAlpha = 0.72f,
-                                                        topSheenAlpha = 0.20f,
-                                                        borderTopAlpha = 0.36f
-                                                    )
-                                                } else {
-                                                    Modifier.clip(folderRowShape)
-                                                }
-                                            )
+                                            .clip(RoundedCornerShape(16.dp))
                                             .clickable(enabled = !node.isExcluded) {
                                                 currentFolderPath = node.nextPathSegments
                                             }
                                             .testTag("folder_row_$rowTag"),
-                                        shape = folderRowShape,
-                                        color = if (designPreset == UiDesignPreset.LIQUID_GLASS) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer
+                                        shape = RoundedCornerShape(16.dp),
+                                        color = MaterialTheme.colorScheme.surfaceContainer
                                     ) {
                                         Row(
-                                            modifier = Modifier.padding(if (designTokens.denseRows) 10.dp else 14.dp),
+                                            modifier = Modifier.padding(14.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Icon(
@@ -1433,8 +1219,14 @@ fun AlbumsScreen(
                                                     text = node.name,
                                                     style = MaterialTheme.typography.titleMedium,
                                                     maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                    modifier = Modifier.fillMaxWidth()
+                                                    softWrap = false,
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .basicMarquee(
+                                                            iterations = Int.MAX_VALUE,
+                                                            repeatDelayMillis = 1500,
+                                                            velocity = 30.dp
+                                                        )
                                                 )
                                                 val meta = buildList {
                                                     if (node.childFolderCount > 0) {
@@ -1463,7 +1255,8 @@ fun AlbumsScreen(
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                     maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
+                                                    softWrap = false,
+                                                    modifier = Modifier.basicMarquee()
                                                 )
                                             }
                                             if (node.directFolderGroupName != null) {
@@ -1486,7 +1279,7 @@ fun AlbumsScreen(
 
                                 itemsIndexed(
                                     items = folderSnapshot.directTracks,
-                                    key = { index, track -> uniqueCollectionKey("folder_track", track.id, index) },
+                                    key = { _, track -> "folder_track_${track.id}" },
                                     contentType = { _, _ -> "track" }
                                 ) { index, track ->
                                     val isCurrent = playbackState.currentTrack?.id == track.id
@@ -1736,39 +1529,18 @@ fun AlbumDetailScreen(
                 var trackStartIndex = 0
                 albumDiscGroups.forEach { (discNumber, tracks) ->
                     if (isMultiDiscAlbum) {
-                        item(key = "album_disc_header_$discNumber", contentType = "disc_header") {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(top = 14.dp, bottom = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Album,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Text(
-                                    text = stringResource(R.string.label_disc_number, discNumber),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                HorizontalDivider(
-                                    modifier = Modifier.weight(1f),
-                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
-                                )
-                            }
+                        item(key = "album_disc_header_$discNumber") {
+                            Text(
+                                text = stringResource(R.string.label_disc_number, discNumber),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(top = 8.dp, bottom = 2.dp)
+                            )
                         }
                     }
                     val startIndex = trackStartIndex
-                    itemsIndexed(
-                        items = tracks,
-                        key = { index, t -> uniqueCollectionKey("album_track_d$discNumber", t.id, index) },
-                        contentType = { _, _ -> "track" }
-                    ) { index, track ->
+                    itemsIndexed(tracks, key = { _, t -> t.id }, contentType = { _, _ -> "track" }) { index, track ->
                         val isCurrent = playbackState.currentTrack?.id == track.id
                         TrackRow(
                             track = track,
@@ -1794,13 +1566,12 @@ fun AlbumDetailScreen(
                 headerItemCount = 1,
                 lazyIndexForTrackIndex = if (isMultiDiscAlbum) {
                     { trackIndex ->
-                        val clamped = trackIndex.coerceIn(0, (orderedAlbumTracks.size - 1).coerceAtLeast(0))
-                        val discsUpToTrack = orderedAlbumTracks
-                            .take(clamped + 1)
+                        val priorDiscs = orderedAlbumTracks
+                            .take(trackIndex.coerceAtLeast(0))
                             .map { it.discNumber.coerceAtLeast(1) }
                             .distinct()
                             .size
-                        1 + clamped + discsUpToTrack
+                        1 + trackIndex + priorDiscs
                     }
                 } else null,
                 bottomPadding = bottomContentPadding.calculateBottomPadding() + 16.dp,
@@ -2201,7 +1972,8 @@ fun ArtistDetailScreen(
                                                     style = MaterialTheme.typography.bodyMedium,
                                                     fontWeight = if (isTop) FontWeight.SemiBold else FontWeight.Medium,
                                                     maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
+                                                    softWrap = false,
+                                                    modifier = Modifier.basicMarquee()
                                                 )
                                                 if (track.album.isNotBlank()) {
                                                     Text(
@@ -2209,7 +1981,8 @@ fun ArtistDetailScreen(
                                                         style = MaterialTheme.typography.bodySmall,
                                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                         maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis
+                                                        softWrap = false,
+                                                        modifier = Modifier.basicMarquee()
                                                     )
                                                 }
                                             }
@@ -2417,13 +2190,11 @@ fun ArtistDetailScreen(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                itemsIndexed(
-                                    items = sortedArtistAlbums,
-                                    key = { index, album ->
-                                        uniqueCollectionKey("artist_album", "${album.albumId}_${album.albumName}", index)
-                                    },
-                                    contentType = { _, _ -> "artist_album_card" }
-                                ) { _, album ->
+                                items(
+                                items = sortedArtistAlbums,
+                                    key = { it.albumName },
+                                    contentType = { "artist_album_card" }
+                                ) { album ->
                                     Surface(
                                         shape = RoundedCornerShape(14.dp),
                                         color = MaterialTheme.colorScheme.surfaceContainer,
@@ -2450,7 +2221,8 @@ fun ArtistDetailScreen(
                                                 text = album.albumName,
                                                 style = MaterialTheme.typography.labelLarge,
                                                 maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
+                                                softWrap = false,
+                                                modifier = Modifier.basicMarquee()
                                             )
                                             Text(
                                                 text = stringResource(R.string.label_track_count_plain, album.tracks.size),
@@ -2466,11 +2238,7 @@ fun ArtistDetailScreen(
                     }
                 }
 
-                itemsIndexed(
-                    items = artist.tracks,
-                    key = { index, t -> uniqueCollectionKey("artist_track", t.id, index) },
-                    contentType = { _, _ -> "track" }
-                ) { index, track ->
+                itemsIndexed(artist.tracks, key = { _, t -> t.id }, contentType = { _, _ -> "track" }) { index, track ->
                     val isCurrent = playbackState.currentTrack?.id == track.id
                     TrackRow(
                         track = track,
