@@ -21,6 +21,7 @@ android {
     }
     create("play") {
       dimension = "distribution"
+      applicationId = "com.davooplayer.app"
       buildConfigField("Boolean", "ENABLE_GITHUB_UPDATER", "false")
     }
   }
@@ -102,43 +103,4 @@ dependencies {
   implementation(libs.androidx.lifecycle.runtime.ktx)
   implementation(libs.androidx.lifecycle.viewmodel.compose)
   implementation(libs.androidx.media3.exoplayer)
-  implementation(libs.androidx.media3.session)
-  implementation(libs.androidx.media3.common)
-  implementation(libs.androidx.navigation.compose)
-  implementation(libs.androidx.palette.ktx)
-  implementation(libs.androidx.room.ktx)
-  implementation(libs.androidx.room.runtime)
-  implementation(libs.coil.compose)
-  implementation(libs.kotlinx.coroutines.android)
-  implementation(libs.kotlinx.coroutines.core)
-  implementation(libs.kotlinx.serialization.json)
-  implementation(libs.okhttp)
-  testImplementation(libs.androidx.compose.ui.test.junit4)
-  testImplementation(libs.androidx.core)
-  testImplementation(libs.androidx.junit)
-  testImplementation(libs.junit)
-  testImplementation(libs.kotlinx.coroutines.test)
-  testImplementation(libs.robolectric)
-  androidTestImplementation(platform(libs.androidx.compose.bom))
-  androidTestImplementation(libs.androidx.compose.ui.test.junit4)
-  androidTestImplementation(libs.androidx.espresso.core)
-  androidTestImplementation(libs.androidx.junit)
-  androidTestImplementation(libs.androidx.runner)
-  debugImplementation(libs.androidx.compose.ui.test.manifest)
-  debugImplementation(libs.androidx.compose.ui.tooling)
-  "ksp"(libs.androidx.room.compiler)
-}
-
-val copyPlayDebugApkForPreview =
-  tasks.register<Copy>("copyPlayDebugApkForPreview") {
-    val playDebugApk = layout.buildDirectory.file("outputs/apk/play/debug/app-play-debug.apk")
-    onlyIf { playDebugApk.get().asFile.exists() }
-    from(playDebugApk)
-    into(layout.buildDirectory.dir("outputs/apk/debug"))
-    rename { "app-debug.apk" }
-  }
-
-tasks.matching { it.name == "assemblePlayDebug" }.configureEach {
-  finalizedBy(copyPlayDebugApkForPreview)
-}
-
+  implementation(libs.androidx.
