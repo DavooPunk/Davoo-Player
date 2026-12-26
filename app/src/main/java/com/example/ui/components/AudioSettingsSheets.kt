@@ -49,13 +49,11 @@ import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
@@ -86,6 +84,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.model.AudioSettings
 import com.example.model.AutoEqProfilesCatalog
@@ -228,9 +227,9 @@ fun EqualizerAndDspSheet(
                 shape = RoundedCornerShape(16.dp),
                 color = MaterialTheme.colorScheme.surfaceContainer,
                 border = BorderStroke(
-                    1.dp,
-                    if (draftSettings.eqEnabled) MaterialTheme.colorScheme.secondary.copy(alpha = 0.45f)
-                    else MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
+                    0.5.dp,
+                    if (draftSettings.eqEnabled) MaterialTheme.colorScheme.secondary.copy(alpha = 0.35f)
+                    else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
                 )
             ) {
                 Row(
@@ -260,8 +259,7 @@ fun EqualizerAndDspSheet(
                             style = MaterialTheme.typography.bodySmall,
                             color = if (draftSettings.eqEnabled) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
-                            softWrap = false,
-                            modifier = Modifier.basicMarquee()
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                     Switch(
@@ -278,7 +276,7 @@ fun EqualizerAndDspSheet(
             Surface(
                 shape = RoundedCornerShape(16.dp),
                 color = MaterialTheme.colorScheme.surfaceContainer,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = if (draftSettings.eqEnabled) 0.35f else 0.16f))
+                border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = if (draftSettings.eqEnabled) 0.28f else 0.12f))
             ) {
                 Column(
                     modifier = Modifier
@@ -362,7 +360,7 @@ fun EqualizerAndDspSheet(
             Surface(
                 shape = RoundedCornerShape(18.dp),
                 color = MaterialTheme.colorScheme.surfaceContainer,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
             ) {
                 Column(
                     modifier = Modifier
@@ -401,8 +399,9 @@ fun EqualizerAndDspSheet(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        OutlinedButton(
+                        FilledTonalButton(
                             onClick = onImportAutoEqTxt,
+                            shape = RoundedCornerShape(12.dp),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                             modifier = Modifier
                                 .weight(1f)
@@ -410,13 +409,14 @@ fun EqualizerAndDspSheet(
                         ) {
                             Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text(stringResource(R.string.action_import_txt), style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false, modifier = Modifier.basicMarquee())
+                            Text(stringResource(R.string.action_import_txt), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        OutlinedButton(
+                        FilledTonalButton(
                             onClick = {
                                 customProfileNameDraft = draftSettings.activeProfileName ?: ""
                                 showSaveProfileDialog = true
                             },
+                            shape = RoundedCornerShape(12.dp),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                             modifier = Modifier
                                 .weight(1f)
@@ -424,7 +424,7 @@ fun EqualizerAndDspSheet(
                         ) {
                             Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text(stringResource(R.string.action_save_profile), style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false, modifier = Modifier.basicMarquee())
+                            Text(stringResource(R.string.action_save_profile), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
 
@@ -617,7 +617,7 @@ fun EqualizerAndDspSheet(
                     contentType = { "eq_preset" }
                 ) { preset ->
                     val selected = draftSettings.eqPreset == preset && draftSettings.activeProfileId == null
-                    FilterChip(
+                    SonoraFilterPill(
                         selected = selected,
                         onClick = {
                             val newGains = if (preset == EqPreset.CUSTOM) {
@@ -641,11 +641,9 @@ fun EqualizerAndDspSheet(
                                 )
                             )
                         },
-                        label = { Text(stringResource(preset.labelRes)) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.2f),
-                            selectedLabelColor = MaterialTheme.colorScheme.secondary
-                        ),
+                        label = stringResource(preset.labelRes),
+                        selectedContainerColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.2f),
+                        selectedContentColor = MaterialTheme.colorScheme.secondary,
                         modifier = Modifier.testTag("eq_preset_${preset.name.lowercase()}")
                     )
                 }
@@ -982,15 +980,11 @@ fun EqualizerAndDspSheet(
                         key = { it },
                         contentType = { "crossfade_chip" }
                     ) { sec ->
-                        FilterChip(
+                        SonoraFilterPill(
                             selected = draftSettings.crossfadeSeconds == sec,
                             onClick = { commitImmediate(draftSettings.copy(crossfadeSeconds = sec)) },
-                            label = {
-                                Text(
-                                    if (sec == 0) stringResource(R.string.label_off)
-                                    else stringResource(R.string.label_seconds, sec)
-                                )
-                            },
+                            label = if (sec == 0) stringResource(R.string.label_off)
+                                else stringResource(R.string.label_seconds, sec),
                             modifier = Modifier.testTag("crossfade_chip_$sec")
                         )
                     }
@@ -1012,10 +1006,10 @@ fun EqualizerAndDspSheet(
                         contentType = { "speed_chip" }
                     ) { spd ->
                         val isSel = kotlin.math.abs(draftSettings.playbackSpeed - spd) < 0.03f
-                        FilterChip(
+                        SonoraFilterPill(
                             selected = isSel,
                             onClick = { commitImmediate(draftSettings.copy(playbackSpeed = spd)) },
-                            label = { Text(stringResource(R.string.label_speed, spd)) },
+                            label = stringResource(R.string.label_speed, spd),
                             modifier = Modifier.testTag("speed_chip_${spd}")
                         )
                     }
@@ -1482,11 +1476,12 @@ fun SleepTimerSheet(
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.primary
                         )
-                        OutlinedButton(
+                        FilledTonalButton(
                             onClick = {
                                 onCancelTimer()
                                 onDismiss()
                             },
+                            shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.testTag("cancel_sleep_timer_button")
                         ) {
                             Text(stringResource(R.string.action_cancel))
@@ -1506,11 +1501,12 @@ fun SleepTimerSheet(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 listOf(10, 15, 30).forEach { mins ->
-                    OutlinedButton(
+                    FilledTonalButton(
                         onClick = {
                             onSelectMinutes(mins)
                             onDismiss()
                         },
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .weight(1f)
                             .testTag("sleep_timer_${mins}m")
@@ -1524,11 +1520,12 @@ fun SleepTimerSheet(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 listOf(45, 60, 90).forEach { mins ->
-                    OutlinedButton(
+                    FilledTonalButton(
                         onClick = {
                             onSelectMinutes(mins)
                             onDismiss()
                         },
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .weight(1f)
                             .testTag("sleep_timer_${mins}m")

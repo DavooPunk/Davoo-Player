@@ -16,7 +16,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -25,6 +24,7 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
@@ -73,12 +73,12 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -98,6 +98,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -108,6 +109,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -239,14 +241,14 @@ fun FormatBadge(
     val isLossless = format == AudioFormat.FLAC || format == AudioFormat.WAV
     val bgColor = if (accentColor != null) {
         androidx.compose.ui.graphics.lerp(
-            MaterialTheme.colorScheme.surfaceContainerHigh,
+            MaterialTheme.colorScheme.surfaceContainerHighest,
             accentColor,
-            0.22f
+            0.16f
         )
     } else if (isLossless) {
-        MaterialTheme.colorScheme.secondaryContainer
+        MaterialTheme.colorScheme.secondary.copy(alpha = 0.14f)
     } else {
-        MaterialTheme.colorScheme.primaryContainer
+        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
     }
     val textColor = if (accentColor != null) {
         com.example.ui.theme.ThemePalette.ensureMinimumContrast(
@@ -255,34 +257,28 @@ fun FormatBadge(
                 MaterialTheme.colorScheme.onSurface,
                 0.45f
             ),
-            background = bgColor,
+            background = MaterialTheme.colorScheme.surfaceContainerHigh,
             minRatio = 4.5f
         )
     } else if (isLossless) {
-        MaterialTheme.colorScheme.onSecondaryContainer
+        MaterialTheme.colorScheme.secondary
     } else {
-        MaterialTheme.colorScheme.onPrimaryContainer
-    }
-    val borderColor = if (accentColor != null) {
-        accentColor.copy(alpha = 0.45f)
-    } else if (isLossless) {
-        MaterialTheme.colorScheme.secondary.copy(alpha = 0.4f)
-    } else {
-        MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+        MaterialTheme.colorScheme.onSurfaceVariant
     }
 
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(6.dp),
-        color = bgColor,
-        border = BorderStroke(0.75.dp, borderColor)
+        shape = RoundedCornerShape(4.dp),
+        color = bgColor
     ) {
         Text(
             text = format.label,
             style = MaterialTheme.typography.labelSmall,
             color = textColor,
             fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.5.dp)
         )
     }
 }
@@ -486,8 +482,8 @@ fun TrackRow(
                         style = MaterialTheme.typography.titleSmall,
                         color = if (isCurrentTrack) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier.weight(1f).basicMarquee()
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
                     )
                     if (metaVis.showFormatBitrate) {
                         FormatBadge(format = track.format)
@@ -513,8 +509,7 @@ fun TrackRow(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
-                    softWrap = false,
-                    modifier = Modifier.basicMarquee()
+                    overflow = TextOverflow.Ellipsis
                 )
             } else {
                 Text(
@@ -522,12 +517,7 @@ fun TrackRow(
                     style = MaterialTheme.typography.titleSmall,
                     color = if (isCurrentTrack) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
-                    softWrap = false,
-                    modifier = Modifier.basicMarquee(
-                        iterations = Int.MAX_VALUE,
-                        repeatDelayMillis = 1500,
-                        velocity = 30.dp
-                    )
+                    overflow = TextOverflow.Ellipsis
                 )
                 Spacer(modifier = Modifier.height(3.dp))
                 Row(
@@ -547,8 +537,8 @@ fun TrackRow(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier.weight(1f, fill = false).basicMarquee()
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
                     if (metaVis.showDuration) {
                         Text(
@@ -600,7 +590,7 @@ fun TrackRow(
                 }
 
             if (menuExpanded) {
-            DropdownMenu(
+            SonoraDropdownMenu(
                 expanded = menuExpanded,
                 onDismissRequest = { menuExpanded = false }
             ) {
@@ -755,8 +745,8 @@ fun MiniPlayerBar(
             .testTag("mini_player_bar"),
         shape = miniShape,
         color = customMiniBg ?: MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)),
-        tonalElevation = 6.dp
+        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
+        tonalElevation = 2.dp
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
@@ -772,35 +762,21 @@ fun MiniPlayerBar(
                     cornerRadius = cornerStyle.smallRadiusDp.dp,
                     modifier = Modifier.size(44.dp)
                 )
-                Spacer(modifier = Modifier.width(10.dp))
+                Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text(
-                            text = track.title,
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            softWrap = false,
-                            modifier = Modifier
-                                .weight(1f, fill = false)
-                                .basicMarquee(
-                                    iterations = Int.MAX_VALUE,
-                                    repeatDelayMillis = 1500,
-                                    velocity = 30.dp
-                                )
-                        )
-                        FormatBadge(format = track.format)
-                    }
+                    Text(
+                        text = track.title,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                     Text(
                         text = track.artist,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier.basicMarquee()
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
 
@@ -836,14 +812,24 @@ fun MiniPlayerBar(
                 }
             }
 
-            LinearProgressIndicator(
-                progress = { progress },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(2.5.dp),
-                color = if (track.format == AudioFormat.FLAC) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary,
-                trackColor = customTrackColor ?: MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
-            )
+                Surface(
+                    color = Color.Transparent,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    LinearProgressIndicator(
+                        progress = { progress },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 12.dp, end = 12.dp, bottom = 6.dp)
+                            .height(2.5.dp)
+                            .clip(CircleShape),
+                        color = if (track.format == AudioFormat.FLAC) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary,
+                        trackColor = customTrackColor ?: MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
+                        strokeCap = StrokeCap.Round,
+                        gapSize = 0.dp,
+                        drawStopIndicator = {}
+                    )
+                }
         }
     }
 }
@@ -885,11 +871,11 @@ fun TrackGridCard(
             isCurrentTrack -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f)
             else -> MaterialTheme.colorScheme.surfaceContainer
         },
-        border = BorderStroke(
-            width = if (isCurrentTrack || isSelected) 1.2.dp else 0.75.dp,
-            color = if (isCurrentTrack || isSelected) MaterialTheme.colorScheme.primary
-            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
-        ),
+        border = if (isCurrentTrack || isSelected) {
+            BorderStroke(1.2.dp, MaterialTheme.colorScheme.primary)
+        } else {
+            null
+        },
         modifier = modifier
             .fillMaxWidth()
             .clip(cardShape)
@@ -959,8 +945,7 @@ fun TrackGridCard(
                         fontWeight = FontWeight.SemiBold,
                         color = if (isCurrentTrack) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier.basicMarquee()
+                        overflow = TextOverflow.Ellipsis
                     )
                     val subtitle = buildString {
                         append(track.artist)
@@ -978,8 +963,7 @@ fun TrackGridCard(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier.basicMarquee()
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
 
@@ -998,7 +982,7 @@ fun TrackGridCard(
                                 modifier = Modifier.size(18.dp)
                             )
                         }
-                        DropdownMenu(
+                        SonoraDropdownMenu(
                             expanded = menuExpanded,
                             onDismissRequest = { menuExpanded = false }
                         ) {
@@ -1218,8 +1202,7 @@ fun BatchAddToPlaylistBottomSheet(
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
-                            softWrap = false,
-                            modifier = Modifier.basicMarquee()
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                     IconButton(
@@ -1233,10 +1216,12 @@ fun BatchAddToPlaylistBottomSheet(
                 }
                 Spacer(modifier = Modifier.height(14.dp))
 
-                OutlinedButton(
+                FilledTonalButton(
                     onClick = onCreateNewPlaylist,
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .heightIn(min = 48.dp)
                         .testTag("sheet_create_playlist_button")
                 ) {
                     Icon(Icons.Rounded.Add, contentDescription = null)
@@ -1302,12 +1287,7 @@ fun BatchAddToPlaylistBottomSheet(
                                             text = playlist.name,
                                             style = MaterialTheme.typography.titleSmall,
                                             maxLines = 1,
-                                            softWrap = false,
-                                            modifier = Modifier.basicMarquee(
-                                                iterations = Int.MAX_VALUE,
-                                                repeatDelayMillis = 1500,
-                                                velocity = 30.dp
-                                            )
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                         Text(
                                             text = statusLabel,
@@ -1515,10 +1495,8 @@ fun QueueLazyList(
                         isDragging -> draggingCardColor
                         else -> Color.Transparent
                     },
-                    border = if (isCurrent) {
-                        BorderStroke(1.dp, accentColor.copy(alpha = 0.5f))
-                    } else if (isDragging) {
-                        BorderStroke(1.dp, accentColor.copy(alpha = 0.7f))
+                    border = if (isDragging) {
+                        BorderStroke(0.5.dp, accentColor.copy(alpha = 0.55f))
                     } else null,
                     shadowElevation = if (isDragging) 6.dp else 0.dp,
                     modifier = Modifier
@@ -1589,12 +1567,7 @@ fun QueueLazyList(
                                 style = MaterialTheme.typography.titleSmall,
                                 color = if (isCurrent) accentColor else primaryTextColor,
                                 maxLines = 1,
-                                softWrap = false,
-                                modifier = Modifier.basicMarquee(
-                                    iterations = Int.MAX_VALUE,
-                                    repeatDelayMillis = 1500,
-                                    velocity = 30.dp
-                                )
+                                overflow = TextOverflow.Ellipsis
                             )
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -1606,8 +1579,7 @@ fun QueueLazyList(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = secondaryTextColor,
                                     maxLines = 1,
-                                    softWrap = false,
-                                    modifier = Modifier.basicMarquee()
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
@@ -1720,20 +1692,14 @@ fun TrackMetadataBottomSheet(
                         text = metadata?.title ?: track.title,
                         style = MaterialTheme.typography.titleMedium,
                         maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier.basicMarquee(
-                            iterations = Int.MAX_VALUE,
-                            repeatDelayMillis = 1500,
-                            velocity = 30.dp
-                        )
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = metadata?.artist ?: track.artist,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier.basicMarquee()
+                        overflow = TextOverflow.Ellipsis
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     FormatBadge(format = track.format)
@@ -1860,3 +1826,111 @@ private fun MetadataRow(
         )
     }
 }
+
+/**
+ * Shared borderless tonal pill replacing stock M3 FilterChip boxes across the app
+ * for a cohesive Obsidian Editorial surface hierarchy.
+ */
+@Composable
+fun SonoraFilterPill(
+    selected: Boolean,
+    onClick: () -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    leadingIcon: (@Composable () -> Unit)? = null,
+    selectedContainerColor: Color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+    selectedContentColor: Color = MaterialTheme.colorScheme.primary,
+    unselectedContainerColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    unselectedContentColor: Color = MaterialTheme.colorScheme.onSurfaceVariant
+) {
+    val containerColor = if (selected) selectedContainerColor else unselectedContainerColor
+    val contentColor = if (selected) selectedContentColor else unselectedContentColor
+    Surface(
+        onClick = onClick,
+        modifier = modifier.minimumInteractiveComponentSize(),
+        shape = RoundedCornerShape(10.dp),
+        color = containerColor,
+        contentColor = contentColor,
+        tonalElevation = 0.dp
+    ) {
+        Row(
+            modifier = Modifier
+                .heightIn(min = 36.dp)
+                .padding(horizontal = 13.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            if (leadingIcon != null) {
+                androidx.compose.runtime.CompositionLocalProvider(
+                    androidx.compose.material3.LocalContentColor provides contentColor
+                ) {
+                    leadingIcon()
+                }
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                color = contentColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+/**
+ * Shared borderless tonal circular icon action preserving 48.dp touch target.
+ */
+@Composable
+fun SonoraCircleIconButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    contentColor: Color = MaterialTheme.colorScheme.onSurface,
+    enabled: Boolean = true,
+    visualSize: Dp = 42.dp,
+    content: @Composable () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .size(visualSize),
+        shape = CircleShape,
+        color = containerColor,
+        contentColor = contentColor
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            content()
+        }
+    }
+}
+
+/**
+ * Shared Obsidian Editorial dropdown menu giving every overflow/options menu
+ * across the app a consistent shape, tonal surface, elevation, and hairline border.
+ */
+@Composable
+fun SonoraDropdownMenu(
+    expanded: Boolean,
+    onDismissRequest: () -> Unit,
+    modifier: Modifier = Modifier,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    border: BorderStroke = BorderStroke(0.5.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)),
+    content: @Composable ColumnScope.() -> Unit
+) {
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismissRequest,
+        shape = RoundedCornerShape(16.dp),
+        containerColor = containerColor,
+        tonalElevation = 0.dp,
+        shadowElevation = 8.dp,
+        border = border,
+        modifier = modifier,
+        content = content
+    )
+}
+

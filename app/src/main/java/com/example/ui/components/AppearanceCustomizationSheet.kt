@@ -55,13 +55,11 @@ import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -97,6 +95,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -401,7 +400,7 @@ fun AppearanceCustomizationSheet(
                         key = { it.name },
                         contentType = { "studio_section" }
                     ) { section ->
-                        FilterChip(
+                        SonoraFilterPill(
                             selected = false,
                             onClick = {
                                 val targetY = sectionOffsets[section] ?: 0
@@ -409,7 +408,7 @@ fun AppearanceCustomizationSheet(
                                     scrollState.animateScrollTo(targetY)
                                 }
                             },
-                            label = { Text(stringResource(section.labelRes), maxLines = 1) },
+                            label = stringResource(section.labelRes),
                             modifier = Modifier.testTag("studio_jump_${section.name.lowercase()}")
                         )
                     }
@@ -440,7 +439,7 @@ fun AppearanceCustomizationSheet(
                     Surface(
                         shape = previewCardShape,
                         color = MaterialTheme.colorScheme.background,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)),
+                        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("appearance_live_preview")
@@ -453,8 +452,8 @@ fun AppearanceCustomizationSheet(
                                 shape = RoundedCornerShape(effectiveConfig.cornerStyle.controlRadiusDp.dp),
                                 color = previewMiniBg,
                                 border = BorderStroke(
-                                    1.dp,
-                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                                    0.5.dp,
+                                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
                                 )
                             ) {
                                 Row(
@@ -492,8 +491,7 @@ fun AppearanceCustomizationSheet(
                                                 4.5f
                                             ),
                                             maxLines = 1,
-                                            softWrap = false,
-                                            modifier = Modifier.basicMarquee()
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
@@ -523,8 +521,7 @@ fun AppearanceCustomizationSheet(
                                                     3.5f
                                                 ),
                                                 maxLines = 1,
-                                                softWrap = false,
-                                                modifier = Modifier.basicMarquee()
+                                                overflow = TextOverflow.Ellipsis
                                             )
                                         }
                                     }
@@ -620,7 +617,7 @@ fun AppearanceCustomizationSheet(
                         ) {
                             UiThemeMode.entries.forEach { mode ->
                                 val selected = effectiveConfig.themeMode == mode
-                                FilterChip(
+                                SonoraFilterPill(
                                     selected = selected,
                                     onClick = {
                                         if (onSelectUiThemeMode != null) {
@@ -629,12 +626,7 @@ fun AppearanceCustomizationSheet(
                                             commitConfig(effectiveConfig.copy(themeMode = mode))
                                         }
                                     },
-                                    label = {
-                                        Text(
-                                            text = stringResource(mode.labelRes),
-                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
-                                        )
-                                    },
+                                    label = stringResource(mode.labelRes),
                                     modifier = Modifier.testTag("theme_mode_chip_${mode.name.lowercase()}")
                                 )
                             }
@@ -677,7 +669,7 @@ fun AppearanceCustomizationSheet(
                         ) {
                             items(ThemePreset.entries, key = { it.name }, contentType = { "theme_preset" }) { preset ->
                                 val isSelected = effectiveConfig.preset == preset
-                                FilterChip(
+                                SonoraFilterPill(
                                     selected = isSelected,
                                     onClick = {
                                         if (preset != ThemePreset.CUSTOM) {
@@ -718,16 +710,9 @@ fun AppearanceCustomizationSheet(
                                             )
                                         }
                                     },
-                                    label = {
-                                        Text(
-                                            text = stringResource(preset.labelRes),
-                                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
-                                        )
-                                    },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
-                                    ),
+                                    label = stringResource(preset.labelRes),
+                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    selectedContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                                     modifier = Modifier.testTag("theme_preset_${preset.name.lowercase()}")
                                 )
                             }
@@ -762,7 +747,7 @@ fun AppearanceCustomizationSheet(
                                         effectiveConfig.sliderTrackArgb ?: 0xFF64748BL
                                     }
                                 }
-                                FilterChip(
+                                SonoraFilterPill(
                                     selected = isSlotSelected,
                                     onClick = { selectedTarget = target },
                                     leadingIcon = {
@@ -771,14 +756,12 @@ fun AppearanceCustomizationSheet(
                                                 .size(14.dp)
                                                 .clip(CircleShape)
                                                 .background(Color(slotArgb.toInt()))
-                                                .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                                                .border(0.75.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f), CircleShape)
                                         )
                                     },
-                                    label = { Text(stringResource(target.labelRes)) },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
-                                    ),
+                                    label = stringResource(target.labelRes),
+                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    selectedContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                                     modifier = Modifier.testTag("color_slot_${target.name.lowercase()}")
                                 )
                             }
@@ -786,9 +769,8 @@ fun AppearanceCustomizationSheet(
 
                         // Interactive HSV Picker + Hex Input
                         Surface(
-                            shape = RoundedCornerShape(20.dp),
+                            shape = RoundedCornerShape(18.dp),
                             color = MaterialTheme.colorScheme.surfaceContainer,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(
@@ -838,7 +820,7 @@ fun AppearanceCustomizationSheet(
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        FilterChip(
+                                        SonoraFilterPill(
                                             selected = isAutoText,
                                             onClick = {
                                                 val updatedCustom = draftCustomColors.copy(textArgb = null)
@@ -866,7 +848,7 @@ fun AppearanceCustomizationSheet(
                                                     modifier = Modifier.size(16.dp)
                                                 )
                                             },
-                                            label = { Text(stringResource(R.string.label_auto_wcag)) },
+                                            label = stringResource(R.string.label_auto_wcag),
                                             modifier = Modifier.testTag("text_color_auto_wcag_chip")
                                         )
 
@@ -890,7 +872,7 @@ fun AppearanceCustomizationSheet(
                                     } else {
                                         effectiveConfig.sliderTrackArgb == null
                                     }
-                                    FilterChip(
+                                    SonoraFilterPill(
                                         selected = isAutoToken,
                                         onClick = {
                                             val next = if (selectedTarget == StudioColorTarget.MINI_PLAYER_BG) {
@@ -907,7 +889,7 @@ fun AppearanceCustomizationSheet(
                                                 modifier = Modifier.size(16.dp)
                                             )
                                         },
-                                        label = { Text(stringResource(R.string.label_auto_theme)) },
+                                        label = stringResource(R.string.label_auto_theme),
                                         modifier = Modifier.testTag("token_auto_chip_${selectedTarget.name.lowercase()}")
                                     )
                                 }
@@ -1063,10 +1045,10 @@ fun AppearanceCustomizationSheet(
                                 ) {
                                     UiFontFamily.entries.forEach { family ->
                                         val selected = effectiveConfig.fontFamily == family
-                                        FilterChip(
+                                        SonoraFilterPill(
                                             selected = selected,
                                             onClick = { commitConfig(effectiveConfig.copy(fontFamily = family)) },
-                                            label = { Text(stringResource(family.labelRes)) },
+                                            label = stringResource(family.labelRes),
                                             modifier = Modifier.testTag("font_family_${family.name.lowercase()}")
                                         )
                                     }
@@ -1166,10 +1148,10 @@ fun AppearanceCustomizationSheet(
                                 ) {
                                     UiCornerStyle.entries.forEach { corner ->
                                         val selected = effectiveConfig.cornerStyle == corner
-                                        FilterChip(
+                                        SonoraFilterPill(
                                             selected = selected,
                                             onClick = { commitConfig(effectiveConfig.copy(cornerStyle = corner)) },
-                                            label = { Text(stringResource(corner.labelRes)) },
+                                            label = stringResource(corner.labelRes),
                                             modifier = Modifier.testTag("corner_style_${corner.name.lowercase()}")
                                         )
                                     }
@@ -1188,7 +1170,7 @@ fun AppearanceCustomizationSheet(
                                 ) {
                                     UiIconStyle.entries.forEach { style ->
                                         val selected = effectiveConfig.iconStyle == style
-                                        FilterChip(
+                                        SonoraFilterPill(
                                             selected = selected,
                                             onClick = { commitConfig(effectiveConfig.copy(iconStyle = style)) },
                                             leadingIcon = {
@@ -1198,7 +1180,7 @@ fun AppearanceCustomizationSheet(
                                                     modifier = Modifier.size(16.dp)
                                                 )
                                             },
-                                            label = { Text(stringResource(style.labelRes)) },
+                                            label = stringResource(style.labelRes),
                                             modifier = Modifier.testTag("icon_style_${style.name.lowercase()}")
                                         )
                                     }
@@ -1240,10 +1222,10 @@ fun AppearanceCustomizationSheet(
                                 ) {
                                     LibraryViewMode.entries.forEach { mode ->
                                         val selected = effectiveConfig.libraryViewMode == mode
-                                        FilterChip(
+                                        SonoraFilterPill(
                                             selected = selected,
                                             onClick = { commitConfig(effectiveConfig.copy(libraryViewMode = mode)) },
-                                            label = { Text(stringResource(mode.labelRes)) },
+                                            label = stringResource(mode.labelRes),
                                             modifier = Modifier.testTag("library_view_${mode.name.lowercase()}")
                                         )
                                     }
@@ -1431,10 +1413,10 @@ fun AppearanceCustomizationSheet(
                                 ) {
                                     NowPlayingArtworkStyle.entries.forEach { style ->
                                         val selected = effectiveConfig.artworkStyle == style
-                                        FilterChip(
+                                        SonoraFilterPill(
                                             selected = selected,
                                             onClick = { commitConfig(effectiveConfig.copy(artworkStyle = style)) },
-                                            label = { Text(stringResource(style.labelRes)) },
+                                            label = stringResource(style.labelRes),
                                             modifier = Modifier.testTag("artwork_style_${style.name.lowercase()}")
                                         )
                                     }
@@ -1453,10 +1435,10 @@ fun AppearanceCustomizationSheet(
                                 ) {
                                     NowPlayingProgressStyle.entries.forEach { style ->
                                         val selected = effectiveConfig.progressStyle == style
-                                        FilterChip(
+                                        SonoraFilterPill(
                                             selected = selected,
                                             onClick = { commitConfig(effectiveConfig.copy(progressStyle = style)) },
-                                            label = { Text(stringResource(style.labelRes)) },
+                                            label = stringResource(style.labelRes),
                                             modifier = Modifier.testTag("progress_style_${style.name.lowercase()}")
                                         )
                                     }
@@ -1553,8 +1535,9 @@ fun AppearanceCustomizationSheet(
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     if (onExportThemeJson != null) {
-                                        OutlinedButton(
+                                        FilledTonalButton(
                                             onClick = onExportThemeJson,
+                                            shape = RoundedCornerShape(12.dp),
                                             modifier = Modifier.testTag("theme_export_json_button")
                                         ) {
                                             Icon(Icons.Rounded.FileUpload, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -1563,8 +1546,9 @@ fun AppearanceCustomizationSheet(
                                         }
                                     }
                                     if (onImportThemeJsonFile != null) {
-                                        OutlinedButton(
+                                        FilledTonalButton(
                                             onClick = onImportThemeJsonFile,
+                                            shape = RoundedCornerShape(12.dp),
                                             modifier = Modifier.testTag("theme_import_json_button")
                                         ) {
                                             Icon(Icons.Rounded.FileDownload, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -1572,12 +1556,13 @@ fun AppearanceCustomizationSheet(
                                             Text(stringResource(R.string.label_import_theme))
                                         }
                                     }
-                                    OutlinedButton(
+                                    FilledTonalButton(
                                         onClick = {
                                             val exported = UiCustomizationJson.exportJson(effectiveConfig)
                                             clipboardManager.setText(AnnotatedString(exported))
                                             copiedJsonFeedback = true
                                         },
+                                        shape = RoundedCornerShape(12.dp),
                                         modifier = Modifier.testTag("theme_copy_json_button")
                                     ) {
                                         Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -1589,12 +1574,13 @@ fun AppearanceCustomizationSheet(
                                             )
                                         )
                                     }
-                                    OutlinedButton(
+                                    FilledTonalButton(
                                         onClick = {
                                             pasteJsonInput = ""
                                             pasteJsonError = null
                                             showPasteJsonDialog = true
                                         },
+                                        shape = RoundedCornerShape(12.dp),
                                         modifier = Modifier.testTag("theme_paste_json_button")
                                     ) {
                                         Icon(Icons.Rounded.ContentPaste, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -1611,18 +1597,20 @@ fun AppearanceCustomizationSheet(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        OutlinedButton(
+                        FilledTonalButton(
                             onClick = onResetToDefaults,
+                            shape = RoundedCornerShape(12.dp),
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("appearance_reset_defaults_button")
                         ) {
                             Icon(Icons.Rounded.RestartAlt, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(stringResource(R.string.label_reset_theme), maxLines = 1, softWrap = false, modifier = Modifier.basicMarquee())
+                            Text(stringResource(R.string.label_reset_theme), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         Button(
                             onClick = onDismiss,
+                            shape = RoundedCornerShape(12.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = MaterialTheme.colorScheme.primary,
                                 contentColor = MaterialTheme.colorScheme.onPrimary

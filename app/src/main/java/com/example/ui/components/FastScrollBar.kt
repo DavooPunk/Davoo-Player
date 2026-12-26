@@ -2,7 +2,7 @@
 
 package com.example.ui.components
 
-import androidx.compose.foundation.basicMarquee
+import androidx.compose.ui.text.style.TextOverflow
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -186,8 +186,7 @@ private fun FastScroller(
                     color = onPrimaryColor,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
-                    softWrap = false,
-                    modifier = Modifier.basicMarquee()
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }

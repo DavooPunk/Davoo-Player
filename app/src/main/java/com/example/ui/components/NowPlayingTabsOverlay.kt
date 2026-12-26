@@ -11,9 +11,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -55,8 +53,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -75,6 +73,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.ai.LyricsDisplayMode
 import com.example.ai.LyricsTranslationLanguage
@@ -266,20 +265,14 @@ fun NowPlayingTabsOverlay(
                             fontWeight = FontWeight.Bold,
                             color = palette.primaryFg,
                             maxLines = 1,
-                            softWrap = false,
-                            modifier = Modifier.basicMarquee(
-                                iterations = Int.MAX_VALUE,
-                                repeatDelayMillis = 1500,
-                                velocity = 30.dp
-                            )
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = track.artist,
                             style = MaterialTheme.typography.bodySmall,
                             color = palette.secondaryFg,
                             maxLines = 1,
-                            softWrap = false,
-                            modifier = Modifier.basicMarquee()
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
 
@@ -294,16 +287,11 @@ fun NowPlayingTabsOverlay(
                             val selected = activeTab == tab
                             Surface(
                                 onClick = { onSelectTab(tab) },
-                                shape = RoundedCornerShape(100.dp),
+                                shape = RoundedCornerShape(10.dp),
                                 color = if (selected) {
-                                    palette.accentColor.copy(alpha = 0.24f)
+                                    palette.accentColor.copy(alpha = 0.22f)
                                 } else {
-                                    Color.Transparent
-                                },
-                                border = if (selected) {
-                                    BorderStroke(1.dp, palette.accentColor.copy(alpha = 0.55f))
-                                } else {
-                                    BorderStroke(1.dp, palette.primaryFg.copy(alpha = 0.14f))
+                                    palette.primaryFg.copy(alpha = 0.06f)
                                 },
                                 modifier = Modifier
                                     .weight(1f)
@@ -405,20 +393,14 @@ fun NowPlayingTabsOverlay(
                         fontWeight = FontWeight.Bold,
                         color = palette.primaryFg,
                         maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier.basicMarquee(
-                            iterations = Int.MAX_VALUE,
-                            repeatDelayMillis = 1500,
-                            velocity = 30.dp
-                        )
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = track.artist,
                         style = MaterialTheme.typography.bodySmall,
                         color = palette.secondaryFg,
                         maxLines = 1,
-                        softWrap = false,
-                        modifier = Modifier.basicMarquee()
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
                 Surface(
@@ -470,16 +452,11 @@ fun NowPlayingTabsOverlay(
                     val selected = activeTab == tab
                     Surface(
                         onClick = { onSelectTab(tab) },
-                        shape = RoundedCornerShape(100.dp),
+                        shape = RoundedCornerShape(10.dp),
                         color = if (selected) {
-                            palette.accentColor.copy(alpha = 0.24f)
+                            palette.accentColor.copy(alpha = 0.22f)
                         } else {
-                            Color.Transparent
-                        },
-                        border = if (selected) {
-                            BorderStroke(1.dp, palette.accentColor.copy(alpha = 0.55f))
-                        } else {
-                            BorderStroke(1.dp, palette.primaryFg.copy(alpha = 0.14f))
+                            palette.primaryFg.copy(alpha = 0.06f)
                         },
                         modifier = Modifier
                             .weight(1f)
@@ -700,9 +677,8 @@ private fun NowPlayingInfoTabBody(
     ) {
         item(key = "info_audio_summary_card", contentType = "info_card") {
             Surface(
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(16.dp),
                 color = palette.panelSurfaceBg,
-                border = BorderStroke(1.dp, palette.accentColor.copy(alpha = 0.35f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
@@ -744,45 +720,54 @@ private fun NowPlayingInfoTabBody(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     if (onEditTags != null) {
-                        OutlinedButton(
+                        FilledTonalButton(
                             onClick = { onEditTags(track) },
-                            border = BorderStroke(1.dp, palette.accentColor.copy(alpha = 0.45f)),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.primaryFg),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = palette.accentColor.copy(alpha = 0.18f),
+                                contentColor = palette.primaryFg
+                            ),
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("info_tab_edit_tags_button")
                         ) {
                             Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(stringResource(R.string.label_tags), maxLines = 1)
+                            Text(stringResource(R.string.label_tags), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                     if (onOpenArtist != null && resolvedArtist.isNotBlank()) {
-                        OutlinedButton(
+                        FilledTonalButton(
                             onClick = { onOpenArtist(resolvedArtist) },
-                            border = BorderStroke(1.dp, palette.primaryFg.copy(alpha = 0.25f)),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.primaryFg),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = palette.primaryFg.copy(alpha = 0.09f),
+                                contentColor = palette.primaryFg
+                            ),
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("info_tab_artist_button")
                         ) {
                             Icon(Icons.Rounded.Person, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(stringResource(R.string.label_artist), maxLines = 1)
+                            Text(stringResource(R.string.label_artist), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                     if (onOpenAlbum != null && resolvedAlbum.isNotBlank()) {
-                        OutlinedButton(
+                        FilledTonalButton(
                             onClick = { onOpenAlbum(resolvedAlbum) },
-                            border = BorderStroke(1.dp, palette.primaryFg.copy(alpha = 0.25f)),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.primaryFg),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = palette.primaryFg.copy(alpha = 0.09f),
+                                contentColor = palette.primaryFg
+                            ),
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("info_tab_album_button")
                         ) {
                             Icon(Icons.Rounded.Album, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(stringResource(R.string.label_album), maxLines = 1)
+                            Text(stringResource(R.string.label_album), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }

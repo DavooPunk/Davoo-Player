@@ -107,7 +107,7 @@ class ArtistInfoRepository(context: Context) {
     private fun requestJson(url: String): JSONObject? {
         val request = Request.Builder()
             .url(url)
-            .header("User-Agent", "DavooPlayer/2.3.1 (https://github.com/DavooPunk/Davoo-Player)")
+            .header("User-Agent", "DavooPlayer/2.3.2 (https://github.com/DavooPunk/Davoo-Player)")
             .get()
             .build()
         return try {
@@ -127,7 +127,7 @@ class ArtistInfoRepository(context: Context) {
         if (uri.scheme != "https") return false
         val request = Request.Builder()
             .url(url)
-            .header("User-Agent", "DavooPlayer/2.3.1 (https://github.com/DavooPunk/Davoo-Player)")
+            .header("User-Agent", "DavooPlayer/2.3.2 (https://github.com/DavooPunk/Davoo-Player)")
             .get()
             .build()
         return runCatching {

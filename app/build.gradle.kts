@@ -30,8 +30,8 @@ android {
     applicationId = "com.aistudio.sonoramusic.vfkcrq"
     minSdk = 24
     targetSdk = 36
-    versionCode = 20
-    versionName = "2.3.1"
+    versionCode = 21
+    versionName = "2.3.2"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -142,3 +142,15 @@ val copyPlayDebugApkForPreview =
 tasks.matching { it.name == "assemblePlayDebug" }.configureEach {
   finalizedBy(copyPlayDebugApkForPreview)
 }
+
+tasks
+  .matching {
+    it.name == "processPlayDebugGoogleServices" || it.name == "processPlayReleaseGoogleServices"
+  }
+  .configureEach {
+    val googleServicesFile = layout.projectDirectory.file("google-services.json").asFile
+    onlyIf {
+      googleServicesFile.exists() &&
+        googleServicesFile.readText().contains("\"com.davooplayer.app\"")
+    }
+  }

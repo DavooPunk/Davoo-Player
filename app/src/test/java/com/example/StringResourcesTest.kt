@@ -17,6 +17,6 @@ class StringResourcesTest {
 
         assertEquals("You don't have any custom playlists yet.", context.getString(R.string.empty_custom_playlists))
         assertEquals("Couldn't open the write permission request", context.getString(R.string.label_write_permission_request_failed))
-        assertEquals("You're on the latest version (v2.3.1)", context.getString(R.string.message_app_up_to_date, "2.3.1"))
+        assertEquals("You're on the latest version (v2.3.2)", context.getString(R.string.message_app_up_to_date, "2.3.2"))
     }
 }

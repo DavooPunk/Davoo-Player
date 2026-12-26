@@ -8,8 +8,6 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.scrollBy
@@ -65,15 +63,15 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import com.example.ui.components.SonoraDropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -107,6 +105,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.window.Dialog
@@ -158,21 +157,18 @@ fun PlaylistsScreen(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = stringResource(R.string.label_playlist_curated),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Text(
                         text = stringResource(R.string.label_playlists_count, playlists.size),
-                        style = MaterialTheme.typography.headlineMedium
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold
                     )
                 }
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    OutlinedButton(
+                    FilledTonalButton(
                         onClick = onImportM3u,
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.testTag("import_m3u_button")
                     ) {
                         Icon(Icons.Rounded.FileUpload, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -183,7 +179,6 @@ fun PlaylistsScreen(
                         onClick = onOpenGlobalSearch,
                         shape = CircleShape,
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
                             .testTag("header_search_button")
@@ -195,7 +190,8 @@ fun PlaylistsScreen(
                             Icon(
                                 imageVector = Icons.Rounded.Search,
                                 contentDescription = stringResource(R.string.action_global_search),
-                                tint = MaterialTheme.colorScheme.onSurface
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(21.dp)
                             )
                         }
                     }
@@ -234,26 +230,20 @@ fun PlaylistsScreen(
                                     onClick = { onSmartPlaylistClick(type) },
                                     shape = RoundedCornerShape(16.dp),
                                     color = MaterialTheme.colorScheme.surfaceContainer,
-                                    border = BorderStroke(1.dp, tint.copy(alpha = 0.3f)),
                                     modifier = Modifier
                                         .width(168.dp)
                                         .testTag("smart_playlist_${type.name.lowercase()}")
                                 ) {
                                     Column(
-                                        modifier = Modifier.padding(12.dp),
+                                        modifier = Modifier.padding(14.dp),
                                         verticalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
-                                        Icon(icon, contentDescription = null, tint = tint)
+                                        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
                                         Text(
                                             text = stringResource(type.titleRes),
                                             style = MaterialTheme.typography.titleSmall,
                                             maxLines = 1,
-                                            softWrap = false,
-                                            modifier = Modifier.basicMarquee(
-                                                iterations = Int.MAX_VALUE,
-                                                repeatDelayMillis = 1500,
-                                                velocity = 30.dp
-                                            )
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                         Text(
                                             text = stringResource(R.string.label_song_count_plain, count),
@@ -350,12 +340,7 @@ fun PlaylistsScreen(
                                     text = playlist.name,
                                     style = MaterialTheme.typography.titleMedium,
                                     maxLines = 1,
-                                    softWrap = false,
-                                    modifier = Modifier.basicMarquee(
-                                        iterations = Int.MAX_VALUE,
-                                        repeatDelayMillis = 1500,
-                                        velocity = 30.dp
-                                    )
+                                    overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
                                     text = stringResource(
@@ -366,8 +351,7 @@ fun PlaylistsScreen(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
-                                    softWrap = false,
-                                    modifier = Modifier.basicMarquee()
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
@@ -419,12 +403,7 @@ fun SmartPlaylistDetailScreen(
                 Text(
                     text = stringResource(type.titleRes),
                     maxLines = 1,
-                    softWrap = false,
-                    modifier = Modifier.basicMarquee(
-                        iterations = Int.MAX_VALUE,
-                        repeatDelayMillis = 1500,
-                        velocity = 30.dp
-                    )
+                    overflow = TextOverflow.Ellipsis
                 )
             },
             navigationIcon = {
@@ -473,15 +452,17 @@ fun SmartPlaylistDetailScreen(
                             Button(
                                 onClick = { onPlayTracks(tracks, 0) },
                                 enabled = tracks.isNotEmpty(),
+                                shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Icon(Icons.Rounded.PlayArrow, contentDescription = null)
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(stringResource(R.string.action_play))
                             }
-                            OutlinedButton(
+                            FilledTonalButton(
                                 onClick = { onShuffleTracks(tracks) },
                                 enabled = tracks.isNotEmpty(),
+                                shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Icon(Icons.Rounded.Shuffle, contentDescription = null)
@@ -834,12 +815,7 @@ fun PlaylistDetailScreen(
                 Text(
                     text = playlist?.name ?: stringResource(R.string.label_playlist),
                     maxLines = 1,
-                    softWrap = false,
-                    modifier = Modifier.basicMarquee(
-                        iterations = Int.MAX_VALUE,
-                        repeatDelayMillis = 1500,
-                        velocity = 30.dp
-                    )
+                    overflow = TextOverflow.Ellipsis
                 )
             },
             navigationIcon = {
@@ -877,7 +853,7 @@ fun PlaylistDetailScreen(
                     ) {
                         Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.label_more_actions))
                     }
-                    DropdownMenu(
+                    SonoraDropdownMenu(
                         expanded = overflowMenuExpanded,
                         onDismissRequest = { overflowMenuExpanded = false }
                     ) {
@@ -927,8 +903,7 @@ fun PlaylistDetailScreen(
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 tonalElevation = 6.dp,
-                shadowElevation = 4.dp,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                shadowElevation = 2.dp,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("playlist_selection_bar")
@@ -1121,12 +1096,7 @@ fun PlaylistDetailScreen(
                             style = MaterialTheme.typography.headlineSmall,
                             textAlign = TextAlign.Center,
                             maxLines = 1,
-                            softWrap = false,
-                            modifier = Modifier.basicMarquee(
-                                iterations = Int.MAX_VALUE,
-                                repeatDelayMillis = 1500,
-                                velocity = 30.dp
-                            )
+                            overflow = TextOverflow.Ellipsis
                         )
                         if (playlist.description.isNotBlank()) {
                             Text(
@@ -1155,6 +1125,7 @@ fun PlaylistDetailScreen(
                             Button(
                                 onClick = { onPlayTracks(playlist.tracks, 0) },
                                 enabled = playlist.tracks.isNotEmpty(),
+                                shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier
                                     .weight(1f)
                                     .testTag("playlist_play_button")
@@ -1163,9 +1134,10 @@ fun PlaylistDetailScreen(
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text(stringResource(R.string.action_play))
                             }
-                            OutlinedButton(
+                            FilledTonalButton(
                                 onClick = { onShuffleTracks(playlist.tracks) },
                                 enabled = playlist.tracks.isNotEmpty(),
+                                shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier
                                     .weight(1f)
                                     .testTag("playlist_shuffle_button")
@@ -1176,8 +1148,9 @@ fun PlaylistDetailScreen(
                             }
                         }
 
-                        OutlinedButton(
+                        FilledTonalButton(
                             onClick = { showAddTracksSheet = true },
+                            shape = RoundedCornerShape(12.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("playlist_add_tracks_button")
@@ -1739,12 +1712,7 @@ private fun BatchAddTracksSheet(
                                             text = track.title,
                                             style = MaterialTheme.typography.titleSmall,
                                             maxLines = 1,
-                                            softWrap = false,
-                                            modifier = Modifier.basicMarquee(
-                                                iterations = Int.MAX_VALUE,
-                                                repeatDelayMillis = 1500,
-                                                velocity = 30.dp
-                                            )
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
@@ -1756,8 +1724,7 @@ private fun BatchAddTracksSheet(
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 maxLines = 1,
-                                                softWrap = false,
-                                                modifier = Modifier.basicMarquee()
+                                                overflow = TextOverflow.Ellipsis
                                             )
                                         }
                                     }

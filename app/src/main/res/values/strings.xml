@@ -327,6 +327,11 @@
     <string name="label_open_source_license">Open-source license (MIT)</string>
     <string name="label_visual_rights">Visual assets and font rights</string>
     <string name="label_changelog">Changelog</string>
+    <string name="changelog_232_version">v2.3.2 (Build 21)</string>
+    <string name="changelog_232_visual_parity">Unified visual identity across the app: borderless tonal filter pills, consistent rounded buttons, crisp hairline dividers and calmer text without unnecessary marquee.</string>
+    <string name="changelog_232_options_menus">Redesigned Options screen and overflow menus: editorial section headers, tonal icon badges, aligned hairlines and a shared surface style for every contextual menu.</string>
+    <string name="changelog_232_lyrics_mini">Visual fixes in Lyrics, mini-player and About: matched Download Lyrics button shape, intact mini-player bottom edge and improved scroll spacing inside About and Changelog.</string>
+    <string name="changelog_232_performance">Performance optimizations: virtualized About and Changelog scrolling, memoized album and collection category lookups to avoid redundant recompositions and smoother list scrolling.</string>
     <string name="changelog_231_version">v2.3.1 (Build 20)</string>
     <string name="changelog_231_categories">Category playback and smart skipping: unified album, artist, genre, folder and playlist contexts, with automatic and manual category changes.</string>
     <string name="changelog_231_shuffle">Five shuffle modes: off, all tracks, songs, categories, or songs and categories, with improved queue planning.</string>

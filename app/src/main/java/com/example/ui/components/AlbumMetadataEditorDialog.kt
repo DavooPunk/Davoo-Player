@@ -31,7 +31,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -349,10 +349,10 @@ fun AlbumMetadataEditorDialog(
             }
         },
         dismissButton = {
-            OutlinedButton(
+            FilledTonalButton(
                 onClick = onDismiss,
                 enabled = !isSaving,
-                shape = RoundedCornerShape(14.dp)
+                shape = RoundedCornerShape(12.dp)
             ) {
                 Text(stringResource(R.string.action_cancel))
             }

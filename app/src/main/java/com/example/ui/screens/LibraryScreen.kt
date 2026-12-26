@@ -43,8 +43,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import com.example.ui.components.SonoraDropdownMenu
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -181,7 +181,7 @@ fun LibraryScreen(
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 tonalElevation = 4.dp,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("library_selection_bar")
@@ -304,7 +304,7 @@ fun LibraryScreen(
                                 else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
                             )
                         }
-                        DropdownMenu(
+                        SonoraDropdownMenu(
                             expanded = batchMoreExpanded,
                             onDismissRequest = { batchMoreExpanded = false }
                         ) {
@@ -356,12 +356,6 @@ fun LibraryScreen(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = stringResource(R.string.label_app_name_caps),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Text(
                     text = stringResource(R.string.label_artist_collection),
                     style = MaterialTheme.typography.headlineMedium,
                     color = MaterialTheme.colorScheme.onSurface,
@@ -395,14 +389,13 @@ fun LibraryScreen(
             }
 
             Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Surface(
                     onClick = onOpenGlobalSearch,
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
                         .testTag("header_search_button")
@@ -414,7 +407,8 @@ fun LibraryScreen(
                         Icon(
                             imageVector = UiIconProvider.search(iconStyle),
                             contentDescription = stringResource(R.string.action_global_search),
-                            tint = MaterialTheme.colorScheme.onSurface
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(21.dp)
                         )
                     }
                 }
@@ -423,7 +417,6 @@ fun LibraryScreen(
                     onClick = onOpenSettings,
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
                         .testTag("library_settings_button")
@@ -435,7 +428,8 @@ fun LibraryScreen(
                         Icon(
                             imageVector = UiIconProvider.settings(iconStyle),
                             contentDescription = stringResource(R.string.action_more_options),
-                            tint = MaterialTheme.colorScheme.onSurface
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(21.dp)
                         )
                     }
                 }
@@ -466,7 +460,7 @@ fun LibraryScreen(
                                 .testTag("audio_permission_card"),
                             shape = RoundedCornerShape(20.dp),
                             color = MaterialTheme.colorScheme.surfaceContainer,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f))
+                            border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
                         ) {
                             Column(
                                 modifier = Modifier.padding(18.dp),
@@ -497,14 +491,16 @@ fun LibraryScreen(
                                 ) {
                                     Button(
                                         onClick = onRequestPermission,
+                                        shape = RoundedCornerShape(12.dp),
                                         modifier = Modifier
                                             .weight(1f)
                                             .testTag("grant_audio_permission_button")
                                     ) {
                                         Text(stringResource(R.string.permission_grant))
                                     }
-                                    OutlinedButton(
+                                    FilledTonalButton(
                                         onClick = onImportFiles,
+                                        shape = RoundedCornerShape(12.dp),
                                         modifier = Modifier
                                             .weight(1f)
                                             .testTag("import_files_fallback_button")
@@ -527,21 +523,25 @@ fun LibraryScreen(
                             ) {
                                 Button(
                                     onClick = { onPlayTrack(uiState.filteredTracks, 0) },
+                                    shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier
                                         .weight(1f)
+                                        .height(48.dp)
                                         .testTag("play_all_button")
                                 ) {
-                                    Icon(Icons.Rounded.PlayArrow, contentDescription = null)
+                                    Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(stringResource(R.string.action_play))
                                 }
-                                OutlinedButton(
+                                FilledTonalButton(
                                     onClick = { onShuffleAll(uiState.filteredTracks) },
+                                    shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier
                                         .weight(1f)
+                                        .height(48.dp)
                                         .testTag("shuffle_all_button")
                                 ) {
-                                    Icon(Icons.Rounded.Shuffle, contentDescription = null)
+                                    Icon(Icons.Rounded.Shuffle, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(stringResource(R.string.action_shuffle_all))
                                 }
@@ -570,7 +570,7 @@ fun LibraryScreen(
                                         )
                                     }
 
-                                    DropdownMenu(
+                                    SonoraDropdownMenu(
                                         expanded = sortMenuExpanded,
                                         onDismissRequest = { sortMenuExpanded = false }
                                     ) {

@@ -6,8 +6,6 @@ import com.example.R
 import androidx.compose.ui.res.stringResource
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateContentSize
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -52,15 +50,13 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import com.example.ui.components.SonoraDropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -98,6 +94,7 @@ import androidx.compose.runtime.Immutable
 import com.example.model.AlbumGroup
 import com.example.model.ArtistGroup
 import com.example.model.AudioFormat
+import com.example.ui.components.SonoraFilterPill
 import com.example.model.AudioTrack
 import com.example.model.CollectionLayoutPreferences
 import com.example.model.CollectionTab
@@ -231,25 +228,28 @@ fun AlbumsScreen(
     if (activeDrilldown != null) {
         BackHandler { activeDrilldownKey = null }
         val detail = activeDrilldown
-        val drilldownCategories = when (activeDrilldownKey?.source) {
-            DrilldownSource.ARTIST -> {
-                val artistTracks = detail.tracks.mapTo(HashSet()) { it.id }
-                albums.filter { album -> album.tracks.any { it.id in artistTracks } }
-                    .map { album ->
-                        PlaybackCategory(
-                            id = "artist-album:${album.artist}:${album.albumName}",
-                            title = album.albumName,
-                            tracks = orderTracksByDiscAndTrack(album.tracks)
-                        )
-                    }
+        val drilldownSource = activeDrilldownKey?.source
+        val drilldownCategories = remember(drilldownSource, detail, albums, genres, folders) {
+            when (drilldownSource) {
+                DrilldownSource.ARTIST -> {
+                    val artistTracks = detail.tracks.mapTo(HashSet()) { it.id }
+                    albums.filter { album -> album.tracks.any { it.id in artistTracks } }
+                        .map { album ->
+                            PlaybackCategory(
+                                id = "artist-album:${album.artist}:${album.albumName}",
+                                title = album.albumName,
+                                tracks = orderTracksByDiscAndTrack(album.tracks)
+                            )
+                        }
+                }
+                DrilldownSource.GENRE -> genres.map { genre ->
+                    PlaybackCategory("genre:${genre.genreName}", genre.genreName, genre.tracks)
+                }
+                DrilldownSource.FOLDER -> folders.filterNot { it.isExcluded }.map { folder ->
+                    PlaybackCategory("folder:${folder.folderName}", folder.folderName, folder.tracks)
+                }
+                null -> emptyList()
             }
-            DrilldownSource.GENRE -> genres.map { genre ->
-                PlaybackCategory("genre:${genre.genreName}", genre.genreName, genre.tracks)
-            }
-            DrilldownSource.FOLDER -> folders.filterNot { it.isExcluded }.map { folder ->
-                PlaybackCategory("folder:${folder.folderName}", folder.folderName, folder.tracks)
-            }
-            null -> emptyList()
         }
         val drilldownCategoryType = when (activeDrilldownKey?.source) {
             DrilldownSource.ARTIST -> PlaybackCategoryType.ARTIST_ALBUM
@@ -271,7 +271,11 @@ fun AlbumsScreen(
             TopAppBar(
                 title = {
                     Column {
-                        Text(detail.title, maxLines = 1, softWrap = false, modifier = Modifier.basicMarquee())
+                        Text(
+                            text = detail.title,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                         Text(
                             text = detail.subtitle,
                             style = MaterialTheme.typography.bodySmall,
@@ -306,14 +310,16 @@ fun AlbumsScreen(
                         ) {
                             Button(
                                 onClick = { onPlayTracksWithContext(detail.tracks, 0, drilldownContext) },
+                                shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Icon(Icons.Rounded.PlayArrow, contentDescription = null)
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(stringResource(R.string.action_play))
                             }
-                            OutlinedButton(
+                            FilledTonalButton(
                                 onClick = { onShuffleTracksWithContext(detail.tracks, drilldownContext) },
+                                shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Icon(Icons.Rounded.Shuffle, contentDescription = null)
@@ -366,11 +372,6 @@ fun AlbumsScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.label_collection_header),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary
-                )
                 val count = when (selectedTab) {
                     CollectionTab.ALBUMS -> albums.size
                     CollectionTab.ARTISTS -> artists.size
@@ -383,18 +384,18 @@ fun AlbumsScreen(
                         stringResource(selectedTab.labelRes),
                         count
                     ),
-                    style = MaterialTheme.typography.headlineMedium
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold
                 )
             }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Surface(
                     onClick = onOpenGlobalSearch,
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
                         .testTag("header_search_button")
@@ -406,7 +407,8 @@ fun AlbumsScreen(
                         Icon(
                             imageVector = Icons.Rounded.Search,
                             contentDescription = stringResource(R.string.action_global_search),
-                            tint = MaterialTheme.colorScheme.onSurface
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(21.dp)
                         )
                     }
                 }
@@ -414,7 +416,6 @@ fun AlbumsScreen(
                     onClick = onOpenSettings,
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
                         .testTag("albums_settings_button")
@@ -426,7 +427,8 @@ fun AlbumsScreen(
                         Icon(
                             imageVector = Icons.Rounded.Settings,
                             contentDescription = stringResource(R.string.action_more_options),
-                            tint = MaterialTheme.colorScheme.onSurface
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(21.dp)
                         )
                     }
                 }
@@ -440,14 +442,10 @@ fun AlbumsScreen(
         ) {
             items(CollectionTab.entries, key = { it.name }, contentType = { "collection_tab" }) { tab ->
                 val isSelected = selectedTab == tab
-                FilterChip(
+                SonoraFilterPill(
                     selected = isSelected,
                     onClick = { selectedTab = tab },
-                    label = { Text(stringResource(tab.labelRes)) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
-                        selectedLabelColor = MaterialTheme.colorScheme.primary
-                    ),
+                    label = stringResource(tab.labelRes),
                     modifier = Modifier.testTag("collection_tab_${tab.name.lowercase()}")
                 )
             }
@@ -506,14 +504,8 @@ fun AlbumsScreen(
                                             text = album.albumName,
                                             style = MaterialTheme.typography.titleMedium,
                                             maxLines = 1,
-                                            softWrap = false,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .basicMarquee(
-                                                    iterations = Int.MAX_VALUE,
-                                                    repeatDelayMillis = 1500,
-                                                    velocity = 30.dp
-                                                )
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.fillMaxWidth()
                                         )
                                         val albumMetaParts = buildList {
                                             if (album.artist.isNotBlank()) add(album.artist)
@@ -525,8 +517,7 @@ fun AlbumsScreen(
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 1,
-                                            softWrap = false,
-                                            modifier = Modifier.basicMarquee()
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                     if (album.hasFlac) {
@@ -639,14 +630,8 @@ fun AlbumsScreen(
                                         fontWeight = FontWeight.SemiBold,
                                         textAlign = if (isCircles) TextAlign.Center else TextAlign.Start,
                                         maxLines = 1,
-                                        softWrap = false,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .basicMarquee(
-                                                iterations = Int.MAX_VALUE,
-                                                repeatDelayMillis = 1500,
-                                                velocity = 30.dp
-                                            )
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.fillMaxWidth()
                                     )
                                     val albumMetaParts = if (cols >= 4) {
                                         listOf(stringResource(R.string.label_track_count_plain, album.tracks.size))
@@ -663,8 +648,8 @@ fun AlbumsScreen(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         textAlign = if (isCircles) TextAlign.Center else TextAlign.Start,
                                         maxLines = 1,
-                                        softWrap = false,
-                                        modifier = Modifier.fillMaxWidth().basicMarquee()
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.fillMaxWidth()
                                     )
                                 }
                             }
@@ -751,14 +736,8 @@ fun AlbumsScreen(
                                                 text = artist.artistName,
                                                 style = MaterialTheme.typography.titleMedium,
                                                 maxLines = 1,
-                                                softWrap = false,
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .basicMarquee(
-                                                        iterations = Int.MAX_VALUE,
-                                                        repeatDelayMillis = 1500,
-                                                        velocity = 30.dp
-                                                    )
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.fillMaxWidth()
                                             )
                                             Text(
                                                 text = stringResource(
@@ -872,14 +851,8 @@ fun AlbumsScreen(
                                         fontWeight = FontWeight.SemiBold,
                                         textAlign = if (isCircles) TextAlign.Center else TextAlign.Start,
                                         maxLines = 1,
-                                        softWrap = false,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .basicMarquee(
-                                                iterations = Int.MAX_VALUE,
-                                                repeatDelayMillis = 1500,
-                                                velocity = 30.dp
-                                            )
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.fillMaxWidth()
                                     )
                                     Text(
                                         text = if (cols >= 4) {
@@ -892,8 +865,8 @@ fun AlbumsScreen(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         textAlign = if (isCircles) TextAlign.Center else TextAlign.Start,
                                         maxLines = 1,
-                                        softWrap = false,
-                                        modifier = Modifier.fillMaxWidth().basicMarquee()
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.fillMaxWidth()
                                     )
                                 }
                             }
@@ -971,14 +944,8 @@ fun AlbumsScreen(
                                             text = genre.genreName,
                                             style = MaterialTheme.typography.titleMedium,
                                             maxLines = 1,
-                                            softWrap = false,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .basicMarquee(
-                                                    iterations = Int.MAX_VALUE,
-                                                    repeatDelayMillis = 1500,
-                                                    velocity = 30.dp
-                                                )
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.fillMaxWidth()
                                         )
                                         Text(
                                             text = stringResource(
@@ -1096,8 +1063,8 @@ fun AlbumsScreen(
                                                 MaterialTheme.colorScheme.onSurface
                                             },
                                             maxLines = 1,
-                                            softWrap = false,
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp).basicMarquee()
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                                         )
                                     }
                                 }
@@ -1150,6 +1117,7 @@ fun AlbumsScreen(
                                                         )
                                                     )
                                                 },
+                                                shape = RoundedCornerShape(12.dp),
                                                 modifier = Modifier
                                                     .weight(1f)
                                                     .testTag("folder_play_all_button")
@@ -1163,7 +1131,7 @@ fun AlbumsScreen(
                                                     )
                                                 )
                                             }
-                                            OutlinedButton(
+                                            FilledTonalButton(
                                                 onClick = {
                                                     onShuffleTracksWithContext(
                                                         folderSnapshot.subtreeTracks,
@@ -1174,6 +1142,7 @@ fun AlbumsScreen(
                                                         )
                                                     )
                                                 },
+                                                shape = RoundedCornerShape(12.dp),
                                                 modifier = Modifier
                                                     .weight(1f)
                                                     .testTag("folder_shuffle_all_button")
@@ -1219,14 +1188,8 @@ fun AlbumsScreen(
                                                     text = node.name,
                                                     style = MaterialTheme.typography.titleMedium,
                                                     maxLines = 1,
-                                                    softWrap = false,
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .basicMarquee(
-                                                            iterations = Int.MAX_VALUE,
-                                                            repeatDelayMillis = 1500,
-                                                            velocity = 30.dp
-                                                        )
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.fillMaxWidth()
                                                 )
                                                 val meta = buildList {
                                                     if (node.childFolderCount > 0) {
@@ -1255,8 +1218,7 @@ fun AlbumsScreen(
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                     maxLines = 1,
-                                                    softWrap = false,
-                                                    modifier = Modifier.basicMarquee()
+                                                    overflow = TextOverflow.Ellipsis
                                                 )
                                             }
                                             if (node.directFolderGroupName != null) {
@@ -1392,8 +1354,7 @@ fun AlbumDetailScreen(
                 Text(
                     album?.albumName ?: stringResource(R.string.label_album),
                     maxLines = 1,
-                    softWrap = false,
-                    modifier = Modifier.basicMarquee()
+                    overflow = TextOverflow.Ellipsis
                 )
             },
             navigationIcon = {
@@ -1410,10 +1371,9 @@ fun AlbumDetailScreen(
                         ) {
                             Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.label_more_options))
                         }
-                        DropdownMenu(
+                        SonoraDropdownMenu(
                             expanded = albumMenuExpanded,
-                            onDismissRequest = { albumMenuExpanded = false },
-                            shape = RoundedCornerShape(14.dp)
+                            onDismissRequest = { albumMenuExpanded = false }
                         ) {
                             DropdownMenuItem(
                                 leadingIcon = {
@@ -1508,14 +1468,16 @@ fun AlbumDetailScreen(
                         ) {
                             Button(
                                 onClick = { onPlayTrack(orderedAlbumTracks, 0, playbackContext) },
+                                shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Icon(Icons.Rounded.PlayArrow, contentDescription = null)
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(stringResource(R.string.action_play))
                             }
-                            OutlinedButton(
+                            FilledTonalButton(
                                 onClick = { onShuffleAlbum(orderedAlbumTracks, playbackContext) },
+                                shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Icon(Icons.Rounded.Shuffle, contentDescription = null)
@@ -1660,7 +1622,7 @@ fun ArtistDetailScreen(
             .testTag("artist_detail_screen")
     ) {
         TopAppBar(
-            title = { Text(displayTitle, maxLines = 1, softWrap = false, modifier = Modifier.basicMarquee()) },
+            title = { Text(displayTitle, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             navigationIcon = {
                 IconButton(onClick = onBack, modifier = Modifier.testTag("artist_back_button")) {
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.action_back))
@@ -1802,8 +1764,7 @@ fun ArtistDetailScreen(
                         )
                         Surface(
                             shape = RoundedCornerShape(50),
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f)
                         ) {
                             Text(
                                 text = stringResource(
@@ -1836,7 +1797,7 @@ fun ArtistDetailScreen(
                                         )
                                     )
                                 },
-                                shape = RoundedCornerShape(16.dp),
+                                shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
@@ -1847,7 +1808,7 @@ fun ArtistDetailScreen(
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            OutlinedButton(
+                            FilledTonalButton(
                                 onClick = {
                                     onShuffleArtistWithContext(
                                         artist.tracks,
@@ -1858,7 +1819,7 @@ fun ArtistDetailScreen(
                                         )
                                     )
                                 },
-                                shape = RoundedCornerShape(16.dp),
+                                shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Icon(Icons.Rounded.Shuffle, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -1878,7 +1839,6 @@ fun ArtistDetailScreen(
                         Surface(
                             shape = RoundedCornerShape(20.dp),
                             color = MaterialTheme.colorScheme.surfaceContainer,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(
@@ -1972,8 +1932,7 @@ fun ArtistDetailScreen(
                                                     style = MaterialTheme.typography.bodyMedium,
                                                     fontWeight = if (isTop) FontWeight.SemiBold else FontWeight.Medium,
                                                     maxLines = 1,
-                                                    softWrap = false,
-                                                    modifier = Modifier.basicMarquee()
+                                                    overflow = TextOverflow.Ellipsis
                                                 )
                                                 if (track.album.isNotBlank()) {
                                                     Text(
@@ -1981,8 +1940,7 @@ fun ArtistDetailScreen(
                                                         style = MaterialTheme.typography.bodySmall,
                                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                         maxLines = 1,
-                                                        softWrap = false,
-                                                        modifier = Modifier.basicMarquee()
+                                                        overflow = TextOverflow.Ellipsis
                                                     )
                                                 }
                                             }
@@ -2024,7 +1982,6 @@ fun ArtistDetailScreen(
                         Surface(
                             shape = RoundedCornerShape(20.dp),
                             color = MaterialTheme.colorScheme.surfaceContainer,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .animateContentSize()
@@ -2138,9 +2095,10 @@ fun ArtistDetailScreen(
                                     modifier = Modifier.weight(1f)
                                 )
                                 Box {
-                                    OutlinedButton(
+                                    FilledTonalButton(
                                         onClick = { albumSortMenuExpanded = true },
-                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                        shape = RoundedCornerShape(10.dp),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                                         modifier = Modifier.testTag("artist_album_sort_button")
                                     ) {
                                         Text(
@@ -2160,7 +2118,7 @@ fun ArtistDetailScreen(
                                             modifier = Modifier.size(18.dp)
                                         )
                                     }
-                                    DropdownMenu(
+                                    SonoraDropdownMenu(
                                         expanded = albumSortMenuExpanded,
                                         onDismissRequest = { albumSortMenuExpanded = false }
                                     ) {
@@ -2221,8 +2179,7 @@ fun ArtistDetailScreen(
                                                 text = album.albumName,
                                                 style = MaterialTheme.typography.labelLarge,
                                                 maxLines = 1,
-                                                softWrap = false,
-                                                modifier = Modifier.basicMarquee()
+                                                overflow = TextOverflow.Ellipsis
                                             )
                                             Text(
                                                 text = stringResource(R.string.label_track_count_plain, album.tracks.size),
@@ -2308,10 +2265,9 @@ private fun AlbumOverflowMenu(
                 Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.label_more_options))
             }
         }
-        DropdownMenu(
+        SonoraDropdownMenu(
             expanded = expanded,
-            onDismissRequest = { expanded = false },
-            shape = RoundedCornerShape(14.dp)
+            onDismissRequest = { expanded = false }
         ) {
             DropdownMenuItem(
                 leadingIcon = {

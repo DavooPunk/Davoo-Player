@@ -4,7 +4,16 @@ Historial completo de versiones, nuevas funciones, optimizaciones y correcciones
 
 ---
 
-## v2.3.1 (Actual — Compilación 20)
+## v2.3.2 (Actual — Compilación 21)
+
+- **Identidad visual unificada**: filtros tonales sin borde, botones redondeados consistentes, divisores finos (`0.5.dp`) y eliminación de marquesinas innecesarias en etiquetas y controles estáticos.
+- **Menú de Opciones y menús desplegables rediseñados**: encabezados editoriales en mayúsculas, iconos en cápsula tonal, separadores alineados al texto y un estilo compartido para todos los menús contextuales.
+- **Correcciones visuales en Letras, mini-reproductor y Acerca de**: botón *Descargar letras* unificado con los demás botones de la vista vacía, barra de progreso del mini-reproductor integrada dentro del marco para mantener los 4 bordes intactos y márgenes corregidos al final del desplazamiento en *Acerca de* y *Registro de cambios*.
+- **Optimización de rendimiento**: lista virtualizada en *Acerca de* y *Registro de cambios*, memorización de filtros y contextos en detalle de álbum y colección para reducir recomposiciones y desplazamiento más fluido.
+
+---
+
+## v2.3.1 (Compilación 20)
 
 - **Reproducción por categorías y salto inteligente**: contextos de álbum, artista, género, carpeta y lista, con avance automático y salto manual entre categorías.
 - **Cinco modos de aleatorio**: desactivado, todas las canciones, solo canciones, categorías, o canciones y categorías, con planificación de cola mejorada.

@@ -12,7 +12,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -62,9 +61,8 @@ import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -87,17 +85,18 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material3.Button
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.runtime.LaunchedEffect
+import com.example.ui.components.SonoraFilterPill
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -449,14 +448,9 @@ fun SettingsScreen(
                                         onClick = { onSelectAutoScanInterval(option) },
                                         shape = RoundedCornerShape(10.dp),
                                         color = if (selected) {
-                                            primaryColor.copy(alpha = 0.18f)
+                                            primaryColor.copy(alpha = 0.16f)
                                         } else {
                                             Color.Transparent
-                                        },
-                                        border = if (selected) {
-                                            BorderStroke(1.dp, primaryColor.copy(alpha = 0.55f))
-                                        } else {
-                                            null
                                         },
                                         modifier = Modifier
                                             .weight(if (option == AutoScanInterval.MANUAL) 1.35f else 1f)
@@ -684,7 +678,8 @@ fun SettingsScreen(
                                                         modifier = Modifier.size(16.dp)
                                                     )
                                                 },
-                                                shape = RoundedCornerShape(50),
+                                                shape = RoundedCornerShape(10.dp),
+                                                border = null,
                                                 colors = InputChipDefaults.inputChipColors(
                                                     containerColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.85f)
                                                 )
@@ -832,7 +827,7 @@ fun SettingsScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            androidx.compose.material3.TextButton(
+                            TextButton(
                                 onClick = {
                                     draftTaggedPreamp = 3.0f
                                     draftUntaggedPreamp = -4.0f
@@ -970,18 +965,10 @@ fun SettingsScreen(
                         ) {
                             AppThemeMode.entries.forEach { mode ->
                                 val selected = appearancePreferences.themeMode == mode
-                                FilterChip(
+                                SonoraFilterPill(
                                     selected = selected,
                                     onClick = { onSelectThemeMode(mode) },
-                                    label = {
-                                        Text(
-                                            text = stringResource(mode.labelRes),
-                                            maxLines = 1,
-                                            softWrap = false,
-                                            modifier = Modifier.basicMarquee(),
-                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
-                                        )
-                                    },
+                                    label = stringResource(mode.labelRes),
                                     leadingIcon = {
                                         Icon(
                                             imageVector = when (mode) {
@@ -993,11 +980,6 @@ fun SettingsScreen(
                                             modifier = Modifier.size(16.dp)
                                         )
                                     },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                        selectedLeadingIconColor = MaterialTheme.colorScheme.primary
-                                    ),
                                     modifier = Modifier
                                         .weight(1f)
                                         .testTag("settings_theme_mode_${mode.name.lowercase()}")
@@ -1078,21 +1060,14 @@ fun SettingsScreen(
                         ) {
                             FastScrollStyle.entries.forEach { style ->
                                 val selected = collectionLayoutPreferences.fastScrollStyle == style
-                                FilterChip(
+                                SonoraFilterPill(
                                     selected = selected,
                                     onClick = {
                                         onUpdateCollectionLayoutPreferences(
                                             collectionLayoutPreferences.copy(fastScrollStyle = style)
                                         )
                                     },
-                                    label = {
-                                        Text(
-                                            stringResource(style.labelRes),
-                                            maxLines = 1,
-                                            softWrap = false,
-                                            modifier = Modifier.basicMarquee(),
-                                        )
-                                    },
+                                    label = stringResource(style.labelRes),
                                     modifier = Modifier
                                         .weight(1f)
                                         .testTag("settings_fast_scroll_${style.name.lowercase()}")
@@ -1142,24 +1117,14 @@ fun SettingsScreen(
                                 ) {
                                     styleRow.forEach { style ->
                                         val selected = visualizerPreferences.style == style
-                                        FilterChip(
+                                        SonoraFilterPill(
                                             selected = selected,
                                             onClick = {
                                                 onUpdateVisualizerPreferences(visualizerPreferences.copy(style = style))
                                             },
-                                            label = {
-                                                Text(
-                                                    text = stringResource(style.labelRes),
-                                                    maxLines = 1,
-                                                    softWrap = false,
-                                                    modifier = Modifier.basicMarquee(),
-                                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
-                                                )
-                                            },
-                                            colors = FilterChipDefaults.filterChipColors(
-                                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
-                                            ),
+                                            label = stringResource(style.labelRes),
+                                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                            selectedContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                                             modifier = Modifier
                                                 .weight(1f)
                                                 .testTag("settings_visualizer_style_${style.name.lowercase()}")
@@ -1181,24 +1146,14 @@ fun SettingsScreen(
                             ) {
                                 VisualizerDensity.entries.forEach { density ->
                                     val selected = visualizerPreferences.density == density
-                                    FilterChip(
+                                    SonoraFilterPill(
                                         selected = selected,
                                         onClick = {
                                             onUpdateVisualizerPreferences(visualizerPreferences.copy(density = density))
                                         },
-                                        label = {
-                                            Text(
-                                                text = stringResource(density.labelRes),
-                                                maxLines = 1,
-                                                softWrap = false,
-                                                modifier = Modifier.basicMarquee(),
-                                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
-                                            )
-                                        },
-                                        colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                            selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer
-                                        ),
+                                        label = stringResource(density.labelRes),
+                                        selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                        selectedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                                         modifier = Modifier
                                             .weight(1f)
                                             .testTag("settings_visualizer_density_${density.name.lowercase()}")
@@ -1217,24 +1172,14 @@ fun SettingsScreen(
                                 VisualizerColorMode.entries.forEach { colorMode ->
                                     val selected = visualizerPreferences.colorMode == colorMode
                                     val label = stringResource(colorMode.labelRes)
-                                    FilterChip(
+                                    SonoraFilterPill(
                                         selected = selected,
                                         onClick = {
                                             onUpdateVisualizerPreferences(visualizerPreferences.copy(colorMode = colorMode))
                                         },
-                                        label = {
-                                            Text(
-                                                text = label,
-                                                maxLines = 1,
-                                                softWrap = false,
-                                                modifier = Modifier.basicMarquee(),
-                                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
-                                            )
-                                        },
-                                        colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
-                                        ),
+                                        label = label,
+                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                        selectedContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                                         modifier = Modifier
                                             .weight(1f)
                                             .testTag("settings_visualizer_color_${colorMode.name.lowercase()}")
@@ -1266,26 +1211,16 @@ fun SettingsScreen(
                         ) {
                             CollectionViewStyle.entries.forEach { viewStyle ->
                                 val selected = collectionLayoutPreferences.viewStyle == viewStyle
-                                FilterChip(
+                                SonoraFilterPill(
                                     selected = selected,
                                     onClick = {
                                         onUpdateCollectionLayoutPreferences(
                                             collectionLayoutPreferences.copy(viewStyle = viewStyle)
                                         )
                                     },
-                                    label = {
-                                        Text(
-                                            text = stringResource(viewStyle.labelRes),
-                                            maxLines = 1,
-                                            softWrap = false,
-                                            modifier = Modifier.basicMarquee(),
-                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
-                                        )
-                                    },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
-                                    ),
+                                    label = stringResource(viewStyle.labelRes),
+                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    selectedContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                                     modifier = Modifier
                                         .weight(1f)
                                         .testTag("settings_collection_style_${viewStyle.name.lowercase()}")
@@ -1304,25 +1239,16 @@ fun SettingsScreen(
                             ) {
                                 listOf(2, 3, 4).forEach { cols ->
                                     val selected = collectionLayoutPreferences.safeColumns == cols
-                                    FilterChip(
+                                    SonoraFilterPill(
                                         selected = selected,
                                         onClick = {
                                             onUpdateCollectionLayoutPreferences(
                                                 collectionLayoutPreferences.copy(columnsPerRow = cols)
                                             )
                                         },
-                                        label = {
-                                            Text(
-                                                text = stringResource(R.string.settings_column_count, cols),
-                                                maxLines = 1,
-                                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                                modifier = Modifier.basicMarquee()
-                                            )
-                                        },
-                                        colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                            selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer
-                                        ),
+                                        label = stringResource(R.string.settings_column_count, cols),
+                                        selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                        selectedContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                                         modifier = Modifier
                                             .weight(1f)
                                             .testTag("settings_collection_cols_$cols")
@@ -1369,10 +1295,6 @@ fun SettingsScreen(
                         Surface(
                             shape = RoundedCornerShape(14.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.72f),
-                            border = BorderStroke(
-                                1.dp,
-                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
-                            ),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
@@ -1534,10 +1456,10 @@ fun SettingsScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                OutlinedButton(
+                                FilledTonalButton(
                                     onClick = { onTestDeepSeekConnection(deepSeekDraft) },
                                     enabled = !isTesting && deepSeekDraft.isNotBlank(),
-                                    shape = RoundedCornerShape(14.dp),
+                                    shape = RoundedCornerShape(12.dp),
                                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                                     modifier = Modifier
                                         .weight(1.18f)
@@ -1734,7 +1656,7 @@ fun SettingsScreen(
                                 onClick = { onSaveDeepLApiKey(deepLDraft) },
                                 enabled = hasUnsavedDeepLChanges ||
                                     (deepLDraft.isBlank() && hasSavedDeepLKey),
-                                shape = RoundedCornerShape(14.dp),
+                                shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(48.dp)
@@ -1815,7 +1737,7 @@ fun SettingsScreen(
                                                 .fillMaxWidth()
                                                 .height(5.dp)
                                         )
-                                        OutlinedButton(
+                                        FilledTonalButton(
                                             onClick = onCancelArtistInfoScan,
                                             shape = RoundedCornerShape(12.dp),
                                             modifier = Modifier.align(Alignment.End)
@@ -1834,7 +1756,7 @@ fun SettingsScreen(
                                 Button(
                                     onClick = onStartArtistInfoScan,
                                     enabled = fetchArtistInfoEnabled,
-                                    shape = RoundedCornerShape(14.dp),
+                                    shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Icon(
@@ -1846,8 +1768,7 @@ fun SettingsScreen(
                                     Text(
                                         text = stringResource(R.string.artist_info_scan_start),
                                         maxLines = 1,
-                                        softWrap = false,
-                                        modifier = Modifier.basicMarquee()
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                                 if (artistInfoScan.total > 0) {
@@ -2044,18 +1965,10 @@ private fun SettingsQuickAccess(
             ) {
                 AppThemeMode.entries.forEach { mode ->
                     val selected = themeMode == mode
-                    FilterChip(
+                    SonoraFilterPill(
                         selected = selected,
                         onClick = { onSelectThemeMode(mode) },
-                        label = {
-                            Text(
-                                text = stringResource(mode.labelRes),
-                                maxLines = 1,
-                                softWrap = false,
-                                modifier = Modifier.basicMarquee(),
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
-                            )
-                        },
+                        label = stringResource(mode.labelRes),
                         leadingIcon = {
                             Icon(
                                 imageVector = when (mode) {
@@ -2067,11 +1980,6 @@ private fun SettingsQuickAccess(
                                 modifier = Modifier.size(16.dp)
                             )
                         },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                            selectedLeadingIconColor = MaterialTheme.colorScheme.primary
-                        ),
                         modifier = Modifier
                             .weight(1f)
                             .testTag("settings_theme_mode_${mode.name.lowercase()}")
@@ -2121,16 +2029,17 @@ private fun SettingsSectionCard(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
-            text = title.uppercase(),
+            text = title.uppercase(Locale.getDefault()),
             style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.primary,
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.82f),
             fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(horizontal = 6.dp)
+            letterSpacing = 0.8.sp,
+            modifier = Modifier.padding(horizontal = 8.dp)
         )
         Surface(
             shape = RoundedCornerShape(18.dp),
             color = MaterialTheme.colorScheme.surfaceContainer,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+            border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
@@ -2143,8 +2052,9 @@ private fun SettingsSectionCard(
 @Composable
 private fun SettingsDivider() {
     HorizontalDivider(
-        modifier = Modifier.padding(horizontal = 16.dp),
-        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+        modifier = Modifier.padding(start = 66.dp, end = 16.dp),
+        thickness = 0.5.dp,
+        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f)
     )
 }
 
@@ -2162,21 +2072,30 @@ private fun SettingsActionRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 14.dp)
+            .padding(horizontal = 16.dp, vertical = 13.dp)
             .testTag(testTag),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = iconTint,
-            modifier = Modifier.size(22.dp)
-        )
+        Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = iconTint.copy(alpha = 0.12f),
+            modifier = Modifier.size(36.dp)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = iconTint,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
         Spacer(modifier = Modifier.width(14.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Medium,
                 softWrap = true
             )
             Spacer(modifier = Modifier.height(2.dp))
@@ -2194,7 +2113,8 @@ private fun SettingsActionRow(
             Icon(
                 imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                modifier = Modifier.size(20.dp)
             )
         }
     }
@@ -2217,17 +2137,26 @@ private fun SettingsToggleRow(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = iconTint,
-            modifier = Modifier.size(22.dp)
-        )
+        Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = iconTint.copy(alpha = 0.12f),
+            modifier = Modifier.size(36.dp)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = iconTint,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
         Spacer(modifier = Modifier.width(14.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Medium,
                 softWrap = true
             )
             Spacer(modifier = Modifier.height(2.dp))

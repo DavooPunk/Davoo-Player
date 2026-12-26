@@ -69,6 +69,7 @@ import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -112,6 +113,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -1149,8 +1151,7 @@ fun SonoraApp(
                                 Text(
                                     text = stringResource(dest.labelRes),
                                     maxLines = 1,
-                                    softWrap = false,
-                                    modifier = Modifier.basicMarquee()
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             },
                             modifier = Modifier.testTag(dest.testTag)
@@ -1214,55 +1215,97 @@ fun SonoraApp(
                             }
 
                             if (!isWideScreen && !isSettings) {
-                                NavigationBar(
-                                    containerColor = MaterialTheme.colorScheme.surface,
-                                    tonalElevation = 0.dp
+                                Surface(
+                                    color = MaterialTheme.colorScheme.surface,
+                                    tonalElevation = 0.dp,
+                                    modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    visibleNavDestinations.forEach { dest ->
-                                        val selected = when (dest.route) {
-                                            Route.Library -> currentDestination?.hasRoute<Route.Library>() == true
-                                            Route.Albums -> currentDestination?.hasRoute<Route.Albums>() == true ||
-                                                currentDestination?.hasRoute<Route.AlbumDetail>() == true ||
-                                                currentDestination?.hasRoute<Route.ArtistDetail>() == true
-                                            Route.Playlists -> currentDestination?.hasRoute<Route.Playlists>() == true ||
-                                                currentDestination?.hasRoute<Route.PlaylistDetail>() == true ||
-                                                currentDestination?.hasRoute<Route.SmartPlaylistDetail>() == true
-                                            Route.Statistics -> currentDestination?.hasRoute<Route.Statistics>() == true
-                                            else -> false
-                                        }
-                                        NavigationBarItem(
-                                            selected = selected,
-                                            onClick = {
-                                                viewModel.closeGlobalSearch()
-                                                navController.navigate(dest.route) {
-                                                    popUpTo(navController.graph.findStartDestination().id) {
-                                                        saveState = true
-                                                    }
-                                                    launchSingleTop = true
-                                                    restoreState = true
-                                                }
-                                            },
-                                            icon = {
-                                                Icon(
-                                                    imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
-                                                    contentDescription = stringResource(dest.labelRes)
-                                                )
-                                            },
-                                            label = {
-                                                Text(
-                                                    text = stringResource(dest.labelRes),
-                                                    maxLines = 1,
-                                                    softWrap = false,
-                                                    modifier = Modifier.basicMarquee()
-                                                )
-                                            },
-                                            colors = NavigationBarItemDefaults.colors(
-                                                selectedIconColor = MaterialTheme.colorScheme.primary,
-                                                selectedTextColor = MaterialTheme.colorScheme.primary,
-                                                indicatorColor = MaterialTheme.colorScheme.primaryContainer
-                                            ),
-                                            modifier = Modifier.testTag(dest.testTag)
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .navigationBarsPadding()
+                                    ) {
+                                        HorizontalDivider(
+                                            thickness = 0.5.dp,
+                                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
                                         )
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(62.dp)
+                                                .padding(horizontal = 8.dp),
+                                            horizontalArrangement = Arrangement.SpaceEvenly,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            visibleNavDestinations.forEach { dest ->
+                                                val selected = when (dest.route) {
+                                                    Route.Library -> currentDestination?.hasRoute<Route.Library>() == true
+                                                    Route.Albums -> currentDestination?.hasRoute<Route.Albums>() == true ||
+                                                        currentDestination?.hasRoute<Route.AlbumDetail>() == true ||
+                                                        currentDestination?.hasRoute<Route.ArtistDetail>() == true
+                                                    Route.Playlists -> currentDestination?.hasRoute<Route.Playlists>() == true ||
+                                                        currentDestination?.hasRoute<Route.PlaylistDetail>() == true ||
+                                                        currentDestination?.hasRoute<Route.SmartPlaylistDetail>() == true
+                                                    Route.Statistics -> currentDestination?.hasRoute<Route.Statistics>() == true
+                                                    else -> false
+                                                }
+                                                val tint = if (selected) {
+                                                    MaterialTheme.colorScheme.primary
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
+                                                }
+                                                Box(
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .fillMaxHeight()
+                                                        .minimumInteractiveComponentSize()
+                                                        .clip(RoundedCornerShape(12.dp))
+                                                        .clickable {
+                                                            viewModel.closeGlobalSearch()
+                                                            navController.navigate(dest.route) {
+                                                                popUpTo(navController.graph.findStartDestination().id) {
+                                                                    saveState = true
+                                                                }
+                                                                launchSingleTop = true
+                                                                restoreState = true
+                                                            }
+                                                        }
+                                                        .testTag(dest.testTag),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Column(
+                                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                                        verticalArrangement = Arrangement.Center
+                                                    ) {
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .padding(bottom = 5.dp)
+                                                                .size(width = if (selected) 20.dp else 0.dp, height = 2.dp)
+                                                                .clip(CircleShape)
+                                                                .background(
+                                                                    if (selected) MaterialTheme.colorScheme.primary else Color.Transparent
+                                                                )
+                                                        )
+                                                        Icon(
+                                                            imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                                                            contentDescription = stringResource(dest.labelRes),
+                                                            tint = tint,
+                                                            modifier = Modifier.size(22.dp)
+                                                        )
+                                                        Spacer(modifier = Modifier.height(3.dp))
+                                                        Text(
+                                                            text = stringResource(dest.labelRes),
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                                            color = tint,
+                                                            maxLines = 1,
+                                                            softWrap = false,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -1476,42 +1519,53 @@ fun SonoraApp(
 
                         composable<Route.AlbumDetail> { entry ->
                             val detail = entry.toRoute<Route.AlbumDetail>()
-                            val artistTrackIds = uiState.artists.firstOrNull {
-                                it.artistName.equals(detail.artistName, ignoreCase = true)
-                            }?.tracks?.mapTo(HashSet()) { it.id }.orEmpty()
-                            val albumCandidates = uiState.albums.filter { it.albumName == detail.albumName }
-                            val album = if (detail.artistName.isNullOrBlank()) {
-                                albumCandidates.firstOrNull()
-                            } else {
-                                albumCandidates.firstOrNull { candidate ->
-                                    candidate.artist.equals(detail.artistName, ignoreCase = true) ||
-                                        candidate.tracks.any { track ->
+                            val albumLookup = remember(
+                                detail.albumName,
+                                detail.artistName,
+                                uiState.artists,
+                                uiState.albums,
+                                albumPlaybackCategories
+                            ) {
+                                val artistTrackIds = uiState.artists.firstOrNull {
+                                    it.artistName.equals(detail.artistName, ignoreCase = true)
+                                }?.tracks?.mapTo(HashSet()) { it.id }.orEmpty()
+                                val albumCandidates = uiState.albums.filter { it.albumName == detail.albumName }
+                                val album = if (detail.artistName.isNullOrBlank()) {
+                                    albumCandidates.firstOrNull()
+                                } else {
+                                    albumCandidates.firstOrNull { candidate ->
+                                        candidate.artist.equals(detail.artistName, ignoreCase = true) ||
+                                            candidate.tracks.any { track ->
+                                                track.id in artistTrackIds ||
+                                                    track.artist.equals(detail.artistName, ignoreCase = true) ||
+                                                    track.albumArtist.equals(detail.artistName, ignoreCase = true)
+                                            }
+                                    } ?: albumCandidates.firstOrNull()
+                                }
+                                val albumScope = if (detail.artistName.isNullOrBlank()) {
+                                    albumPlaybackCategories
+                                } else {
+                                    albumPlaybackCategories.filter { category ->
+                                        category.tracks.any { track ->
                                             track.id in artistTrackIds ||
-                                            track.artist.equals(detail.artistName, ignoreCase = true) ||
+                                                track.artist.equals(detail.artistName, ignoreCase = true) ||
                                                 track.albumArtist.equals(detail.artistName, ignoreCase = true)
                                         }
-                                } ?: albumCandidates.firstOrNull()
-                            }
-                            val albumScope = if (detail.artistName.isNullOrBlank()) {
-                                albumPlaybackCategories
-                            } else {
-                                albumPlaybackCategories.filter { category ->
-                                    category.tracks.any { track ->
-                                        track.id in artistTrackIds ||
-                                        track.artist.equals(detail.artistName, ignoreCase = true) ||
-                                            track.albumArtist.equals(detail.artistName, ignoreCase = true)
                                     }
                                 }
+                                val albumContext = album?.let { selectedAlbum ->
+                                    createPlaybackCategoryContext(
+                                        type = if (detail.artistName.isNullOrBlank()) PlaybackCategoryType.ALBUM
+                                        else PlaybackCategoryType.ARTIST_ALBUM,
+                                        categories = albumScope,
+                                        selectedTracks = selectedAlbum.tracks,
+                                        preferredCategoryId = "album:${selectedAlbum.artist}:${selectedAlbum.albumName}"
+                                    )
+                                }
+                                album to albumContext
                             }
-                            val albumContext = album?.let { selectedAlbum ->
-                                createPlaybackCategoryContext(
-                                    type = if (detail.artistName.isNullOrBlank()) PlaybackCategoryType.ALBUM
-                                    else PlaybackCategoryType.ARTIST_ALBUM,
-                                    categories = albumScope,
-                                    selectedTracks = selectedAlbum.tracks,
-                                    preferredCategoryId = "album:${selectedAlbum.artist}:${selectedAlbum.albumName}"
-                                )
-                            }
+                            val album = albumLookup.first
+                            val albumContext = albumLookup.second
                             AlbumDetailScreen(
                                 album = album,
                                 playbackState = playbackState,
@@ -2824,8 +2878,7 @@ fun GlobalSearchOverlay(
                             text = stringResource(R.string.label_search_all),
                             style = MaterialTheme.typography.bodyMedium,
                             maxLines = 1,
-                            softWrap = false,
-                            modifier = Modifier.basicMarquee()
+                            overflow = TextOverflow.Ellipsis
                         )
                     },
                     leadingIcon = {
@@ -2866,7 +2919,6 @@ fun GlobalSearchOverlay(
                     onClick = onClose,
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
                     modifier = Modifier
                         .minimumInteractiveComponentSize()
                         .testTag("global_search_close_button")
@@ -3028,12 +3080,7 @@ fun GlobalSearchOverlay(
                                             text = album.albumName,
                                             style = MaterialTheme.typography.titleSmall,
                                             maxLines = 1,
-                                            softWrap = false,
-                                            modifier = Modifier.basicMarquee(
-                                                iterations = Int.MAX_VALUE,
-                                                repeatDelayMillis = 1500,
-                                                velocity = 30.dp
-                                            )
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                         Text(
                                             text = stringResource(
@@ -3044,8 +3091,7 @@ fun GlobalSearchOverlay(
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 1,
-                                            softWrap = false,
-                                            modifier = Modifier.basicMarquee()
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                 }
@@ -3099,12 +3145,7 @@ fun GlobalSearchOverlay(
                                             text = artist.artistName,
                                             style = MaterialTheme.typography.titleSmall,
                                             maxLines = 1,
-                                            softWrap = false,
-                                            modifier = Modifier.basicMarquee(
-                                                iterations = Int.MAX_VALUE,
-                                                repeatDelayMillis = 1500,
-                                                velocity = 30.dp
-                                            )
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                         Text(
                                             text = stringResource(
@@ -3160,12 +3201,7 @@ fun GlobalSearchOverlay(
                                             text = playlist.name,
                                             style = MaterialTheme.typography.titleSmall,
                                             maxLines = 1,
-                                            softWrap = false,
-                                            modifier = Modifier.basicMarquee(
-                                                iterations = Int.MAX_VALUE,
-                                                repeatDelayMillis = 1500,
-                                                velocity = 30.dp
-                                            )
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                         Text(
                                             text = stringResource(

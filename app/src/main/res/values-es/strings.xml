@@ -327,6 +327,11 @@
     <string name="label_open_source_license">Licencia de Código Abierto (MIT)</string>
     <string name="label_visual_rights">Derechos de Recursos Visuales y Tipografía</string>
     <string name="label_changelog">Registro de Cambios (Changelog)</string>
+    <string name="changelog_232_version">v2.3.2 (Compilación 21)</string>
+    <string name="changelog_232_visual_parity">Identidad visual unificada en toda la app: filtros tonales sin borde, botones redondeados consistentes, líneas divisorias finas y menos marquesina innecesaria.</string>
+    <string name="changelog_232_options_menus">Menú de Opciones y menús desplegables rediseñados: encabezados editoriales, iconos en cápsula tonal, separadores alineados y un estilo compartido para todos los menús contextuales.</string>
+    <string name="changelog_232_lyrics_mini">Correcciones visuales en Letras, mini-reproductor y Acerca de: botón Descargar letras alineado con los demás, borde inferior del mini-reproductor intacto y márgenes de desplazamiento corregidos en Acerca de y Registro de cambios.</string>
+    <string name="changelog_232_performance">Optimización de rendimiento: desplazamiento virtualizado en Acerca de y Registro de cambios, memorización de consultas de álbumes y categorías para evitar recomposiciones innecesarias y listas más fluidas.</string>
     <string name="changelog_231_version">v2.3.1 (Compilación 20)</string>
     <string name="changelog_231_categories">Reproducción por categorías y salto inteligente: contextos de álbum, artista, género, carpeta y lista, con avance automático y salto manual.</string>
     <string name="changelog_231_shuffle">Cinco modos de aleatorio: desactivado, todas las canciones, canciones, categorías o canciones y categorías, con planificación de cola mejorada.</string>

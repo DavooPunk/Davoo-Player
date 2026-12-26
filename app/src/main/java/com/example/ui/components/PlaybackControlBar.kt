@@ -5,7 +5,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -51,11 +50,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -215,19 +215,14 @@ fun Media3FloatingBottomBar(
                     onDragCancel = { swipeOffsetX = 0f }
                 )
             }
-            .shadow(
-                elevation = 8.dp,
-                shape = barShape,
-                ambientColor = accentColor.copy(alpha = 0.35f),
-                spotColor = accentColor.copy(alpha = 0.35f)
-            )
             .clip(barShape)
             .let { if (onOpenNowPlaying != null) it.clickable(onClick = onOpenNowPlaying) else it }
             .testTag("floating_bottom_bar"),
         shape = barShape,
         color = customMiniBg ?: MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.38f)),
-        tonalElevation = 8.dp
+        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.09f)),
+        tonalElevation = 0.dp,
+        shadowElevation = 6.dp
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
@@ -242,43 +237,27 @@ fun Media3FloatingBottomBar(
                     contentDescription = title,
                     cornerRadius = cornerStyle.smallRadiusDp.dp,
                     modifier = Modifier
-                        .size(46.dp)
+                        .size(44.dp)
                         .testTag("floating_bar_artwork")
                 )
 
-                Spacer(modifier = Modifier.width(10.dp))
+                Spacer(modifier = Modifier.width(12.dp))
 
                 Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (artist.isNotBlank()) {
                         Text(
-                            text = title,
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            softWrap = false,
-                            modifier = Modifier
-                                .weight(1f, fill = false)
-                                .basicMarquee(
-                                    iterations = Int.MAX_VALUE,
-                                    repeatDelayMillis = 1500,
-                                    velocity = 30.dp
-                                )
-                        )
-                        format?.let { currentFormat ->
-                            FormatBadge(format = currentFormat)
-                        }
-                    }
-                    if (subtitle.isNotBlank()) {
-                        Text(
-                            text = subtitle,
+                            text = artist,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
-                            softWrap = false,
-                            modifier = Modifier.basicMarquee()
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -323,7 +302,7 @@ fun Media3FloatingBottomBar(
                         contentColor = ThemePalette.bestContrastingTextColor(accentColor)
                     ),
                     modifier = Modifier
-                        .size(44.dp)
+                        .minimumInteractiveComponentSize()
                         .testTag("floating_bar_play_pause_button")
                 ) {
                     Icon(
@@ -403,9 +382,14 @@ private fun Media3BottomBarProgressIndicator(
         progress = { progress },
         modifier = Modifier
             .fillMaxWidth()
-            .height(2.5.dp),
+            .padding(start = 12.dp, end = 12.dp, bottom = 6.dp)
+            .height(2.5.dp)
+            .clip(CircleShape),
         color = accentColor,
-        trackColor = trackColorOverride ?: MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+        trackColor = trackColorOverride ?: MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
+        strokeCap = StrokeCap.Round,
+        gapSize = 0.dp,
+        drawStopIndicator = {}
     )
 }
 
@@ -585,8 +569,8 @@ fun PlaybackControlBar(
             .testTag("playback_control_bar"),
         shape = cardShape,
         color = customMiniBg ?: MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)),
-        tonalElevation = 6.dp
+        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
+        tonalElevation = 2.dp
     ) {
         Column(
             modifier = Modifier
@@ -619,14 +603,8 @@ fun PlaybackControlBar(
                             style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
-                            softWrap = false,
-                            modifier = Modifier
-                                .weight(1f, fill = false)
-                                .basicMarquee(
-                                    iterations = Int.MAX_VALUE,
-                                    repeatDelayMillis = 1500,
-                                    velocity = 30.dp
-                                )
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
                         )
                         if (format != null) {
                             FormatBadge(format = format)
@@ -638,8 +616,7 @@ fun PlaybackControlBar(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
-                            softWrap = false,
-                            modifier = Modifier.basicMarquee()
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }

@@ -82,14 +82,11 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
@@ -128,6 +125,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -949,6 +947,7 @@ fun LyricsContentPanel(
                                         triggerOnlineSearch(null)
                                     }
                                 },
+                                shape = RoundedCornerShape(12.dp),
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                                 colors = ButtonDefaults.filledTonalButtonColors(
                                     containerColor = accentColor.copy(alpha = 0.24f),
@@ -966,16 +965,18 @@ fun LyricsContentPanel(
                                         else R.string.label_download_lyrics_lrc
                                     ),
                                     maxLines = 1,
-                                    softWrap = false,
-                                    modifier = Modifier.basicMarquee()
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
-                        OutlinedButton(
+                        FilledTonalButton(
                             onClick = onPickLrcFile,
+                            shape = RoundedCornerShape(12.dp),
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = primaryFg),
-                            border = BorderStroke(1.dp, accentColor.copy(alpha = 0.45f)),
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = accentColor.copy(alpha = 0.16f),
+                                contentColor = primaryFg
+                            ),
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("load_lrc_button")
@@ -985,8 +986,7 @@ fun LyricsContentPanel(
                             Text(
                                 text = stringResource(R.string.label_lyrics_file_format),
                                 maxLines = 1,
-                                softWrap = false,
-                                modifier = Modifier.basicMarquee()
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -997,36 +997,42 @@ fun LyricsContentPanel(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             if (onSaveEditedLyrics != null) {
-                                OutlinedButton(
+                                FilledTonalButton(
                                     onClick = { showLyricsEditor = true },
+                                    shape = RoundedCornerShape(12.dp),
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = primaryFg),
-                                    border = BorderStroke(1.dp, accentColor.copy(alpha = 0.40f)),
+                                    colors = ButtonDefaults.filledTonalButtonColors(
+                                        containerColor = accentColor.copy(alpha = 0.16f),
+                                        contentColor = primaryFg
+                                    ),
                                     modifier = Modifier
                                         .weight(1f)
                                         .testTag("empty_edit_sync_lyrics_button")
                                 ) {
                                     Icon(Icons.Rounded.Edit, contentDescription = null, tint = brightAccentText, modifier = Modifier.size(18.dp))
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text(stringResource(R.string.label_edit_sync), maxLines = 1, softWrap = false, modifier = Modifier.basicMarquee())
+                                    Text(stringResource(R.string.label_edit_sync), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                             if (onForceReloadLyrics != null) {
-                                OutlinedButton(
+                                FilledTonalButton(
                                     onClick = {
                                         showOnlineSearch = false
                                         coroutineScope.launch { onForceReloadLyrics() }
                                     },
+                                    shape = RoundedCornerShape(12.dp),
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = primaryFg),
-                                    border = BorderStroke(1.dp, accentColor.copy(alpha = 0.40f)),
+                                    colors = ButtonDefaults.filledTonalButtonColors(
+                                        containerColor = accentColor.copy(alpha = 0.16f),
+                                        contentColor = primaryFg
+                                    ),
                                     modifier = Modifier
                                         .weight(1f)
                                         .testTag("empty_force_reload_lyrics_button")
                                 ) {
                                     Icon(Icons.Rounded.Refresh, contentDescription = null, tint = brightAccentText, modifier = Modifier.size(18.dp))
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text(stringResource(R.string.action_force_reload), maxLines = 1, softWrap = false, modifier = Modifier.basicMarquee())
+                                    Text(stringResource(R.string.action_force_reload), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         }
@@ -1129,7 +1135,7 @@ fun LyricsContentPanel(
                 Surface(
                     shape = RoundedCornerShape(16.dp),
                     color = panelSurfaceBg,
-                    border = BorderStroke(1.dp, accentColor.copy(alpha = 0.45f)),
+                    border = BorderStroke(0.5.dp, accentColor.copy(alpha = 0.35f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("manual_translation_editor_panel")
@@ -1152,9 +1158,9 @@ fun LyricsContentPanel(
                             )
                             IconButton(
                                 onClick = { showManualTranslationEditor = false },
-                                modifier = Modifier.size(28.dp)
+                                modifier = Modifier.minimumInteractiveComponentSize()
                             ) {
-                                Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.action_close_editor), tint = primaryFg.copy(alpha = 0.8f))
+                                Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.action_close_editor), tint = primaryFg.copy(alpha = 0.8f), modifier = Modifier.size(20.dp))
                             }
                         }
                         Text(
@@ -1168,39 +1174,45 @@ fun LyricsContentPanel(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                OutlinedButton(
+                                FilledTonalButton(
                                     onClick = {
                                         onOpenHumanTranslationSite(
                                             HumanLyricsTranslationLinks.buildLetrasSearchUrl(track.title, track.artist),
                                             "Letras.com"
                                         )
                                     },
-                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = primaryFg),
-                                    border = BorderStroke(1.dp, accentColor.copy(alpha = 0.42f)),
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = ButtonDefaults.filledTonalButtonColors(
+                                        containerColor = accentColor.copy(alpha = 0.16f),
+                                        contentColor = primaryFg
+                                    ),
                                     modifier = Modifier
                                         .weight(1f)
                                         .testTag("open_letras_com_button")
                                 ) {
                                     Icon(Icons.Rounded.OpenInBrowser, contentDescription = null, tint = brightAccentText, modifier = Modifier.size(16.dp))
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text(stringResource(R.string.label_single_lyrics), maxLines = 1, softWrap = false, modifier = Modifier.basicMarquee())
+                                    Text(stringResource(R.string.label_single_lyrics), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
-                                OutlinedButton(
+                                FilledTonalButton(
                                     onClick = {
                                         onOpenHumanTranslationSite(
                                             HumanLyricsTranslationLinks.buildLyricsTranslateSearchUrl(track.title, track.artist),
                                             "LyricsTranslate"
                                         )
                                     },
-                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = primaryFg),
-                                    border = BorderStroke(1.dp, accentColor.copy(alpha = 0.42f)),
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = ButtonDefaults.filledTonalButtonColors(
+                                        containerColor = accentColor.copy(alpha = 0.16f),
+                                        contentColor = primaryFg
+                                    ),
                                     modifier = Modifier
                                         .weight(1f)
                                         .testTag("open_lyricstranslate_button")
                                 ) {
                                     Icon(Icons.Rounded.OpenInBrowser, contentDescription = null, tint = brightAccentText, modifier = Modifier.size(16.dp))
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text(stringResource(R.string.label_lyrics_translate), maxLines = 1, softWrap = false, modifier = Modifier.basicMarquee())
+                                    Text(stringResource(R.string.label_lyrics_translate), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                         }
@@ -1263,6 +1275,7 @@ fun LyricsContentPanel(
                                     showManualTranslationEditor = false
                                 },
                                 enabled = manualTranslationDraft.isNotBlank(),
+                                shape = RoundedCornerShape(12.dp),
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = accentColor,
                                     contentColor = onAccentContent
@@ -1282,7 +1295,7 @@ fun LyricsContentPanel(
                 Surface(
                     shape = RoundedCornerShape(16.dp),
                     color = panelSurfaceBg,
-                    border = BorderStroke(1.dp, accentColor.copy(alpha = 0.38f)),
+                    border = BorderStroke(0.5.dp, accentColor.copy(alpha = 0.30f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("online_lyrics_search_panel")
@@ -1369,7 +1382,7 @@ fun LyricsContentPanel(
                                     Surface(
                                         shape = RoundedCornerShape(12.dp),
                                         color = resultCardBg,
-                                        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.16f)),
+                                        border = BorderStroke(0.5.dp, accentColor.copy(alpha = 0.14f)),
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .clip(RoundedCornerShape(12.dp))
@@ -1568,10 +1581,9 @@ fun LyricsContentPanel(
                             } else {
                                 accentColor.copy(alpha = 0.12f)
                             },
-                            border = BorderStroke(
-                                1.dp,
-                                if (isTranslationShown) accentColor.copy(alpha = 0.55f) else accentColor.copy(alpha = 0.22f)
-                            ),
+                            border = if (isTranslationShown) {
+                                BorderStroke(0.5.dp, accentColor.copy(alpha = 0.45f))
+                            } else null,
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
                                 .testTag("lyrics_translate_menu_button")
@@ -1593,12 +1605,11 @@ fun LyricsContentPanel(
                             }
                         }
 
-                        DropdownMenu(
+                        SonoraDropdownMenu(
                             expanded = showTranslateMenu,
                             onDismissRequest = { showTranslateMenu = false },
                             containerColor = menuSurfaceBg,
-                            shape = RoundedCornerShape(16.dp),
-                            border = BorderStroke(1.dp, accentColor.copy(alpha = 0.30f)),
+                            border = BorderStroke(0.5.dp, accentColor.copy(alpha = 0.25f)),
                             modifier = Modifier
                                 .widthIn(min = 250.dp, max = 310.dp)
                                 .testTag("lyrics_translate_floating_menu")
@@ -1676,27 +1687,14 @@ fun LyricsContentPanel(
                                     ) {
                                         LyricsDisplayMode.entries.forEach { mode ->
                                             val isModeSelected = displayMode == mode
-                                            FilterChip(
+                                            SonoraFilterPill(
                                                 selected = isModeSelected,
                                                 onClick = { onDisplayModeChange(mode) },
-                                                label = {
-                                                    Text(
-                                                        stringResource(mode.labelRes),
-                                                        style = MaterialTheme.typography.labelSmall
-                                                    )
-                                                },
-                                                colors = FilterChipDefaults.filterChipColors(
-                                                    containerColor = primaryFg.copy(alpha = 0.06f),
-                                                    labelColor = primaryFg.copy(alpha = 0.85f),
-                                                    selectedContainerColor = accentColor.copy(alpha = 0.26f),
-                                                    selectedLabelColor = brightAccentText
-                                                ),
-                                                border = FilterChipDefaults.filterChipBorder(
-                                                    enabled = true,
-                                                    selected = isModeSelected,
-                                                    borderColor = primaryFg.copy(alpha = 0.16f),
-                                                    selectedBorderColor = accentColor.copy(alpha = 0.65f)
-                                                ),
+                                                label = stringResource(mode.labelRes),
+                                                selectedContainerColor = accentColor.copy(alpha = 0.24f),
+                                                selectedContentColor = brightAccentText,
+                                                unselectedContainerColor = primaryFg.copy(alpha = 0.07f),
+                                                unselectedContentColor = primaryFg.copy(alpha = 0.85f),
                                                 modifier = Modifier.testTag("lyrics_mode_${mode.name}")
                                             )
                                         }
@@ -1726,30 +1724,14 @@ fun LyricsContentPanel(
                                     ) {
                                         TranslationEngine.entries.forEach { engine ->
                                             val isSelected = selectedEngine == engine
-                                            FilterChip(
+                                            SonoraFilterPill(
                                                 selected = isSelected,
                                                 onClick = { onSelectEngine?.invoke(engine) },
-                                                label = {
-                                                    Text(
-                                                        text = engine.shortLabel,
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        maxLines = 1,
-                                                        softWrap = false,
-                                                        modifier = Modifier.basicMarquee()
-                                                    )
-                                                },
-                                                colors = FilterChipDefaults.filterChipColors(
-                                                    containerColor = primaryFg.copy(alpha = 0.06f),
-                                                    labelColor = primaryFg.copy(alpha = 0.85f),
-                                                    selectedContainerColor = accentColor.copy(alpha = 0.26f),
-                                                    selectedLabelColor = brightAccentText
-                                                ),
-                                                border = FilterChipDefaults.filterChipBorder(
-                                                    enabled = true,
-                                                    selected = isSelected,
-                                                    borderColor = primaryFg.copy(alpha = 0.16f),
-                                                    selectedBorderColor = accentColor.copy(alpha = 0.65f)
-                                                ),
+                                                label = engine.shortLabel,
+                                                selectedContainerColor = accentColor.copy(alpha = 0.24f),
+                                                selectedContentColor = brightAccentText,
+                                                unselectedContainerColor = primaryFg.copy(alpha = 0.07f),
+                                                unselectedContentColor = primaryFg.copy(alpha = 0.85f),
                                                 modifier = Modifier
                                                     .weight(1f)
                                                     .testTag("lyrics_engine_${engine.name.lowercase()}")
@@ -1814,26 +1796,18 @@ fun LyricsContentPanel(
                                     ) {
                                         LyricsTranslationLanguage.entries.forEach { language ->
                                             val isSelected = language == selectedTargetLanguage
-                                            FilterChip(
+                                            SonoraFilterPill(
                                                 selected = isSelected,
                                                 onClick = {
                                                     selectedTargetLanguageName = language.name
                                                     showTranslateMenu = false
                                                     onTranslateLyrics.invoke(lyrics, language, selectedEngine)
                                                 },
-                                                label = { Text(language.displayName, style = MaterialTheme.typography.labelSmall) },
-                                                colors = FilterChipDefaults.filterChipColors(
-                                                    containerColor = primaryFg.copy(alpha = 0.06f),
-                                                    labelColor = primaryFg.copy(alpha = 0.85f),
-                                                    selectedContainerColor = accentColor.copy(alpha = 0.26f),
-                                                    selectedLabelColor = brightAccentText
-                                                ),
-                                                border = FilterChipDefaults.filterChipBorder(
-                                                    enabled = true,
-                                                    selected = isSelected,
-                                                    borderColor = primaryFg.copy(alpha = 0.16f),
-                                                    selectedBorderColor = accentColor.copy(alpha = 0.65f)
-                                                ),
+                                                label = language.displayName,
+                                                selectedContainerColor = accentColor.copy(alpha = 0.24f),
+                                                selectedContentColor = brightAccentText,
+                                                unselectedContainerColor = primaryFg.copy(alpha = 0.07f),
+                                                unselectedContentColor = primaryFg.copy(alpha = 0.85f),
                                                 modifier = Modifier.testTag("translation_lang_${language.code}")
                                             )
                                         }
@@ -1901,8 +1875,7 @@ fun LyricsContentPanel(
                                     onShareSnippet(includeTrans)
                                 },
                                 shape = CircleShape,
-                                color = accentColor.copy(alpha = 0.12f),
-                                border = BorderStroke(1.dp, accentColor.copy(alpha = 0.22f)),
+                                color = accentColor.copy(alpha = 0.14f),
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()
                                     .testTag("lyrics_bottom_share_button")
@@ -1925,8 +1898,7 @@ fun LyricsContentPanel(
                         Surface(
                             onClick = { showManageMenu = true },
                             shape = CircleShape,
-                            color = accentColor.copy(alpha = 0.12f),
-                            border = BorderStroke(1.dp, accentColor.copy(alpha = 0.22f)),
+                            color = accentColor.copy(alpha = 0.14f),
                             modifier = Modifier
                                 .minimumInteractiveComponentSize()
                                 .testTag("lyrics_manage_menu_button")
@@ -1944,12 +1916,11 @@ fun LyricsContentPanel(
                             }
                         }
 
-                        DropdownMenu(
+                        SonoraDropdownMenu(
                             expanded = showManageMenu,
                             onDismissRequest = { showManageMenu = false },
                             containerColor = menuSurfaceBg,
-                            shape = RoundedCornerShape(16.dp),
-                            border = BorderStroke(1.dp, accentColor.copy(alpha = 0.30f)),
+                            border = BorderStroke(0.5.dp, accentColor.copy(alpha = 0.25f)),
                             modifier = Modifier.testTag("lyrics_manage_floating_menu")
                         ) {
                             if (onForceReloadLyrics != null) {
@@ -2051,29 +2022,38 @@ fun LyricsContentPanel(
                                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        OutlinedButton(
+                                        FilledTonalButton(
                                             onClick = { onAdjustOffset(-500L) },
-                                            border = BorderStroke(1.dp, accentColor.copy(alpha = 0.45f)),
-                                            colors = ButtonDefaults.outlinedButtonColors(contentColor = primaryFg),
+                                            shape = RoundedCornerShape(10.dp),
+                                            colors = ButtonDefaults.filledTonalButtonColors(
+                                                containerColor = accentColor.copy(alpha = 0.16f),
+                                                contentColor = primaryFg
+                                            ),
                                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                                             modifier = Modifier.testTag("lyrics_offset_minus_button")
                                         ) {
                                             Text(stringResource(R.string.label_timeline_minus_half), style = MaterialTheme.typography.labelMedium)
                                         }
-                                        OutlinedButton(
+                                        FilledTonalButton(
                                             onClick = { onResetOffset?.invoke() },
                                             enabled = lyrics.offsetMs != 0L,
-                                            border = BorderStroke(1.dp, accentColor.copy(alpha = 0.35f)),
-                                            colors = ButtonDefaults.outlinedButtonColors(contentColor = brightAccentText),
+                                            shape = RoundedCornerShape(10.dp),
+                                            colors = ButtonDefaults.filledTonalButtonColors(
+                                                containerColor = accentColor.copy(alpha = 0.16f),
+                                                contentColor = brightAccentText
+                                            ),
                                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                                             modifier = Modifier.testTag("lyrics_offset_reset_button")
                                         ) {
                                             Text(stringResource(R.string.label_timeline_zero), style = MaterialTheme.typography.labelMedium)
                                         }
-                                        OutlinedButton(
+                                        FilledTonalButton(
                                             onClick = { onAdjustOffset(500L) },
-                                            border = BorderStroke(1.dp, accentColor.copy(alpha = 0.45f)),
-                                            colors = ButtonDefaults.outlinedButtonColors(contentColor = primaryFg),
+                                            shape = RoundedCornerShape(10.dp),
+                                            colors = ButtonDefaults.filledTonalButtonColors(
+                                                containerColor = accentColor.copy(alpha = 0.16f),
+                                                contentColor = primaryFg
+                                            ),
                                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                                             modifier = Modifier.testTag("lyrics_offset_plus_button")
                                         ) {
@@ -2162,16 +2142,16 @@ fun LyricsContentPanel(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            FilterChip(
+                            SonoraFilterPill(
                                 selected = !exportIncludeTranslation,
                                 onClick = { exportIncludeTranslation = false },
-                                label = { Text(stringResource(R.string.label_original)) },
+                                label = stringResource(R.string.label_original),
                                 modifier = Modifier.testTag("export_mode_original")
                             )
-                            FilterChip(
+                            SonoraFilterPill(
                                 selected = exportIncludeTranslation,
                                 onClick = { exportIncludeTranslation = true },
-                                label = { Text(stringResource(R.string.label_bilingual)) },
+                                label = stringResource(R.string.label_bilingual),
                                 modifier = Modifier.testTag("export_mode_bilingual")
                             )
                         }
@@ -2481,7 +2461,7 @@ private fun LyricsEditorAndSyncSheet(
                 ) {
                     LyricsEditorTab.entries.forEach { tab ->
                         val selected = activeTab == tab
-                        FilterChip(
+                        SonoraFilterPill(
                             selected = selected,
                             onClick = {
                                 if (activeTab != tab) {
@@ -2497,26 +2477,11 @@ private fun LyricsEditorAndSyncSheet(
                                     activeTabName = tab.name
                                 }
                             },
-                            label = {
-                                Text(
-                                    text = stringResource(tab.labelRes),
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    modifier = Modifier.basicMarquee()
-                                )
-                            },
-                            colors = FilterChipDefaults.filterChipColors(
-                                containerColor = palette.primaryFg.copy(alpha = 0.08f),
-                                labelColor = palette.primaryFg.copy(alpha = 0.85f),
-                                selectedContainerColor = palette.accentColor.copy(alpha = 0.28f),
-                                selectedLabelColor = palette.brightAccentText
-                            ),
-                            border = FilterChipDefaults.filterChipBorder(
-                                enabled = true,
-                                selected = selected,
-                                borderColor = palette.primaryFg.copy(alpha = 0.18f),
-                                selectedBorderColor = palette.accentColor.copy(alpha = 0.70f)
-                            ),
+                            label = stringResource(tab.labelRes),
+                            selectedContainerColor = palette.accentColor.copy(alpha = 0.24f),
+                            selectedContentColor = palette.brightAccentText,
+                            unselectedContainerColor = palette.primaryFg.copy(alpha = 0.08f),
+                            unselectedContentColor = palette.primaryFg.copy(alpha = 0.85f),
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag(tab.tag)
@@ -2588,13 +2553,16 @@ private fun LyricsEditorAndSyncSheet(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    OutlinedButton(
+                                    FilledTonalButton(
                                         onClick = {
                                             onSeekTo((currentPosMs - 3000L).coerceAtLeast(0L))
                                         },
+                                        shape = RoundedCornerShape(10.dp),
                                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                                        border = BorderStroke(1.dp, palette.accentColor.copy(alpha = 0.45f)),
-                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = palette.primaryFg),
+                                        colors = ButtonDefaults.filledTonalButtonColors(
+                                            containerColor = palette.accentColor.copy(alpha = 0.16f),
+                                            contentColor = palette.primaryFg
+                                        ),
                                         modifier = Modifier.testTag("sync_rewind_3s_button")
                                     ) {
                                         Icon(Icons.Rounded.Replay, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -2934,8 +2902,9 @@ fun TagEditorBottomSheet(
                     modifier = Modifier.size(72.dp)
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedButton(
+                    FilledTonalButton(
                         onClick = onPickCoverImage,
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.testTag("pick_cover_button")
                     ) {
                         Icon(Icons.Rounded.Image, contentDescription = null)

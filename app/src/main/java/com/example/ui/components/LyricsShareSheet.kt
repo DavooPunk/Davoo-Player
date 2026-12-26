@@ -75,14 +75,11 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -835,7 +832,7 @@ fun LyricsShareSheet(
                         ) {
                             ShareOutputFormat.entries.forEach { fmt ->
                                 val selected = selectedFormat == fmt
-                                FilterChip(
+                                SonoraFilterPill(
                                     selected = selected,
                                     onClick = { selectedFormat = fmt },
                                     leadingIcon = {
@@ -849,12 +846,9 @@ fun LyricsShareSheet(
                                             modifier = Modifier.size(18.dp)
                                         )
                                     },
-                                    label = { Text(stringResource(fmt.shortLabelRes)) },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = cardHighlightAccent.copy(alpha = 0.22f),
-                                        selectedLabelColor = cardHighlightAccent,
-                                        selectedLeadingIconColor = cardHighlightAccent
-                                    ),
+                                    label = stringResource(fmt.shortLabelRes),
+                                    selectedContainerColor = cardHighlightAccent.copy(alpha = 0.22f),
+                                    selectedContentColor = cardHighlightAccent,
                                     modifier = Modifier
                                         .weight(1f)
                                         .testTag(
@@ -888,7 +882,7 @@ fun LyricsShareSheet(
                                     ShareCardTemplate.LYRICS_MENU -> "share_template_lyrics_menu"
                                     ShareCardTemplate.LANDSCAPE_PLAYER -> "share_template_landscape_player"
                                 }
-                                FilterChip(
+                                SonoraFilterPill(
                                     selected = selected,
                                     onClick = {
                                         lyricsOnlyMode = false
@@ -908,19 +902,9 @@ fun LyricsShareSheet(
                                             modifier = Modifier.size(16.dp)
                                         )
                                     },
-                                    label = {
-                                        Text(
-                                            text = stringResource(tmpl.shortLabelRes),
-                                            maxLines = 1,
-                                            softWrap = false,
-                                            modifier = Modifier.basicMarquee()
-                                        )
-                                    },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = cardHighlightAccent.copy(alpha = 0.22f),
-                                        selectedLabelColor = cardHighlightAccent,
-                                        selectedLeadingIconColor = cardHighlightAccent
-                                    ),
+                                    label = stringResource(tmpl.shortLabelRes),
+                                    selectedContainerColor = cardHighlightAccent.copy(alpha = 0.22f),
+                                    selectedContentColor = cardHighlightAccent,
                                     modifier = Modifier
                                         .weight(1f)
                                         .testTag(tag)
@@ -937,7 +921,7 @@ fun LyricsShareSheet(
                                     ShareOrientation.PORTRAIT -> "share_orientation_portrait"
                                     ShareOrientation.LANDSCAPE -> "share_orientation_landscape"
                                 }
-                                FilterChip(
+                                SonoraFilterPill(
                                     selected = selected,
                                     onClick = { selectedOrientation = orient },
                                     leadingIcon = {
@@ -951,19 +935,9 @@ fun LyricsShareSheet(
                                             modifier = Modifier.size(16.dp)
                                         )
                                     },
-                                    label = {
-                                        Text(
-                                            text = stringResource(orient.shortLabelRes),
-                                            maxLines = 1,
-                                            softWrap = false,
-                                            modifier = Modifier.basicMarquee()
-                                        )
-                                    },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = cardHighlightAccent.copy(alpha = 0.22f),
-                                        selectedLabelColor = cardHighlightAccent,
-                                        selectedLeadingIconColor = cardHighlightAccent
-                                    ),
+                                    label = stringResource(orient.shortLabelRes),
+                                    selectedContainerColor = cardHighlightAccent.copy(alpha = 0.22f),
+                                    selectedContentColor = cardHighlightAccent,
                                     modifier = Modifier
                                         .weight(1f)
                                         .testTag(tag)
@@ -985,7 +959,7 @@ fun LyricsShareSheet(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             item(key = "style_solo_letra") {
-                                FilterChip(
+                                SonoraFilterPill(
                                     selected = lyricsOnlyMode,
                                     onClick = { lyricsOnlyMode = !lyricsOnlyMode },
                                     leadingIcon = {
@@ -995,12 +969,9 @@ fun LyricsShareSheet(
                                             modifier = Modifier.size(16.dp)
                                         )
                                     },
-                                    label = { Text(stringResource(R.string.label_only_lyrics)) },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = cardHighlightAccent.copy(alpha = 0.22f),
-                                        selectedLabelColor = cardHighlightAccent,
-                                        selectedLeadingIconColor = cardHighlightAccent
-                                    ),
+                                    label = stringResource(R.string.label_only_lyrics),
+                                    selectedContainerColor = cardHighlightAccent.copy(alpha = 0.22f),
+                                    selectedContentColor = cardHighlightAccent,
                                     modifier = Modifier.testTag("share_style_lyrics_only")
                                 )
                             }
@@ -1015,7 +986,7 @@ fun LyricsShareSheet(
                                     ShareCardStyle.COPPER_AMBER_DARK -> "share_style_amber"
                                     ShareCardStyle.BLURRED_ARTWORK -> "share_style_blurred"
                                 }
-                                FilterChip(
+                                SonoraFilterPill(
                                     selected = selected,
                                     onClick = {
                                         customPhotoUri = null
@@ -1038,12 +1009,9 @@ fun LyricsShareSheet(
                                             )
                                         }
                                     },
-                                    label = { Text(stringResource(style.labelRes)) },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = cardHighlightAccent.copy(alpha = 0.22f),
-                                        selectedLabelColor = cardHighlightAccent,
-                                        selectedLeadingIconColor = cardHighlightAccent
-                                    ),
+                                    label = stringResource(style.labelRes),
+                                    selectedContainerColor = cardHighlightAccent.copy(alpha = 0.22f),
+                                    selectedContentColor = cardHighlightAccent,
                                     modifier = Modifier.testTag(tag)
                                 )
                             }
@@ -1054,15 +1022,24 @@ fun LyricsShareSheet(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            OutlinedButton(
+                            FilledTonalButton(
                                 onClick = {
                                     photoPickerLauncher.launch(
                                         PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                                     )
                                 },
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (customPhotoUri != null) cardHighlightAccent else MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.filledTonalButtonColors(
+                                    containerColor = if (customPhotoUri != null) {
+                                        cardHighlightAccent.copy(alpha = 0.20f)
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceContainerHigh
+                                    },
+                                    contentColor = if (customPhotoUri != null) {
+                                        cardHighlightAccent
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    }
                                 ),
                                 modifier = Modifier
                                     .weight(1f)
@@ -1159,14 +1136,12 @@ fun LyricsShareSheet(
                                 contentType = { "share_text_size" }
                             ) { textSize ->
                                 val selected = selectedTextSize == textSize
-                                FilterChip(
+                                SonoraFilterPill(
                                     selected = selected,
                                     onClick = { selectedTextSize = textSize },
-                                    label = { Text(stringResource(textSize.labelRes)) },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = cardHighlightAccent.copy(alpha = 0.22f),
-                                        selectedLabelColor = cardHighlightAccent
-                                    ),
+                                    label = stringResource(textSize.labelRes),
+                                    selectedContainerColor = cardHighlightAccent.copy(alpha = 0.22f),
+                                    selectedContentColor = cardHighlightAccent,
                                     modifier = Modifier.testTag("share_text_size_${textSize.name.lowercase()}")
                                 )
                             }
@@ -1186,21 +1161,24 @@ fun LyricsShareSheet(
                                 contentType = { "share_lyrics_font" }
                             ) { font ->
                                 val selected = selectedFont == font
-                                FilterChip(
-                                    selected = selected,
+                                Surface(
                                     onClick = { selectedFont = font },
-                                    label = {
-                                        Text(
-                                            text = stringResource(font.labelRes),
-                                            fontFamily = resolveComposeFontFamily(font)
-                                        )
-                                    },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = cardHighlightAccent.copy(alpha = 0.22f),
-                                        selectedLabelColor = cardHighlightAccent
-                                    ),
-                                    modifier = Modifier.testTag("share_font_${font.name.lowercase()}")
-                                )
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = if (selected) cardHighlightAccent.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("share_font_${font.name.lowercase()}")
+                                ) {
+                                    Text(
+                                        text = stringResource(font.labelRes),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                        fontFamily = resolveComposeFontFamily(font),
+                                        color = if (selected) cardHighlightAccent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 9.dp)
+                                    )
+                                }
                             }
                         }
 
@@ -1209,7 +1187,7 @@ fun LyricsShareSheet(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            FilterChip(
+                            SonoraFilterPill(
                                 selected = selectedAlignment == ShareLyricsAlignment.LEFT,
                                 onClick = { selectedAlignment = ShareLyricsAlignment.LEFT },
                                 leadingIcon = {
@@ -1219,17 +1197,14 @@ fun LyricsShareSheet(
                                         modifier = Modifier.size(16.dp)
                                     )
                                 },
-                                label = { Text(stringResource(R.string.label_left)) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = cardHighlightAccent.copy(alpha = 0.22f),
-                                    selectedLabelColor = cardHighlightAccent,
-                                    selectedLeadingIconColor = cardHighlightAccent
-                                ),
+                                label = stringResource(R.string.label_left),
+                                selectedContainerColor = cardHighlightAccent.copy(alpha = 0.22f),
+                                selectedContentColor = cardHighlightAccent,
                                 modifier = Modifier
                                     .weight(1f)
                                     .testTag("share_align_left")
                             )
-                            FilterChip(
+                            SonoraFilterPill(
                                 selected = selectedAlignment == ShareLyricsAlignment.CENTER,
                                 onClick = { selectedAlignment = ShareLyricsAlignment.CENTER },
                                 leadingIcon = {
@@ -1239,12 +1214,9 @@ fun LyricsShareSheet(
                                         modifier = Modifier.size(16.dp)
                                     )
                                 },
-                                label = { Text(stringResource(R.string.label_center)) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = cardHighlightAccent.copy(alpha = 0.22f),
-                                    selectedLabelColor = cardHighlightAccent,
-                                    selectedLeadingIconColor = cardHighlightAccent
-                                ),
+                                label = stringResource(R.string.label_center),
+                                selectedContainerColor = cardHighlightAccent.copy(alpha = 0.22f),
+                                selectedContentColor = cardHighlightAccent,
                                 modifier = Modifier
                                     .weight(1f)
                                     .testTag("share_align_center")
@@ -1297,21 +1269,12 @@ fun LyricsShareSheet(
                             ) {
                                 ShareVideoResolution.entries.forEach { resolution ->
                                     val selected = selectedResolution == resolution
-                                    FilterChip(
+                                    SonoraFilterPill(
                                         selected = selected,
                                         onClick = { selectedResolution = resolution },
-                                        label = {
-                                            Text(
-                                                text = stringResource(resolution.labelRes),
-                                                maxLines = 1,
-                                                softWrap = false,
-                                                modifier = Modifier.basicMarquee()
-                                            )
-                                        },
-                                        colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = cardHighlightAccent.copy(alpha = 0.22f),
-                                            selectedLabelColor = cardHighlightAccent
-                                        ),
+                                        label = stringResource(resolution.labelRes),
+                                        selectedContainerColor = cardHighlightAccent.copy(alpha = 0.22f),
+                                        selectedContentColor = cardHighlightAccent,
                                         modifier = Modifier
                                             .weight(1f)
                                             .testTag("share_resolution_${resolution.name.lowercase()}")
@@ -1379,14 +1342,12 @@ fun LyricsShareSheet(
                                         ShareLyricsContentMode.BILINGUAL -> "share_lang_bilingual"
                                         ShareLyricsContentMode.TRANSLATION_ONLY -> "share_lang_translation_only"
                                     }
-                                    FilterChip(
+                                    SonoraFilterPill(
                                         selected = contentMode == mode,
                                         onClick = { contentMode = mode },
-                                        label = { Text(stringResource(mode.labelRes)) },
-                                        colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = cardHighlightAccent.copy(alpha = 0.22f),
-                                            selectedLabelColor = cardHighlightAccent
-                                        ),
+                                        label = stringResource(mode.labelRes),
+                                        selectedContainerColor = cardHighlightAccent.copy(alpha = 0.22f),
+                                        selectedContentColor = cardHighlightAccent,
                                         modifier = Modifier.testTag(tag)
                                     )
                                 }
@@ -1836,8 +1797,9 @@ fun LyricsShareSheet(
                             color = cardHighlightAccent,
                             fontWeight = FontWeight.SemiBold
                         )
-                        OutlinedButton(
+                        FilledTonalButton(
                             onClick = onCancelExport,
+                            shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.testTag("share_cancel_export_button")
                         ) {
                             Text(stringResource(R.string.action_cancel))
@@ -2858,14 +2820,12 @@ private fun UnsyncedClipRangeSelectorCard(
                         } else {
                             "${clampedSec}s"
                         }
-                        FilterChip(
+                        SonoraFilterPill(
                             selected = selected,
                             onClick = { onDurationChange(clampedSec * 1000L) },
-                            label = { Text(labelText) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = accentColor.copy(alpha = 0.22f),
-                                selectedLabelColor = accentColor
-                            ),
+                            label = labelText,
+                            selectedContainerColor = accentColor.copy(alpha = 0.22f),
+                            selectedContentColor = accentColor,
                             modifier = Modifier.testTag("share_unsynced_dur_${rawSec}s")
                         )
                     }

@@ -349,8 +349,15 @@ class Block2Features230Test {
             }
         }
 
+        val currentLabel = context.getString(R.string.label_release_current)
+        val currentVersion = context.getString(R.string.changelog_232_version)
         composeTestRule.onNodeWithTag("about_tab_changelog").performClick()
-        composeTestRule.onNodeWithText("v2.3.0").performScrollTo().assertIsDisplayed()
-        composeTestRule.onNodeWithText("Actual").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("about_content_list")
+            .performScrollToNode(androidx.compose.ui.test.hasText(currentVersion))
+        composeTestRule.onNodeWithText(currentVersion).assertIsDisplayed()
+        composeTestRule.onNodeWithText(currentLabel).assertIsDisplayed()
+        composeTestRule.onNodeWithTag("about_content_list")
+            .performScrollToNode(androidx.compose.ui.test.hasText("v2.3.0"))
+        composeTestRule.onNodeWithText("v2.3.0").assertIsDisplayed()
     }
 }

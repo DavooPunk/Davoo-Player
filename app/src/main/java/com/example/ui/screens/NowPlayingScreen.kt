@@ -66,8 +66,8 @@ import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.Speaker
 import androidx.compose.material.icons.rounded.Usb
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import com.example.ui.components.SonoraDropdownMenu
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -108,6 +108,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -398,21 +399,11 @@ fun NowPlayingScreen(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
-                            text = stringResource(R.string.label_playback_source),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
                             text = track.folderName,
                             style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurface,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
                             maxLines = 1,
-                            softWrap = false,
-                            modifier = Modifier.basicMarquee(
-                                iterations = Int.MAX_VALUE,
-                                repeatDelayMillis = 1500,
-                                velocity = 30.dp
-                            )
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
 
@@ -429,7 +420,7 @@ fun NowPlayingScreen(
                             )
                         }
 
-                        DropdownMenu(
+                        SonoraDropdownMenu(
                             expanded = showMoreMenu,
                             onDismissRequest = { showMoreMenu = false },
                             modifier = Modifier.testTag("now_playing_more_dropdown")
@@ -587,10 +578,10 @@ fun NowPlayingScreen(
                                 )
                             }
                             .shadow(
-                                elevation = if (isCompactHeight) 14.dp else 20.dp,
+                                elevation = if (isCompactHeight) 14.dp else 22.dp,
                                 shape = artworkShape,
-                                ambientColor = accentColor,
-                                spotColor = accentColor
+                                ambientColor = Color.Black.copy(alpha = 0.65f),
+                                spotColor = Color.Black.copy(alpha = 0.65f)
                             )
                             .clip(artworkShape)
                             .then(
@@ -656,15 +647,21 @@ fun NowPlayingScreen(
                         )
                     }
 
-                    // Compact Audiophile Badges + Active Output Device (adaptable to accentColor)
-                    val badgeContainerColor = lerp(
-                        MaterialTheme.colorScheme.surfaceContainerHigh,
-                        accentColor,
-                        if (isDarkThemeBg) 0.24f else 0.16f
-                    )
-                    val badgeTextColor = ThemePalette.ensureMinimumContrast(
-                        desiredFg = if (isDarkThemeBg) lerp(accentColor, Color.White, 0.45f) else lerp(accentColor, Color.Black, 0.35f),
-                        background = badgeContainerColor,
+                    // Quiet monospace mastering readout (borderless) + active output indicator
+                    val isExternalOutput = outputDevice.isUsbDac || outputDevice.isExternal
+                    val outputIcon = when {
+                        outputDevice.isUsbDac -> Icons.Rounded.Usb
+                        outputDevice.isBluetooth -> Icons.Rounded.BluetoothAudio
+                        outputDevice.isWired -> Icons.Rounded.Headphones
+                        else -> Icons.Rounded.Speaker
+                    }
+                    val techLabel = playbackState.techSpecs?.formatBadge(track.format) ?: track.format.label
+                    val sizeText = formatFileSize(track.sizeBytes)
+                    val fullBadge = if (sizeText.isNotEmpty()) "$techLabel · $sizeText" else techLabel
+                    val specMutedColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.62f)
+                    val specAccentColor = ThemePalette.ensureMinimumContrast(
+                        desiredFg = if (isDarkThemeBg) lerp(accentColor, Color.White, 0.35f) else lerp(accentColor, Color.Black, 0.25f),
+                        background = targetBackdrop,
                         minRatio = 4.5f
                     )
                     Row(
@@ -672,69 +669,40 @@ fun NowPlayingScreen(
                             .fillMaxWidth()
                             .horizontalScroll(rememberScrollState()),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally)
                     ) {
-                        val techLabel = playbackState.techSpecs?.formatBadge(track.format) ?: track.format.label
-                        val sizeText = formatFileSize(track.sizeBytes)
-                        val fullBadge = if (sizeText.isNotEmpty()) "$techLabel · $sizeText" else techLabel
-                        Surface(
-                            shape = RoundedCornerShape(100.dp),
-                            color = badgeContainerColor,
-                            border = BorderStroke(1.dp, accentColor.copy(alpha = 0.52f)),
+                        Text(
+                            text = fullBadge,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Medium,
+                            color = if (isLossless) specAccentColor else specMutedColor,
+                            maxLines = 1,
+                            softWrap = false,
                             modifier = Modifier.testTag("now_playing_tech_badge")
-                        ) {
-                            Text(
-                                text = fullBadge,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = badgeTextColor,
-                                maxLines = 1,
-                                softWrap = false,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp).basicMarquee()
-                            )
-                        }
-
-                        val outputIcon = when {
-                            outputDevice.isUsbDac -> Icons.Rounded.Usb
-                            outputDevice.isBluetooth -> Icons.Rounded.BluetoothAudio
-                            outputDevice.isWired -> Icons.Rounded.Headphones
-                            else -> Icons.Rounded.Speaker
-                        }
-                        val isExternalOutput = outputDevice.isUsbDac || outputDevice.isExternal
-                        val outputBgColor = lerp(
-                            MaterialTheme.colorScheme.surfaceContainerHigh,
-                            accentColor,
-                            if (isExternalOutput) 0.18f else 0.08f
                         )
-                        Surface(
-                            shape = RoundedCornerShape(100.dp),
-                            color = outputBgColor,
-                            border = BorderStroke(
-                                0.75.dp,
-                                accentColor.copy(alpha = if (isExternalOutput) 0.48f else 0.28f)
-                            ),
+                        Text(
+                            text = "·",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = specMutedColor.copy(alpha = 0.5f)
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
                             modifier = Modifier.testTag("now_playing_output_badge")
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = outputIcon,
-                                    contentDescription = stringResource(R.string.action_active_audio_output),
-                                    tint = if (isExternalOutput) accentColor else badgeTextColor.copy(alpha = 0.85f),
-                                    modifier = Modifier.size(12.dp)
-                                )
-                                Text(
-                                    text = outputDevice.shortBadgeLabel,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (isExternalOutput) badgeTextColor else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    modifier = Modifier.basicMarquee()
-                                )
-                            }
+                            Icon(
+                                imageVector = outputIcon,
+                                contentDescription = stringResource(R.string.action_active_audio_output),
+                                tint = if (isExternalOutput) specAccentColor else specMutedColor,
+                                modifier = Modifier.size(12.dp)
+                            )
+                            Text(
+                                text = outputDevice.shortBadgeLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (isExternalOutput) specAccentColor else specMutedColor,
+                                maxLines = 1,
+                                softWrap = false
+                            )
                         }
                     }
 
@@ -794,14 +762,8 @@ fun NowPlayingScreen(
                                     fontWeight = FontWeight.Normal,
                                     color = metaColor,
                                     maxLines = 1,
-                                    softWrap = false,
-                                    modifier = Modifier
-                                        .weight(1f, fill = false)
-                                        .basicMarquee(
-                                            iterations = Int.MAX_VALUE,
-                                            repeatDelayMillis = 1500,
-                                            velocity = 30.dp
-                                        )
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Icon(
@@ -832,14 +794,8 @@ fun NowPlayingScreen(
                                         fontWeight = FontWeight.Normal,
                                         color = metaColor,
                                         maxLines = 1,
-                                        softWrap = false,
-                                        modifier = Modifier
-                                            .weight(1f, fill = false)
-                                            .basicMarquee(
-                                                iterations = Int.MAX_VALUE,
-                                                repeatDelayMillis = 1500,
-                                                velocity = 30.dp
-                                            )
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Icon(
@@ -934,10 +890,9 @@ fun NowPlayingScreen(
                                         }
                                     }
                                 }
-                                DropdownMenu(
+                                SonoraDropdownMenu(
                                     expanded = shuffleMenuExpanded,
-                                    onDismissRequest = { shuffleMenuExpanded = false },
-                                    shape = RoundedCornerShape(16.dp)
+                                    onDismissRequest = { shuffleMenuExpanded = false }
                                 ) {
                                     PlaybackShuffleMode.entries.forEach { mode ->
                                         val isSelected = playbackState.shuffleMode == mode
@@ -1100,8 +1055,8 @@ private fun NowPlayingYtMusicBottomBar(
 ) {
     Surface(
         shape = RoundedCornerShape(cornerRadiusDp.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f),
-        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.25f)),
+        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f),
+        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
         modifier = Modifier
             .fillMaxWidth()
             .padding(top = if (compact) 0.dp else 4.dp)

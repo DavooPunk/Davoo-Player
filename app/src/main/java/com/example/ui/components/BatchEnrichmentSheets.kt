@@ -39,7 +39,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -120,7 +120,7 @@ fun BatchAutoTagSheet(
                 Surface(
                     shape = RoundedCornerShape(16.dp),
                     color = MaterialTheme.colorScheme.surfaceContainer,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+                    border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -250,8 +250,9 @@ fun BatchAutoTagSheet(
                 }
 
                 if (uiState.isRunning) {
-                    OutlinedButton(
+                    FilledTonalButton(
                         onClick = onCancel,
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(48.dp)
@@ -342,7 +343,7 @@ fun BatchLyricsSheet(
                 Surface(
                     shape = RoundedCornerShape(16.dp),
                     color = MaterialTheme.colorScheme.surfaceContainer,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+                    border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -475,9 +476,10 @@ fun BatchLyricsSheet(
                 }
 
                 if (uiState.completed && hasDownloadedExportableLyrics) {
-                    OutlinedButton(
+                    FilledTonalButton(
                         onClick = onExportToFolder,
                         enabled = !uiState.isExportingFolder,
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(48.dp)
@@ -496,8 +498,9 @@ fun BatchLyricsSheet(
                 }
 
                 if (uiState.isRunning) {
-                    OutlinedButton(
+                    FilledTonalButton(
                         onClick = onCancel,
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(48.dp)
@@ -585,7 +588,7 @@ fun ReplayGainScanSheet(
                 Surface(
                     shape = RoundedCornerShape(16.dp),
                     color = MaterialTheme.colorScheme.surfaceContainer,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+                    border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -699,8 +702,9 @@ fun ReplayGainScanSheet(
                 }
 
                 if (uiState.isRunning) {
-                    OutlinedButton(
+                    FilledTonalButton(
                         onClick = onCancel,
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(48.dp)

@@ -15,18 +15,20 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Code
@@ -45,17 +47,16 @@ import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -79,6 +80,7 @@ private enum class AboutSheetSection(val labelRes: Int, val tag: String) {
     CHANGELOG(R.string.label_changelog, "about_tab_changelog")
 }
 
+@Immutable
 private data class OpenSourceNotice(
     val libraryRes: Int,
     val authorRes: Int,
@@ -86,6 +88,7 @@ private data class OpenSourceNotice(
     val purposeRes: Int
 )
 
+@Immutable
 private data class ChangelogRelease(
     val version: String,
     val tag: String,
@@ -143,8 +146,20 @@ private val openSourceNotices = listOf(
 
 private val changelogReleases = listOf(
     ChangelogRelease(
-        version = "v2.3.1",
+        version = "v2.3.2",
         tag = "Actual",
+        items = emptyList(),
+        versionRes = R.string.changelog_232_version,
+        itemResources = listOf(
+            R.string.changelog_232_visual_parity,
+            R.string.changelog_232_options_menus,
+            R.string.changelog_232_lyrics_mini,
+            R.string.changelog_232_performance
+        )
+    ),
+    ChangelogRelease(
+        version = "v2.3.1",
+        tag = "Anterior",
         items = emptyList(),
         versionRes = R.string.changelog_231_version,
         itemResources = listOf(
@@ -367,12 +382,12 @@ fun CreditsBottomSheet(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
-    val contentScrollState = rememberScrollState()
+    val contentListState = rememberLazyListState()
     var selectedSection by remember { mutableStateOf(AboutSheetSection.ABOUT) }
     var supportFeedback by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(selectedSection) {
-        contentScrollState.scrollTo(0)
+        contentListState.scrollToItem(0)
     }
 
     Dialog(
@@ -390,14 +405,13 @@ fun CreditsBottomSheet(
                 modifier = Modifier
                     .fillMaxSize()
                     .statusBarsPadding()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 20.dp)
-                    .padding(top = 8.dp, bottom = 12.dp)
-                    .testTag("credits_bottom_sheet"),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                    .displayCutoutPadding()
+                    .testTag("credits_bottom_sheet")
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
@@ -441,7 +455,8 @@ fun CreditsBottomSheet(
 
                 LazyRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    contentPadding = PaddingValues(vertical = 2.dp)
+                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 6.dp),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     items(
                         items = AboutSheetSection.entries,
@@ -449,50 +464,99 @@ fun CreditsBottomSheet(
                         contentType = { "about_tab" }
                     ) { section ->
                         val selected = selectedSection == section
-                        FilterChip(
+                        SonoraFilterPill(
                             selected = selected,
                             onClick = { selectedSection = section },
-                            label = { Text(stringResource(section.labelRes)) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
-                                selectedLabelColor = MaterialTheme.colorScheme.primary
-                            ),
+                            label = stringResource(section.labelRes),
+                            selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
+                            selectedContentColor = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.testTag(section.tag)
                         )
                     }
                 }
 
-                Column(
+                HorizontalDivider(
+                    thickness = 0.5.dp,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+                )
+
+                LazyColumn(
+                    state = contentListState,
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
-                        .verticalScroll(contentScrollState)
-                        .padding(bottom = 16.dp),
+                        .testTag("about_content_list"),
+                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 36.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     when (selectedSection) {
                         AboutSheetSection.ABOUT -> {
-                            AboutOverviewSection(
-                                supportFeedback = supportFeedback,
-                                onSendSupportEmail = {
-                                    val launched = openSupportEmail(context)
-                                    supportFeedback = if (launched) {
-                                        context.getString(R.string.message_opening_email_app)
-                                    } else {
-                                        copyEmailToClipboard(context)
-                                        context.getString(R.string.message_email_app_missing_copied)
-                                    }
-                                },
-                                onCopySupportEmail = {
-                                    copyEmailToClipboard(context)
-                                    supportFeedback = context.getString(R.string.message_email_copied, SUPPORT_EMAIL)
-                                },
-                                onNavigateSection = { selectedSection = it }
-                            )
+                            item(key = "about_overview", contentType = "about_overview") {
+                                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    AboutOverviewSection(
+                                        supportFeedback = supportFeedback,
+                                        onSendSupportEmail = {
+                                            val launched = openSupportEmail(context)
+                                            supportFeedback = if (launched) {
+                                                context.getString(R.string.message_opening_email_app)
+                                            } else {
+                                                copyEmailToClipboard(context)
+                                                context.getString(R.string.message_email_app_missing_copied)
+                                            }
+                                        },
+                                        onCopySupportEmail = {
+                                            copyEmailToClipboard(context)
+                                            supportFeedback = context.getString(R.string.message_email_copied, SUPPORT_EMAIL)
+                                        },
+                                        onNavigateSection = { selectedSection = it }
+                                    )
+                                }
+                            }
                         }
-                        AboutSheetSection.LEGAL -> LegalDocumentsSection()
-                        AboutSheetSection.LICENSES -> IntellectualPropertySection()
-                        AboutSheetSection.CHANGELOG -> ChangelogSection()
+                        AboutSheetSection.LEGAL -> {
+                            item(key = "legal_docs", contentType = "legal_docs") {
+                                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    LegalDocumentsSection()
+                                }
+                            }
+                        }
+                        AboutSheetSection.LICENSES -> {
+                            item(key = "ip_section", contentType = "ip_section") {
+                                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    IntellectualPropertySection()
+                                }
+                            }
+                        }
+                        AboutSheetSection.CHANGELOG -> {
+                            item(key = "changelog_header", contentType = "changelog_header") {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.History,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Text(stringResource(R.string.label_changelog), style = MaterialTheme.typography.titleSmall)
+                                }
+                            }
+                            items(
+                                items = changelogReleases,
+                                key = { it.version },
+                                contentType = { "changelog_release" }
+                            ) { release ->
+                                ChangelogReleaseCard(release = release)
+                            }
+                        }
+                    }
+                    item(key = "about_bottom_inset_spacer", contentType = "spacer") {
+                        Spacer(
+                            modifier = Modifier
+                                .navigationBarsPadding()
+                                .height(16.dp)
+                        )
                     }
                 }
             }
@@ -510,7 +574,7 @@ private fun AboutOverviewSection(
     Surface(
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("credits_davoopunk")
@@ -589,14 +653,16 @@ private fun AboutOverviewSection(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
                     onClick = onSendSupportEmail,
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.weight(1f).testTag("support_email_button")
                 ) {
                     Icon(Icons.Rounded.Email, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.label_send_email))
                 }
-                OutlinedButton(
+                FilledTonalButton(
                     onClick = onCopySupportEmail,
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.testTag("copy_support_email_button")
                 ) {
                     Icon(Icons.Rounded.ContentCopy, contentDescription = stringResource(R.string.label_copy_support_email), modifier = Modifier.size(16.dp))
@@ -639,14 +705,16 @@ private fun AboutOverviewSection(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                OutlinedButton(
+                FilledTonalButton(
                     onClick = { onNavigateSection(AboutSheetSection.LEGAL) },
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.weight(1f)
                 ) {
                     Text(stringResource(R.string.label_privacy_dmca))
                 }
-                OutlinedButton(
+                FilledTonalButton(
                     onClick = { onNavigateSection(AboutSheetSection.LICENSES) },
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.weight(1f)
                 ) {
                     Text(stringResource(R.string.label_oss_licenses))
@@ -691,7 +759,7 @@ private fun IntellectualPropertySection() {
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.30f)),
         modifier = Modifier.fillMaxWidth().testTag("license_proprietary_card")
     ) {
         Column(
@@ -800,65 +868,55 @@ private fun IntellectualPropertySection() {
 }
 
 @Composable
-private fun ChangelogSection() {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+private fun ChangelogReleaseCard(release: ChangelogRelease) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = if (release.tag == "Actual") {
+            BorderStroke(0.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.40f))
+        } else BorderStroke(0.5.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f)),
+        modifier = Modifier.fillMaxWidth()
     ) {
-        Icon(Icons.Rounded.History, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-        Text(stringResource(R.string.label_changelog), style = MaterialTheme.typography.titleSmall)
-    }
-
-    changelogReleases.forEach { release ->
-        Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surfaceContainer,
-            border = if (release.tag == "Actual") {
-                BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
-            } else null,
-            modifier = Modifier.fillMaxWidth()
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Column(
-                modifier = Modifier.padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = release.versionRes?.let { stringResource(it) } ?: release.version,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = if (release.tag == "Actual") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = stringResource(
-                            when (release.tag) {
-                                "Actual" -> R.string.label_release_current
-                                "Inicial" -> R.string.label_release_initial
-                                else -> R.string.label_release_previous
-                            }
-                        ),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (release.tag == "Actual") MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                release.items.forEach { line ->
-                    Text(
-                        text = stringResource(R.string.label_changelog_bullet, line),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                release.itemResources.forEach { resource ->
-                    Text(
-                        text = stringResource(R.string.label_changelog_bullet, stringResource(resource)),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                Text(
+                    text = release.versionRes?.let { stringResource(it) } ?: release.version,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = if (release.tag == "Actual") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = stringResource(
+                        when (release.tag) {
+                            "Actual" -> R.string.label_release_current
+                            "Inicial" -> R.string.label_release_initial
+                            else -> R.string.label_release_previous
+                        }
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (release.tag == "Actual") MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            release.items.forEach { line ->
+                Text(
+                    text = stringResource(R.string.label_changelog_bullet, line),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            release.itemResources.forEach { resource ->
+                Text(
+                    text = stringResource(R.string.label_changelog_bullet, stringResource(resource)),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     }

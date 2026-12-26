@@ -31,8 +31,6 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -239,14 +237,12 @@ fun LocalAudioScannerList(
                     LibraryFilter.OTHER -> MaterialTheme.colorScheme.secondary
                     LibraryFilter.ALL -> MaterialTheme.colorScheme.primary
                 }
-                FilterChip(
+                SonoraFilterPill(
                     selected = selectedFilter == filter,
                     onClick = { selectedFilter = filter },
-                    label = { Text(stringResource(filter.labelRes)) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = chipColor.copy(alpha = 0.2f),
-                        selectedLabelColor = chipColor
-                    ),
+                    label = stringResource(filter.labelRes),
+                    selectedContainerColor = chipColor.copy(alpha = 0.2f),
+                    selectedContentColor = chipColor,
                     modifier = Modifier.testTag("local_scanner_filter_${filter.name.lowercase()}")
                 )
             }
@@ -263,9 +259,8 @@ fun LocalAudioScannerList(
                     contentAlignment = Alignment.Center
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(20.dp),
+                        shape = RoundedCornerShape(18.dp),
                         color = MaterialTheme.colorScheme.surfaceContainer,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
